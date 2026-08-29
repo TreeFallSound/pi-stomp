@@ -29,7 +29,7 @@ dependencies = [
     "pygame-ce>=2.5.7",
     "qrcode>=8.0",
     "msgspec>=0.21.1",
-    "dbus-fast>=2.21",
+    "dbus-fast>=5.0",
 ]
 
 [project.optional-dependencies]
