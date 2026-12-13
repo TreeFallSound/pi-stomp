@@ -51,9 +51,10 @@ class BluetoothManager:
     ) -> None:
         self.lock: threading.Lock = threading.Lock()
         self.on_status_change: Optional[Callable[[BtStatus], None]] = on_status_change
-        # bluetoothd starts Powered and Pairable; power_on restores the
-        # app's policy without reopening the pairing window.
-        self.client: BluezClient = BluezClient(on_reattach=ops.power_on)
+        # bluetoothd starts Powered and Pairable, and reconnects trusted
+        # devices before this process has an agent. restore_after_start
+        # re-applies the policy and retries those connections.
+        self.client: BluezClient = BluezClient(on_reattach=ops.restore_after_start)
         self.last_status: BtStatus = {}
         self._last_sig: tuple = ()
         self._has_adapter: bool = has_adapter()
@@ -139,7 +140,9 @@ class BluetoothManager:
         every probe."""
         active = ops.service_active()
         if active and not self._enabled and not self.client.available and self.client.start():
-            self.client.call(ops.power_on(self.client))
+            # start() returns with the agent registered; only then can a
+            # device that re-pairs on every connect be picked up.
+            self.client.call(ops.restore_after_start(self.client), timeout=120.0)
         self._enabled = active
         return active
 

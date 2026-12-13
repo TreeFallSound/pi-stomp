@@ -143,6 +143,44 @@ async def _clear_pairable(client: BluezClient) -> None:
         logging.warning("Bluetooth: clearing Pairable failed: %s", e)
 
 
+async def _wait_for_flag_async(client: BluezClient, path: str, flag: str, timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        props = client.device_props(path)
+        if not props:
+            return False
+        if props.get(flag):
+            return True
+        await asyncio.sleep(_POLL_INTERVAL_S)
+    return False
+
+
+async def reconnect_trusted(client: BluezClient) -> None:
+    """BlueZ powers the adapter and auto-connects trusted devices as soon as
+    the daemon starts, which at boot is before this process has registered an
+    agent. A device that re-pairs on every connect (EV-1-WL) is then refused
+    and stays idle. Retry now that the agent exists."""
+    for device in client.snapshot():
+        if device["connected"] or not (device["trusted"] or device["paired"]):
+            continue
+        name = device["name"] or device["address"]
+        try:
+            await client.device_call(device["path"], "Connect")
+        except DBusError as e:
+            if "InProgress" not in str(e):
+                logging.warning("Bluetooth: reconnect %s failed: %s", name, e)
+                continue
+            if not await _wait_for_flag_async(client, device["path"], "Connected", _CONNECT_TIMEOUT_S):
+                logging.warning("Bluetooth: reconnect %s did not complete", name)
+
+
+async def restore_after_start(client: BluezClient) -> None:
+    """Re-assert the app's adapter policy and pick up devices BlueZ tried to
+    connect before the agent was available."""
+    await power_on(client)
+    await reconnect_trusted(client)
+
+
 async def start_discovery(client: BluezClient) -> None:
     # Pairable is the nearby list's, not the radio's: it opens for the length
     # of a scan and closes with it.

@@ -3,13 +3,13 @@ with no fixture — they encode what a live scan actually returned on a Pi 5."""
 
 import asyncio
 import time
-from typing import cast
+from typing import Optional, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
 from dbus_fast import DBusError
 
-from modalapi.bluetooth import DeviceKind, device_kind, is_interesting, parse_bluez_error
+from modalapi.bluetooth import BtDevice, DeviceKind, device_kind, is_interesting, parse_bluez_error
 from modalapi.bluetooth import bluez
 from modalapi.bluetooth import manager as manager_mod
 from modalapi.bluetooth import ops
@@ -387,10 +387,10 @@ def test_status_reconciles_with_a_unit_started_outside_the_menu(manager):
     manager.client = MagicMock()
     manager.client.available = False
     manager.client.start.return_value = True
-    manager.client.call.side_effect = lambda coro: coro.close()
+    manager.client.call.side_effect = lambda coro, timeout=None: coro.close()
     with (
         patch.object(ops, "service_active", return_value=True),
-        patch.object(ops, "power_on", lambda c: _named_coro("power_on")),
+        patch.object(ops, "restore_after_start", lambda c: _named_coro("restore")),
     ):
         assert manager.sync_service_state() is True
     manager.client.start.assert_called_once()
@@ -423,6 +423,77 @@ def test_state_probe_is_paced(manager):
     manager._probe_service_state()
     manager._probe_service_state()
     assert len(submitted) == 1
+
+
+# ----- reconnect after boot -----
+
+
+class _ReconnectClient:
+    """snapshot()/device_call() only: enough for reconnect_trusted."""
+
+    def __init__(self, devices, error: Optional[Exception] = None, connected_after: Optional[list] = None):
+        self.devices = devices
+        self.error = error
+        self.connected_after = connected_after
+        self.calls: list[str] = []
+
+    def snapshot(self):
+        return self.devices
+
+    async def device_call(self, path, member):
+        self.calls.append(path)
+        if self.error is not None:
+            raise self.error
+        for d in self.devices:
+            d["connected"] = True
+
+
+def _bt(path, name="EV-1-WL", trusted=True, paired=False, connected=False):
+    return BtDevice(path=path, address="D7:37:38:76:DB:CC", name=name, kind=DeviceKind.MIDI,
+                    paired=paired, connected=connected, trusted=trusted, rssi=None)
+
+
+def test_reconnect_trusted_connects_idle_known_devices():
+    """bluez auto-connected at boot before the agent existed; once it is
+    registered the device has to be asked again or it sits idle."""
+    dev = _bt("/org/bluez/hci0/dev_X")
+    client = _ReconnectClient([dev])
+    asyncio.run(ops.reconnect_trusted(cast(bluez.BluezClient, client)))
+    assert client.calls == ["/org/bluez/hci0/dev_X"]
+    assert dev["connected"] is True
+
+
+def test_reconnect_trusted_skips_connected_and_unknown_devices():
+    connected = _bt("/a", connected=True)
+    unknown = _bt("/b", trusted=False)
+    client = _ReconnectClient([connected, unknown])
+    asyncio.run(ops.reconnect_trusted(cast(bluez.BluezClient, client)))
+    assert client.calls == []
+
+
+def test_reconnect_trusted_logs_a_failed_connect(caplog):
+    client = _ReconnectClient([_bt("/a")], error=DBusError("org.bluez.Error.Failed", "nope"))
+    with caplog.at_level("WARNING"):
+        asyncio.run(ops.reconnect_trusted(cast(bluez.BluezClient, client)))
+    assert "reconnect EV-1-WL failed" in caplog.text
+
+
+def test_restore_after_start_restores_policy_then_reconnects():
+    order: list[str] = []
+    client = MagicMock()
+
+    async def power_on(c):
+        order.append("power_on")
+
+    async def reconnect(c):
+        order.append("reconnect")
+
+    with (
+        patch.object(ops, "power_on", power_on),
+        patch.object(ops, "reconnect_trusted", reconnect),
+    ):
+        asyncio.run(ops.restore_after_start(cast(bluez.BluezClient, client)))
+    assert order == ["power_on", "reconnect"]
 
 
 # ----- Busy retry -----
