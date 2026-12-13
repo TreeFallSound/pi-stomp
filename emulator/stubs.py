@@ -360,6 +360,9 @@ class StubBluetoothManager(BluetoothManager):
         """Inherited poll() recomputes unconditionally; nothing to arm."""
         return
 
+    def _probe_service_state(self) -> None:
+        """The stub owns its enabled state; there is no systemd to ask."""
+
     def shutdown(self) -> None:
         try:
             self.queue.shutdown()
