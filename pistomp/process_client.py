@@ -59,11 +59,11 @@ class AudioProcessClient:
 
     Subclasses declare:
         _module     : str                      e.g. "pistomp.tuner"
-        _frame_type : type[ctypes.Structure]   SHM layout
+        _frame_type : type[ctypes.Structure]   SHM layout, or None for no telemetry
     """
 
     _module: str
-    _frame_type: type[ctypes.Structure]
+    _frame_type: type[ctypes.Structure] | None = None
 
     def __init__(self) -> None:
         self._proc: subprocess.Popen[bytes] | None = None
@@ -73,17 +73,18 @@ class AudioProcessClient:
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
     def _spawn(self, *extra_args: str) -> None:
-        size = ctypes.sizeof(self._frame_type)
-        shm = SharedMemory(create=True, size=max(size, 1))
-        self._shm = shm
-        assert shm.buf is not None
-        self._frame = self._frame_type.from_buffer(shm.buf)
+        args = list(extra_args)
+        if self._frame_type is not None:
+            shm = SharedMemory(create=True, size=max(ctypes.sizeof(self._frame_type), 1))
+            self._shm = shm
+            assert shm.buf is not None and shm.name is not None
+            self._frame = self._frame_type.from_buffer(shm.buf)
+            args.insert(0, shm.name)
         env = os.environ.copy()
         existing = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = (_SRC_ROOT + ":" + existing) if existing else _SRC_ROOT
-        assert shm.name is not None
         self._proc = subprocess.Popen(
-            [sys.executable, "-m", self._module, shm.name, *extra_args],
+            [sys.executable, "-m", self._module, *args],
             stdin=subprocess.PIPE,
             env=env,
         )

@@ -1,7 +1,7 @@
 """Audio & MIDI menu — snapshot and behaviour tests.
 
 Covers the new ``AudioMidiPanel`` surface (``docs/audio-midi-menu.md``):
-EQ curve + IN/OUT arcs + Clock Source/VU Cal rows, the declared-bindings
+EQ curve + IN/OUT arcs + Clock Source/Metronome rows, the declared-bindings
 tweak model, and the ``syncMode`` echo → Clock Source pill repaint.
 
 To regenerate snapshots after intentional UI changes:
@@ -11,7 +11,7 @@ To regenerate snapshots after intentional UI changes:
 from __future__ import annotations
 
 from typing import cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pygame
 
@@ -236,6 +236,81 @@ class TestAudioMidiPanelBehaviour:
 # ---------------------------------------------------------------------------
 
 
+class TestAudioMidiPanelMetronome:
+    """Metronome row: click toggles; while on, Tweak1 trims the level and
+    LONG_CLICK resets it. The level is sent live and stored on dismiss."""
+
+    @staticmethod
+    def _select_metronome(system: SystemFixture) -> AudioMidiPanel:
+        handler = system.handler
+        panel = _open_panel(system)
+        # Equalizer → 5 bands → Clock Source → Metronome.
+        for _ in range(7):
+            nav_step(handler, 1)
+            handler.poll_lcd_updates()
+        assert panel.sel_ref is panel._metronome_row
+        return panel
+
+    @pytest.fixture
+    def client(self, audio_midi_system: SystemFixture) -> MagicMock:
+        client = MagicMock()
+        audio_midi_system.handler.metronome._client = client  # type: ignore[attr-defined]
+        return client
+
+    def test_tweak1_trims_level_when_on(self, audio_midi_system: SystemFixture, client: MagicMock, snapshot):
+        from tests.v3.nav_helpers import nav_click
+
+        handler = audio_midi_system.handler
+        self._select_metronome(audio_midi_system)
+        nav_click(handler)
+        handler.poll_lcd_updates()
+        assert handler.metronome.enabled
+        _tweak(audio_midi_system, id=1, rotations=-4)
+        assert handler.metronome.level_db == -4.0
+        client.set_level.assert_called_with(-4.0)
+        snapshot("metronome_level")
+
+    def test_tweak1_inert_when_off(self, audio_midi_system: SystemFixture, client: MagicMock):
+        handler = audio_midi_system.handler
+        self._select_metronome(audio_midi_system)
+        assert not handler.metronome.enabled
+        _tweak(audio_midi_system, id=1, rotations=-4)
+        assert handler.metronome.level_db == 0.0
+        client.set_level.assert_not_called()
+
+    def test_long_click_resets_level(self, audio_midi_system: SystemFixture, client: MagicMock):
+        from tests.v3.nav_helpers import nav_click
+
+        handler = audio_midi_system.handler
+        self._select_metronome(audio_midi_system)
+        nav_click(handler)
+        _tweak(audio_midi_system, id=1, rotations=-4)
+        nav_click(handler, long=True)
+        handler.poll_lcd_updates()
+        assert handler.metronome.level_db == 0.0
+
+    @pytest.mark.parametrize("stored, expected", [(5.0, 0.0), (-99.0, -30.0)])
+    def test_stored_level_clamped_on_load(self, stored: float, expected: float):
+        from pistomp.metronome.service import Metronome
+
+        settings = MagicMock()
+        settings.get_setting.return_value = stored
+        assert Metronome(settings, on_change=lambda: None).level_db == expected
+
+    def test_level_stored_on_dismiss(self, audio_midi_system: SystemFixture, client: MagicMock):
+        from common import token as Token
+        from tests.v3.nav_helpers import nav_click
+
+        handler = audio_midi_system.handler
+        settings = cast(MagicMock, handler.settings)
+        panel = self._select_metronome(audio_midi_system)
+        nav_click(handler)
+        _tweak(audio_midi_system, id=1, rotations=-4)
+        assert call(Token.METRONOME_LEVEL, -4.0) not in settings.set_setting.call_args_list
+        panel._on_dismiss()
+        settings.set_setting.assert_any_call(Token.METRONOME_LEVEL, -4.0)
+
+
 class TestAudioMidiPanelNoEqHardware:
     """Cards without ``DAC_EQ`` keep the Equalizer row and the bars visible
     but inert — [N/A] badge, bars greyed, nothing EQ in the NAV cycle, and
@@ -430,7 +505,7 @@ class TestAudioMidiTileGlyph:
     def test_each_state_renders_16x16_srcalpha(self):
         from uilib.glyphs.audio_midi_tile import audio_midi_tile_glyph
 
-        for state in ("nominal", "muted", "rolling"):
+        for state in ("nominal", "muted", "rolling", "metronome"):
             g = audio_midi_tile_glyph(state)
             assert g.get_size() == (16, 16), state
             assert g.get_flags() & pygame.SRCALPHA, state
@@ -454,6 +529,23 @@ class TestAudioMidiTileGlyph:
         apex = (15, 5)
         assert nominal.get_at(apex)[3] == 0
         assert rolling.get_at(apex)[3] > 0
+
+    def test_metronome_glyph_has_pendulum_that_rolling_lacks(self):
+        from uilib.glyphs.audio_midi_tile import audio_midi_tile_glyph
+
+        rolling = audio_midi_tile_glyph("rolling")
+        metronome = audio_midi_tile_glyph("metronome")
+        # (12, 0) is in the pendulum arm's outline (tip cap) and is outside the
+        # play-triangle's 1.5px outline by ~0.6px (triangle edge signed dist ≈ -2.6px
+        # at this pixel, more negative than the -2.0 threshold for the band).
+        arm_px = (12, 0)
+        assert metronome.get_at(arm_px)[3] > 0
+        assert rolling.get_at(arm_px)[3] == 0
+        # Play-triangle apex at (15, 5) is present on rolling, absent on metronome
+        # (x=15 is outside the trapezoid body at y=5).
+        apex = (15, 5)
+        assert rolling.get_at(apex)[3] > 0
+        assert metronome.get_at(apex)[3] == 0
 
 
 class TestAudioMidiTileState:
@@ -519,3 +611,39 @@ class TestAudioMidiTileState:
         # Restore to keep the shared fixture tidy.
         jm.unmute()
         handler.lcd.update_audio_midi_tile()
+
+    def test_tile_shows_metronome_glyph_when_enabled_and_rolling(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        handler.lcd.draw_main_panel()
+        handler.metronome._enabled = True  # type: ignore[attr-defined]
+        cast(FakeWebSocketBridge, handler.ws_bridge).inject("transport 1 4.0 120.0 link")
+        handler.poll_ws_messages()
+        handler.poll_lcd_updates()
+        cur = self._w_eq_surface(audio_midi_system)
+        # Pendulum tip visible; play-triangle apex absent.
+        # (12, 0) is in the pendulum arm outline; outside play-triangle and all bars.
+        assert cur.get_at((12, 0))[3] > 0
+        assert cur.get_at((15, 5))[3] == 0
+
+    def test_tile_shows_rolling_not_metronome_when_disabled_and_rolling(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        handler.lcd.draw_main_panel()
+        handler.metronome._enabled = False  # type: ignore[attr-defined]
+        cast(FakeWebSocketBridge, handler.ws_bridge).inject("transport 1 4.0 120.0 link")
+        handler.poll_ws_messages()
+        handler.poll_lcd_updates()
+        cur = self._w_eq_surface(audio_midi_system)
+        assert cur.get_at((15, 5))[3] > 0   # play-triangle apex
+        assert cur.get_at((12, 0))[3] == 0   # no pendulum
+
+    def test_metronome_tile_snapshot_when_enabled_and_rolling(
+        self, audio_midi_system: SystemFixture, snapshot
+    ):
+        """Full-display snapshot: rolling + metronome on → metronome glyph in toolbar."""
+        handler = audio_midi_system.handler
+        handler.metronome._enabled = True  # type: ignore[attr-defined]
+        handler.lcd.draw_main_panel()
+        cast(FakeWebSocketBridge, handler.ws_bridge).inject("transport 1 4.0 120.0 link")
+        handler.poll_ws_messages()
+        handler.poll_lcd_updates()
+        snapshot("metronome_rolling")

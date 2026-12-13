@@ -20,7 +20,8 @@
 The audiocard's levels and global EQ have no backing `Plugin`, so they are
 modelled as reactive `Parameter`s and the menu reuses `PluginPanel` whole.
 Symbols are the ALSA mixer names (`MASTER`, `CAPTURE_VOLUME`, `EQ_1`..`EQ_5`),
-which is what `audio_parameter_commit` writes. Not a `Plugin`: no bypass.
+which is what `audio_parameter_commit` writes; the metronome level is the
+one param that writes elsewhere. Not a `Plugin`: no bypass.
 """
 
 from __future__ import annotations
@@ -28,7 +29,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from common.parameter import Parameter, PortInfo, Symbol
+from common.parameter import TTL_INTEGER, Parameter, PortInfo, Symbol
+from pistomp.metronome.service import LEVEL_RANGE as METRONOME_LEVEL_RANGE
 from plugins.audio_midi.band_spec import BAND_SPECS
 
 if TYPE_CHECKING:
@@ -44,12 +46,17 @@ _IN_GAIN_RANGE = (-19.75, 12.0)
 _OUT_VOL_RANGE = (-25.75, 6.0)
 _EQ_BAND_RANGE = (-10.50, 12.0)
 
+METRONOME_LEVEL = Symbol("metronome_level")
 
-def _make_param(name: str, symbol: Symbol, value: float, lo: float, hi: float) -> Parameter:
+
+def _make_param(
+    name: str, symbol: Symbol, value: float, lo: float, hi: float, properties: list[str] | None = None
+) -> Parameter:
     info: PortInfo = {
         "shortName": name,
         "symbol": str(symbol),
         "ranges": {"minimum": lo, "maximum": hi, "default": 0.0},
+        "properties": properties or [],
     }
     p = Parameter(info, value, None, INSTANCE_ID)
     p.unit_symbol = "dB"
@@ -66,13 +73,24 @@ class AudioMidiParamSource:
     panel's ``_model_dirty`` → ``apply_state``).
     """
 
-    def __init__(self, audiocard: "Audiocard", hardware: "Hardware | None") -> None:
+    def __init__(
+        self,
+        audiocard: "Audiocard",
+        hardware: "Hardware | None",
+        *,
+        metronome_level_db: float,
+        set_metronome_level: Callable[[float], None],
+    ) -> None:
         self._audiocard = audiocard
         self._hardware = hardware
+        self._set_metronome_level = set_metronome_level
         self.instance_id: str = INSTANCE_ID
         self.parameters: dict[Symbol, Parameter] = {}
         self._unsubs: list[Callable[[], None]] = []
         self._build()
+        self.parameters[METRONOME_LEVEL] = _make_param(
+            "Metronome", METRONOME_LEVEL, metronome_level_db, *METRONOME_LEVEL_RANGE, [TTL_INTEGER]
+        )
 
     def _read(self, symbol: Symbol, lo: float, hi: float) -> float:
         v = self._audiocard.get_volume_parameter(str(symbol))
@@ -101,7 +119,10 @@ class AudioMidiParamSource:
     def set_param_value(self, symbol: Symbol, value: float) -> None:
         # Commit to the audiocard (the single hardware writer for these),
         # then mirror into the reactive Parameter so observers fire.
-        self._audiocard.set_volume_parameter(str(symbol), value)
+        if symbol == METRONOME_LEVEL:
+            self._set_metronome_level(value)
+        else:
+            self._audiocard.set_volume_parameter(str(symbol), value)
         if self._audiocard.CAPTURE_VOLUME is not None and symbol == Symbol(self._audiocard.CAPTURE_VOLUME):
             if self._hardware is not None:
                 # Input-gain changes require VU recalibration, mirroring the

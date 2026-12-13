@@ -16,8 +16,8 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Local-monitor mute: disconnects mod-monitor from system:playback so the pi's
-audio out goes silent. Other JACK clients (e.g. mod-peakmeter, netJACK2) still
+Local-monitor mute: disconnects mod-monitor and the metronome from
+system:playback so the pi's audio out goes silent. Other JACK clients (e.g. mod-peakmeter, netJACK2) still
 receive the signal.
 """
 
@@ -27,6 +27,8 @@ from typing import List, Tuple
 _PAIRS: List[Tuple[str, str]] = [
     ("mod-monitor:out_1", "system:playback_1"),
     ("mod-monitor:out_2", "system:playback_2"),
+    ("pistomp-metronome:out_L", "system:playback_1"),
+    ("pistomp-metronome:out_R", "system:playback_2"),
 ]
 
 
