@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 - Metronome: a click that follows the transport's tempo and time signature, with the downbeat accented. It runs in its own JACK client and sums directly onto the playback outputs, so the master volume does not change its level; mute does. Toggle it on the Metronome row in the Audio & MIDI menu; while it is on, Tweak1 trims its level (long-press resets it) and the level persists across reboots. The Audio & MIDI toolbar tile shows a metronome icon while the click is enabled and the transport is rolling.
 - Bluetooth menu, inside the Wi-Fi menu (now "Wi-Fi & Devices"): turn Bluetooth on or off, pair, connect and forget BLE-MIDI controllers and HID devices on the LCD. It needs the `pistomp-bluetooth` package; without it the menu says so and offers nothing. Bluetooth accepts incoming pairing requests only while the nearby-devices list is open.
+- Known Bluetooth devices reconnect on their own after a reboot: pi-Stomp registers its pairing agent, then powers the radio and connects them, with one retry for a controller that starts advertising a moment later. A controller that only connects while in pairing mode (the Roland EV-1-WL) still needs its Bluetooth button pressed when the unit was idle.
 
 ### Changed
 - ALSA state seeding moved to firstboot/recovery (pistomp-audio `seed.sh`). `change-audio-card.sh` forwards to it.
