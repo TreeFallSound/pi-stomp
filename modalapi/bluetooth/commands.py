@@ -25,6 +25,17 @@ if TYPE_CHECKING:
 
 
 @dataclass
+class RefreshStateCmd(Command[bool]):
+    """Reconcile with systemd, which the menu does not exclusively control."""
+
+    def run(self, mgr: "BluetoothManager") -> bool:
+        return mgr.sync_service_state()
+
+    def key(self) -> str:
+        return "state"
+
+
+@dataclass
 class PowerCmd(Command[Optional[str]]):
     enabled: bool
 

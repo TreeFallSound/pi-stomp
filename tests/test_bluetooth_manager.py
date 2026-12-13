@@ -363,6 +363,68 @@ def test_unsupported_manager_reports_no_devices(manager):
     assert manager.devices() == []
 
 
+# ----- the menu follows the running unit, not the boot flag -----
+
+
+@pytest.mark.parametrize(
+    "rc,out,active",
+    [
+        (0, "active", True),
+        (3, "inactive", False),
+        (0, "activating", False),
+        (0, "failed", False),
+    ],
+)
+def test_service_active_reads_the_running_unit(rc, out, active):
+    with patch.object(ops, "_run", return_value=(rc, out)):
+        assert ops.service_active() is active
+
+
+def test_status_reconciles_with_a_unit_started_outside_the_menu(manager):
+    """is-enabled is the boot flag: a unit started by hand is active while
+    still disabled. The menu used to report that as off."""
+    manager._enabled = False
+    manager.client = MagicMock()
+    manager.client.available = False
+    manager.client.start.return_value = True
+    manager.client.call.side_effect = lambda coro: coro.close()
+    with (
+        patch.object(ops, "service_active", return_value=True),
+        patch.object(ops, "power_on", lambda c: _named_coro("power_on")),
+    ):
+        assert manager.sync_service_state() is True
+    manager.client.start.assert_called_once()
+    manager.client.call.assert_called_once()
+    assert manager.status()["enabled"] is True
+
+
+def test_status_is_published_while_the_unit_is_off(manager):
+    manager._enabled = True
+    with (
+        patch.object(ops, "service_active", return_value=False),
+    ):
+        assert manager.sync_service_state() is False
+    assert manager.status()["enabled"] is False
+
+
+def test_visible_poll_queues_a_state_probe(manager):
+    submitted: list = []
+    manager.queue.submit_scan = lambda cmd, on_done: submitted.append((cmd, on_done)) or True
+    manager._last_state_probe = 0.0
+    with patch.object(manager, "status", return_value={}), patch.object(manager, "_device_sig", return_value=()):
+        manager.poll(visible=True)
+    assert [type(cmd).__name__ for cmd, _ in submitted] == ["RefreshStateCmd"]
+
+
+def test_state_probe_is_paced(manager):
+    submitted: list = []
+    manager.queue.submit_scan = lambda cmd, on_done: submitted.append((cmd, on_done)) or True
+    manager._last_state_probe = 0.0
+    manager._probe_service_state()
+    manager._probe_service_state()
+    assert len(submitted) == 1
+
+
 # ----- Busy retry -----
 
 

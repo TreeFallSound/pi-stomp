@@ -16,15 +16,18 @@
 import logging
 import os
 import threading
+import time
 from typing import Callable, Optional
 
 from common.command_queue import CommandQueue
 
 from . import ops
 from .bluez import BluezClient
+from .commands import RefreshStateCmd
 from .types import BtDevice, BtStatus
 
 HCI_SYSFS_DIR = os.path.join(os.sep, "sys", "class", "bluetooth")
+_STATE_PROBE_INTERVAL_S = 5.0
 
 
 def has_adapter(sysfs_dir: str = HCI_SYSFS_DIR) -> bool:
@@ -56,6 +59,7 @@ class BluetoothManager:
         self._has_adapter: bool = has_adapter()
         self._capable: bool = False
         self._enabled: bool = False
+        self._last_state_probe: float = 0.0
         self.queue: CommandQueue = CommandQueue(self)
         self._start_thread = threading.Thread(target=self._startup, name="bt-start", daemon=True)
         self._start_thread.start()
@@ -68,9 +72,7 @@ class BluetoothManager:
         if not self._has_adapter:
             return
         self._capable = ops.bluetoothd_is_capable()
-        self._enabled = ops.service_enabled()
-        if self._enabled and self.client.start():
-            self.client.call(ops.power_on(self.client))
+        self.sync_service_state()
 
     def request_refresh(self) -> None:
         """CommandQueue nudges this after a write op; poll() recomputes
@@ -110,6 +112,7 @@ class BluetoothManager:
         self.queue.poll()
         if not visible:
             return
+        self._probe_service_state()
         status = self.status()
         # Devices are not part of the published status, so the status alone
         # cannot tell a new discovery from a repeat — dedupe on both.
@@ -121,6 +124,24 @@ class BluetoothManager:
             self.last_status = status
         if self.on_status_change is not None:
             self.on_status_change(status)
+
+    def _probe_service_state(self) -> None:
+        now = time.monotonic()
+        if now - self._last_state_probe < _STATE_PROBE_INTERVAL_S:
+            return
+        self._last_state_probe = now
+        self.queue.submit_scan(RefreshStateCmd(), lambda _result: None)
+
+    def sync_service_state(self) -> bool:
+        """Worker-side reconcile: systemd may have started or stopped the unit
+        without the menu. A unit it started needs our client and agent too;
+        retry only on the transition, so a wedged start is not reattempted
+        every probe."""
+        active = ops.service_active()
+        if active and not self._enabled and not self.client.available and self.client.start():
+            self.client.call(ops.power_on(self.client))
+        self._enabled = active
+        return active
 
     def _device_sig(self) -> tuple:
         """RSSI bucketed to the drawn bar count so jitter doesn't republish."""

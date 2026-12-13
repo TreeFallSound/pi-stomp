@@ -71,9 +71,11 @@ def has_experimental_flag(exec_start: str) -> bool:
     return False
 
 
-def service_enabled() -> bool:
-    rc, out = _run(["systemctl", "is-enabled", SERVICE], timeout=10)
-    return rc == 0 and out.startswith("enabled")
+def service_active() -> bool:
+    """Whether the radio is on now. is-enabled is the boot flag: a unit started
+    by hand is active while still disabled, and the menu must say on."""
+    rc, out = _run(["systemctl", "is-active", SERVICE], timeout=10)
+    return rc == 0 and out == "active"
 
 
 def enable_service() -> Optional[str]:
