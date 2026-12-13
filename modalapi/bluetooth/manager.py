@@ -48,7 +48,9 @@ class BluetoothManager:
     ) -> None:
         self.lock: threading.Lock = threading.Lock()
         self.on_status_change: Optional[Callable[[BtStatus], None]] = on_status_change
-        self.client: BluezClient = BluezClient()
+        # bluetoothd starts Powered and Pairable; power_on restores the
+        # app's policy without reopening the pairing window.
+        self.client: BluezClient = BluezClient(on_reattach=ops.power_on)
         self.last_status: BtStatus = {}
         self._last_sig: tuple = ()
         self._has_adapter: bool = has_adapter()

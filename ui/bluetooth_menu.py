@@ -153,9 +153,14 @@ class BluetoothMenu:
         current = self._pstack.current
         nearby_open = self._nearby_menu is not None and current is self._nearby_menu
         awaiting = self._root_menu is not None and current is self._root_menu and self._awaiting is not None
-        if (nearby_open or awaiting) and not self._discovering:
+        wanted = nearby_open or awaiting
+        if wanted and self._discovering and not self._status.get("discovering"):
+            # bluetoothd restarted under an open scan; the daemon does not
+            # resume discovery, so ask again and reopen its pairing window.
+            self._discovering = False
+        if wanted and not self._discovering:
             self._start_discovery()
-        elif not (nearby_open or awaiting) and self._discovering:
+        elif not wanted and self._discovering:
             self._stop_discovery()
 
     def _start_discovery(self) -> None:

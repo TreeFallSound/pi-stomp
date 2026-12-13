@@ -24,7 +24,7 @@ import asyncio
 import logging
 import threading
 import time
-from typing import Any, Coroutine, Optional, TypeVar
+from typing import Any, Awaitable, Callable, Coroutine, Optional, TypeVar
 
 from dbus_fast import BusType, DBusError, Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
@@ -69,7 +69,10 @@ class BluezClient:
     a missing bus, missing bluez, or missing adapter all land as available=False,
     which the UI reads as "this board has no Bluetooth"."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_reattach: Optional[Callable[["BluezClient"], Awaitable[None]]] = None) -> None:
+        # Manager-owned policy to re-assert after bluetoothd comes back: a
+        # restarted daemon powers the adapter and restores Pairable.
+        self._on_reattach = on_reattach
         # path -> monotonic time of the last advertisement seen from it
         self._seen: dict[str, float] = {}
         self._lock = threading.Lock()
@@ -163,6 +166,12 @@ class BluezClient:
             await self._attach()
         except Exception as e:
             logging.warning("Bluetooth: re-attach after bluetoothd restart failed: %s", e)
+            return
+        if self._on_reattach is not None:
+            try:
+                await self._on_reattach(self)
+            except Exception as e:
+                logging.warning("Bluetooth: restoring adapter after restart failed: %s", e)
 
     async def _register_agent(self) -> None:
         try:

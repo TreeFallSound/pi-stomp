@@ -149,6 +149,50 @@ def test_bluetoothd_reappearing_reregisters_the_agent():
     assert calls == ["attach"]
 
 
+def test_bluetoothd_reappearing_restores_power_and_closes_pairing():
+    """bluetoothd comes back Powered and Pairable; the app's policy has to be
+    re-asserted or the pairing window reopens behind a closed menu."""
+    calls = []
+
+    async def fake_attach():
+        calls.append("attach")
+
+    async def restore(client):
+        calls.append("power_on")
+
+    client = bluez.BluezClient(on_reattach=restore)
+    client._attach = fake_attach
+
+    async def run():
+        client._on_signal(_msg("org.freedesktop.DBus", "NameOwnerChanged", ["org.bluez", "", ":1.9"], path="/org/freedesktop/DBus"))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    assert calls == ["attach", "power_on"]
+
+
+def test_failed_reattach_does_not_assert_adapter_policy():
+    calls = []
+
+    async def fail_attach():
+        raise RuntimeError("no adapter")
+
+    async def restore(client):
+        calls.append("power_on")
+
+    client = bluez.BluezClient(on_reattach=restore)
+    client._attach = fail_attach
+
+    async def run():
+        client._on_signal(_msg("org.freedesktop.DBus", "NameOwnerChanged", ["org.bluez", "", ":1.9"], path="/org/freedesktop/DBus"))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    assert calls == []
+
+
 # ----- ghost eviction: stale unpaired devices must vanish -----
 
 

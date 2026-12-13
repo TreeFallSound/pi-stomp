@@ -213,6 +213,24 @@ def test_waiting_for_an_absent_device_keeps_discovery_open(v3_system, bluetooth_
     assert lcd.bluetooth_menu._awaiting is not None
 
 
+def test_open_nearby_restarts_discovery_after_bluetoothd_restart(v3_system, bluetooth_state):
+    """bluetoothd does not resume discovery across a restart; the open list
+    must ask again or every row goes stale and the adapter stops pairing."""
+    mgr = bluetooth_state(devices=[])
+    lcd = _open(v3_system)
+    _click_row(lcd, "Nearby devices")
+    lcd.bluetooth_menu.tick()  # discovery running, matching the published status
+    v3_system.handler._on_bluetooth_status_change(
+        {"supported": True, "capable": True, "enabled": True, "powered": True, "discovering": False, "connected": []}
+    )
+    mgr.queue.submit_scan.reset_mock()
+
+    lcd.bluetooth_menu.tick()
+
+    submitted = [c.args[0] for c in mgr.queue.submit_scan.call_args_list]
+    assert any(type(cmd).__name__ == "StartDiscoveryCmd" for cmd in submitted)
+
+
 def test_dismissing_the_root_menu_ends_the_wait(v3_system, bluetooth_state):
     """A dismissed menu must not leave discovery (and the pairing window)
     running behind it."""
