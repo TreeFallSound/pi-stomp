@@ -51,7 +51,10 @@ _ADAPTER_WAIT_S = 10.0
 # after the device has gone dark; staleness is the only signal we get.
 _STALE_AFTER_S = 15.0
 
+_DBUS_IFACE = "org.freedesktop.DBus"
+
 _MATCH_RULES = (
+    f"type='signal',sender='{_DBUS_IFACE}',interface='{_DBUS_IFACE}',member='NameOwnerChanged',arg0='{BLUEZ_SERVICE}'",
     f"type='signal',sender='{BLUEZ_SERVICE}',interface='{_PROPS_IFACE}',member='PropertiesChanged'",
     f"type='signal',sender='{BLUEZ_SERVICE}',interface='{_OM_IFACE}'",
 )
@@ -139,6 +142,9 @@ class BluezClient:
             )
         bus.add_message_handler(self._on_signal)
 
+        await self._attach()
+
+    async def _attach(self) -> None:
         # `systemctl --now` returns once the unit is started, but bluetoothd
         # registers its adapter object a moment later. Wait for it rather than
         # concluding the board has no radio.
@@ -151,6 +157,12 @@ class BluezClient:
                 raise RuntimeError("no bluetooth adapter")
             await asyncio.sleep(0.25)
         await self._register_agent()
+
+    async def _reattach(self) -> None:
+        try:
+            await self._attach()
+        except Exception as e:
+            logging.warning("Bluetooth: re-attach after bluetoothd restart failed: %s", e)
 
     async def _register_agent(self) -> None:
         try:
@@ -196,16 +208,27 @@ class BluezClient:
             self._agent = None
             self._started = False
             self._ready.clear()
-            with self._lock:
-                self._devices.clear()
-                self._seen.clear()
-                self._adapter_props.clear()
-                self._adapter_path = None
+            self._clear()
+
+    def _clear(self) -> None:
+        with self._lock:
+            self._devices.clear()
+            self._seen.clear()
+            self._adapter_props.clear()
+            self._adapter_path = None
 
     # ----- signals -----
 
     def _on_signal(self, msg: Message) -> Optional[bool]:
         if msg.message_type is not MessageType.SIGNAL:
+            return None
+        if msg.interface == _DBUS_IFACE and msg.member == "NameOwnerChanged":
+            # A restarted bluetoothd has forgotten our agent, and a device that
+            # re-pairs on every connect (EV-1-WL) is refused without one.
+            if msg.body[2]:
+                asyncio.ensure_future(self._reattach())
+            else:
+                self._clear()
             return None
         if msg.interface == _OM_IFACE and msg.member == "InterfacesAdded":
             path, ifaces = msg.body[0], msg.body[1]
@@ -251,14 +274,15 @@ class BluezClient:
             return bool(self._adapter_props.get("Discovering"))
 
     def snapshot(self, now: Optional[float] = None) -> list[BtDevice]:
-        """Every device bluez currently knows, filtered to MIDI/HID/paired.
+        """Every device bluez currently knows, filtered to MIDI/HID/known.
 
-        Unpaired, unconnected device objects whose last advertisement is
-        older than _STALE_AFTER_S are withheld: bluez keeps such objects for
-        the whole of a discovery run even after the device has gone dark,
-        and nothing else ever signals their disappearance. Paired devices
-        persist in /var/lib/bluetooth and don't advertise when idle, so
-        staleness is never held against them."""
+        Known means paired or trusted: bluez persists both across disconnects
+        and restarts, so it is the only store of which devices the user has
+        set up. Unknown device objects whose last advertisement is older than
+        _STALE_AFTER_S are withheld: bluez keeps such objects for the whole of
+        a discovery run even after the device has gone dark, and nothing else
+        ever signals their disappearance. A known device is never withheld,
+        but its signal strength is dropped once stale."""
         if now is None:
             now = time.monotonic()
         with self._lock:
@@ -268,9 +292,10 @@ class BluezClient:
         for path, props in items:
             if not is_interesting(props):
                 continue
-            if not (props.get("Paired") or props.get("Connected")):
-                if now - seen.get(path, now) > _STALE_AFTER_S:
-                    continue
+            known = bool(props.get("Paired") or props.get("Trusted"))
+            stale = now - seen.get(path, now) > _STALE_AFTER_S
+            if stale and not (known or props.get("Connected")):
+                continue
             rssi = props.get("RSSI")
             out.append(
                 BtDevice(
@@ -281,7 +306,7 @@ class BluezClient:
                     paired=bool(props.get("Paired")),
                     connected=bool(props.get("Connected")),
                     trusted=bool(props.get("Trusted")),
-                    rssi=int(rssi) if isinstance(rssi, int) else None,
+                    rssi=int(rssi) if isinstance(rssi, int) and not stale else None,
                 )
             )
         return out

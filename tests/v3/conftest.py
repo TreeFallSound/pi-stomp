@@ -3,7 +3,7 @@
 import json
 import time as _time
 from collections.abc import Generator
-from typing import cast
+from typing import Optional, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,7 +12,7 @@ import yaml
 import common.token as Token
 from pistomp.controller import ControlType
 from emulator.controls import MockAnalogControl
-from modalapi.bluetooth import BtDevice, DeviceKind, KnownDevice
+from modalapi.bluetooth import BtDevice, DeviceKind
 from modalapi.wifi import SavedConnection, ScannedNetwork
 from tests.conftest import FakeWebSocketBridge
 from tests.integration.conftest import _v3_stack
@@ -352,7 +352,8 @@ def make_bt_device(
     kind=DeviceKind.MIDI,
     paired=False,
     connected=False,
-    rssi=-52,
+    rssi: Optional[int] = -52,
+    trusted: Optional[bool] = None,
 ) -> BtDevice:
     return BtDevice(
         path="/org/bluez/hci0/dev_" + address.replace(":", "_"),
@@ -361,13 +362,9 @@ def make_bt_device(
         kind=kind,
         paired=paired,
         connected=connected,
-        trusted=paired,
+        trusted=paired if trusted is None else trusted,
         rssi=rssi,
     )
-
-
-def make_bt_known(name="EV-1-WL", address="D4:06:0F:EE:16:83", kind=DeviceKind.MIDI) -> KnownDevice:
-    return KnownDevice(address=address, name=name, kind=kind.value, last_connected=1)
 
 
 @pytest.fixture
@@ -378,14 +375,12 @@ def bluetooth_state(v3_system):
     submit_scan run the command synchronously and invoke the callback
     immediately, so no worker thread runs under pytest."""
 
-    def _set(devices=(), known=(), enabled=True, capable=True, supported=True, deferred=None):
+    def _set(devices=(), enabled=True, capable=True, supported=True, deferred=None):
         mgr = v3_system.handler.bluetooth_manager
         mgr.supported = supported
         mgr.capable = capable
         _devices = list(devices)
-        _known = list(known)
         mgr.devices.return_value = _devices
-        mgr.known_devices.return_value = _known
 
         def _run_inline(cmd, on_done):
             if deferred is not None:

@@ -16,16 +16,14 @@
 import logging
 import os
 import threading
-import time
-from typing import Callable, Optional, Protocol
+from typing import Callable, Optional
 
 from common.command_queue import CommandQueue
 
 from . import ops
 from .bluez import BluezClient
-from .types import BtDevice, BtStatus, DeviceKind, KnownDevice
+from .types import BtDevice, BtStatus
 
-SETTING_KEY = "bluetooth.known_devices"
 HCI_SYSFS_DIR = os.path.join(os.sep, "sys", "class", "bluetooth")
 
 
@@ -36,29 +34,19 @@ def has_adapter(sysfs_dir: str = HCI_SYSFS_DIR) -> bool:
         return False
 
 
-class SettingsStore(Protocol):
-    """The slice of pistomp.settings.Settings the known-device store needs."""
-
-    def get_setting(self, name: str) -> object: ...
-    def set_setting(self, name: str, value: object) -> None: ...
-
-
 class BluetoothManager:
-    """Owns the bluez client, the known-device store, and a CommandQueue.
+    """Owns the bluez client and a CommandQueue.
 
     Unlike wifi there is no periodic status poll: bluez pushes
     PropertiesChanged, which the client folds into its device table. poll()
-    still runs every 2s — ghost eviction is time-driven, so the device list
-    has to change with no signal from bluez at all — and dedupes on a
-    content signature so unchanged polls publish nothing."""
+    still runs every 2s while a Bluetooth surface is visible, and dedupes on
+    a content signature so unchanged polls publish nothing."""
 
     def __init__(
         self,
-        settings: Optional[SettingsStore] = None,
         on_status_change: Optional[Callable[[BtStatus], None]] = None,
     ) -> None:
         self.lock: threading.Lock = threading.Lock()
-        self.settings: Optional[SettingsStore] = settings
         self.on_status_change: Optional[Callable[[BtStatus], None]] = on_status_change
         self.client: BluezClient = BluezClient()
         self.last_status: BtStatus = {}
@@ -113,12 +101,16 @@ class BluetoothManager:
             connected=[d["name"] for d in devices if d["connected"]],
         )
 
-    def poll(self) -> None:
-        """Main-thread tick: drain callbacks, publish a changed snapshot.
+    def poll(self, visible: bool = True) -> None:
+        """Main-thread tick: drain callbacks, then publish a changed snapshot.
 
-        Always recomputed: ghost eviction is time-driven, so the device list
-        has to change with no signal from bluez at all."""
+        Callbacks always drain, so a command outlives the menu that issued it.
+        The snapshot is recomputed only while a surface that shows it is on
+        screen; ghost eviction is time-driven, so the device list has to
+        change with no signal from bluez at all."""
         self.queue.poll()
+        if not visible:
+            return
         status = self.status()
         # Devices are not part of the published status, so the status alone
         # cannot tell a new discovery from a repeat — dedupe on both.
@@ -151,55 +143,6 @@ class BluetoothManager:
 
     def devices(self) -> list[BtDevice]:
         return self.client.snapshot() if self.client.available else []
-
-    def known_devices(self) -> list[KnownDevice]:
-        if self.settings is None:
-            return []
-        raw = self.settings.get_setting(SETTING_KEY)
-        if not isinstance(raw, list):
-            return []
-        out: list[KnownDevice] = []
-        for item in raw:
-            if not isinstance(item, dict) or not item.get("address"):
-                continue
-            out.append(
-                KnownDevice(
-                    address=str(item.get("address") or ""),
-                    name=str(item.get("name") or ""),
-                    kind=str(item.get("kind") or DeviceKind.OTHER.value),
-                    last_connected=int(item.get("last_connected") or 0),
-                )
-            )
-        return out
-
-    def remember(self, device: BtDevice) -> None:
-        """Record a successful pairing. Keyed on address *and* name: BLE
-        resolvable private addresses re-randomise, so a new address under a
-        known name is the same device, not a second one."""
-        if self.settings is None:
-            return
-        entry = KnownDevice(
-            address=device["address"],
-            name=device["name"],
-            kind=device["kind"].value,
-            last_connected=int(time.time()),
-        )
-        kept = [
-            k
-            for k in self.known_devices()
-            if k["address"].upper() != entry["address"].upper() and not (k["name"] and k["name"] == entry["name"])
-        ]
-        self.settings.set_setting(SETTING_KEY, list(kept) + [entry])
-
-    def forget(self, address: str, name: str) -> None:
-        if self.settings is None:
-            return
-        kept = [
-            k
-            for k in self.known_devices()
-            if k["address"].upper() != address.upper() and not (name and k["name"] == name)
-        ]
-        self.settings.set_setting(SETTING_KEY, kept)
 
     # ----- verbs, called from the queue's worker thread -----
 
@@ -253,14 +196,12 @@ class BluetoothManager:
         if path is None:
             raise RuntimeError("the device is no longer in range")
         ops.pair_and_connect(self.client, path)
-        self.remember(device)
 
     def connect(self, device: BtDevice) -> None:
         path = self.resolve_path(device)
         if path is None:
             raise RuntimeError("the device is no longer in range")
         ops.connect(self.client, path)
-        self.remember(device)
 
     def disconnect(self, device: BtDevice) -> None:
         path = self.resolve_path(device)
@@ -270,8 +211,4 @@ class BluetoothManager:
     def remove(self, device: BtDevice) -> None:
         path = self.resolve_path(device)
         if path is not None:
-            try:
-                ops.remove(self.client, path)
-            except Exception:
-                logging.exception("RemoveDevice failed for %s", device["address"])
-        self.forget(device["address"], device["name"])
+            ops.remove(self.client, path)

@@ -28,7 +28,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-from modalapi.bluetooth import BtDevice, BtStatus, DeviceKind, KnownDevice
+from modalapi.bluetooth import BtDevice, BtStatus, DeviceKind
 from modalapi.bluetooth.manager import BluetoothManager
 from modalapi.ethernet import EthernetManager
 from modalapi.jack_mute import JackMute
@@ -303,14 +303,12 @@ class StubBluetoothManager(BluetoothManager):
 
     def __init__(self, on_status_change: Optional[Callable[[BtStatus], None]] = None) -> None:
         self.lock = threading.Lock()
-        self.settings = None
         self.on_status_change = on_status_change
         self.last_status: BtStatus = {}
         self._last_sig: tuple = ()
         self._enabled: bool = True
         self._capable: bool = True
         self._discovering: bool = False
-        self._known: list[KnownDevice] = []
         self._devices: dict[str, BtDevice] = {}
         self._off: set[str] = set()  # addresses whose device stopped advertising
         self._off_at: float = 0.0  # monotonic time it went dark
@@ -377,23 +375,6 @@ class StubBluetoothManager(BluetoothManager):
             self._off_at = now
         return list(self._devices.values())
 
-    def known_devices(self) -> list[KnownDevice]:
-        return list(self._known)
-
-    def remember(self, device: BtDevice) -> None:
-        self._known = [k for k in self._known if k["address"] != device["address"]]
-        self._known.append(
-            KnownDevice(
-                address=device["address"],
-                name=device["name"],
-                kind=device["kind"].value,
-                last_connected=int(time.time()),
-            )
-        )
-
-    def forget(self, address: str, name: str) -> None:
-        self._known = [k for k in self._known if k["address"] != address]
-
     def set_enabled(self, enabled: bool) -> Optional[str]:
         self._enabled = enabled
         if not enabled:
@@ -413,7 +394,7 @@ class StubBluetoothManager(BluetoothManager):
     def stop_discovery(self) -> None:
         self._discovering = False
         # Unpaired objects do not survive the end of a scan.
-        self._devices = {a: d for a, d in self._devices.items() if d["paired"]}
+        self._devices = {a: d for a, d in self._devices.items() if d["paired"] or d["trusted"]}
         self.request_refresh()
 
     def pair(self, device: BtDevice) -> None:
@@ -423,13 +404,11 @@ class StubBluetoothManager(BluetoothManager):
         live["paired"] = True
         live["trusted"] = True
         live["connected"] = True
-        self.remember(live)
         self.request_refresh()
 
     def connect(self, device: BtDevice) -> None:
         live = self._devices.setdefault(device["address"], device.copy())
         live["connected"] = True
-        self.remember(live)
         self.request_refresh()
 
     def disconnect(self, device: BtDevice) -> None:
@@ -441,7 +420,6 @@ class StubBluetoothManager(BluetoothManager):
 
     def remove(self, device: BtDevice) -> None:
         self._devices.pop(device["address"], None)
-        self.forget(device["address"], device["name"])
         self.request_refresh()
 
 

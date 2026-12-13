@@ -23,7 +23,7 @@ from .commands import (
     StopDiscoveryCmd,
 )
 from .manager import BluetoothManager
-from .types import BtDevice, BtStatus, DeviceKind, KnownDevice, device_kind, is_interesting, parse_bluez_error
+from .types import BtDevice, BtStatus, DeviceKind, device_kind, is_interesting, parse_bluez_error
 
 __all__ = [
     "BluetoothManager",
@@ -33,7 +33,6 @@ __all__ = [
     "DeviceKind",
     "DisconnectCmd",
     "ForgetCmd",
-    "KnownDevice",
     "PairCmd",
     "PowerCmd",
     "StartDiscoveryCmd",

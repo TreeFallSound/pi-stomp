@@ -118,6 +118,36 @@ def test_has_adapter_false_when_no_hci_node_is_registered(tmp_path):
 def test_has_adapter_false_when_directory_is_absent():
     assert has_adapter("/nonexistent/sysfs/path") is False
 
+# ----- bluetoothd restart -----
+
+
+def test_bluetoothd_losing_the_bus_name_clears_the_device_table():
+    client = _client_with_ghost()
+    client._on_signal(_msg("org.freedesktop.DBus", "NameOwnerChanged", ["org.bluez", ":1.5", ""], path="/org/freedesktop/DBus"))
+    assert not client.available
+    assert client.snapshot() == []
+
+
+def test_bluetoothd_reappearing_reregisters_the_agent():
+    """A restarted bluetoothd has no agent; a device that re-pairs on every
+    connect (EV-1-WL) is refused until we register again."""
+    client = bluez.BluezClient()
+    calls = []
+
+    async def fake_attach():
+        calls.append("attach")
+
+    client._attach = fake_attach
+
+    async def run():
+        client._on_signal(_msg("org.freedesktop.DBus", "NameOwnerChanged", ["org.bluez", "", ":1.9"], path="/org/freedesktop/DBus"))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    assert calls == ["attach"]
+
+
 # ----- ghost eviction: stale unpaired devices must vanish -----
 
 
@@ -172,6 +202,22 @@ def test_paired_device_never_goes_stale():
         client._devices["/org/bluez/hci0/dev_X"]["Paired"] = True
     client._seen["/org/bluez/hci0/dev_X"] = time.monotonic() - bluez._STALE_AFTER_S * 10
     assert [d["name"] for d in client.snapshot()] == ["Ghost Pedal"]
+
+
+def test_trusted_device_never_goes_stale_and_loses_its_signal():
+    """The EV-1-WL refuses bonding, so Trusted is all bluez keeps of it. It
+    must stay listed while dark, but a stale RSSI must not read as in range."""
+    client = _client_with_ghost()
+    with client._lock:
+        client._devices["/org/bluez/hci0/dev_X"]["Trusted"] = True
+        client._devices["/org/bluez/hci0/dev_X"]["RSSI"] = -50
+    client._seen["/org/bluez/hci0/dev_X"] = time.monotonic() - bluez._STALE_AFTER_S * 10
+    [device] = client.snapshot()
+    assert device["trusted"] and device["rssi"] is None
+
+
+def test_trusted_device_is_interesting_without_a_name():
+    assert is_interesting({"Trusted": True, "Alias": "AA-BB-CC-DD-EE-FF"})
 
 
 def test_connected_device_never_goes_stale():
@@ -229,74 +275,25 @@ def test_interfaces_removed_clears_the_heartbeat():
     assert path not in client._seen
 
 
-# ----- known-device store -----
-
-
-class _FakeSettings:
-    def __init__(self):
-        self.data = {}
-
-    def get_setting(self, name):
-        return self.data.get(name)
-
-    def set_setting(self, name, value):
-        self.data[name] = value
-
-
 @pytest.fixture
 def manager():
     """A BluetoothManager with the startup probe stubbed out — no D-Bus, no
     systemctl, no threads reaching the network."""
     with patch.object(manager_mod.BluetoothManager, "_startup", lambda self: None):
-        mgr = BluetoothManager(settings=_FakeSettings())
+        mgr = BluetoothManager()
     yield mgr
     mgr.shutdown()
 
 
-def _device(address="AA:BB:CC:DD:EE:FF", name="EV-1-WL", kind=DeviceKind.MIDI):
-    return {
-        "path": "/org/bluez/hci0/dev_x",
-        "address": address,
-        "name": name,
-        "kind": kind,
-        "paired": True,
-        "connected": True,
-        "trusted": True,
-        "rssi": -50,
-    }
-
-
-def test_remember_then_read_back(manager):
-    manager.remember(_device())
-    known = manager.known_devices()
-    assert [(k["address"], k["name"], k["kind"]) for k in known] == [("AA:BB:CC:DD:EE:FF", "EV-1-WL", "midi")]
-
-
-def test_remember_is_idempotent_for_the_same_device(manager):
-    manager.remember(_device())
-    manager.remember(_device())
-    assert len(manager.known_devices()) == 1
-
-
-def test_rotated_private_address_under_a_known_name_is_the_same_device(manager):
-    """BLE resolvable private addresses re-randomise; keying on MAC alone would
-    accumulate a duplicate row every time the device reappears."""
-    manager.remember(_device(address="74:9F:EF:44:A6:99"))
-    manager.remember(_device(address="55:4F:14:89:F7:5F"))
-    known = manager.known_devices()
-    assert len(known) == 1
-    assert known[0]["address"] == "55:4F:14:89:F7:5F"
-
-
-def test_forget_removes_the_entry(manager):
-    manager.remember(_device())
-    manager.forget("AA:BB:CC:DD:EE:FF", "EV-1-WL")
-    assert manager.known_devices() == []
-
-
-def test_known_devices_survives_a_garbage_setting(manager):
-    manager.settings.set_setting("bluetooth.known_devices", "not a list")
-    assert manager.known_devices() == []
+def test_hidden_poll_drains_callbacks_but_publishes_nothing(manager):
+    seen = []
+    manager.on_status_change = seen.append
+    drained = []
+    manager.queue.poll = lambda: drained.append(True)
+    manager.poll(visible=False)
+    assert drained and seen == []
+    manager.poll(visible=True)
+    assert len(seen) == 1
 
 
 def test_unsupported_manager_reports_no_devices(manager):

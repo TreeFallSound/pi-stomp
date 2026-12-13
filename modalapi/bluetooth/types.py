@@ -47,16 +47,6 @@ class BtDevice(TypedDict):
     rssi: Optional[int]
 
 
-class KnownDevice(TypedDict):
-    """Our own record of a device the user has paired at least once. Survives
-    bluez forgetting a non-bonding device the moment it disconnects."""
-
-    address: str
-    name: str
-    kind: str
-    last_connected: int
-
-
 class BtStatus(TypedDict, total=False):
     supported: bool  # an adapter exists on this board
     capable: bool  # bluetoothd is running with -E, so the MIDI profile registers
@@ -89,13 +79,13 @@ def device_kind(props: dict[str, Any]) -> DeviceKind:
 
 
 def is_interesting(props: dict[str, Any]) -> bool:
-    """True for devices worth listing: anything already paired, or a *named*
+    """True for devices worth listing: anything paired or trusted, or a *named*
     MIDI/HID device.
 
     Tests Name, never Alias. BlueZ fills Alias with a MAC-derived string for
     nameless devices, so Alias is always truthy and would admit every beacon
     in the room; absent Name is the only discriminator."""
-    if props.get("Paired"):
+    if props.get("Paired") or props.get("Trusted"):
         return True
     if not props.get("Name"):
         return False

@@ -54,7 +54,7 @@ SEP = "·"
 NEEDS_UPDATE = ("Please install pistomp-bluetooth", "from Updates and Recovery")
 
 # BLE-MIDI peripherals only advertise while discoverable.
-EMPTY_NEARBY = ("No devices found.", "Put it in pairing mode.")
+EMPTY_NEARBY = "No devices found (pairing)"
 
 POWER_WAITING: dict[Optional[bool], str] = {
     True: "Turning Bluetooth on…",
@@ -66,11 +66,12 @@ class BtRow(TypedDict):
     address: str
     name: str
     kind: DeviceKind
+    known: bool
     paired: bool
     connected: bool
-    present: bool  # bluez currently holds an object for it
+    present: bool  # in range, or a bonded device that bluez reconnects on its own
     rssi: Optional[int]
-    device: Optional[BtDevice]
+    device: BtDevice
 
 
 def signal_bars_level(rssi: int) -> int:
@@ -138,6 +139,11 @@ class BluetoothMenu:
     def open(self, event: object = None, widget: object = None) -> None:
         self._render_root_menu()
 
+    @property
+    def showing(self) -> bool:
+        current = self._pstack.current
+        return current is not None and current in (self._root_menu, self._nearby_menu)
+
     def tick(self) -> None:
         """Handler poll hook (2s). Discovery is held open only while the nearby
         list is on screen — bluez purges unpaired device objects the moment it
@@ -164,56 +170,26 @@ class BluetoothMenu:
     # ----- rows -----
 
     def _current_rows(self) -> tuple[list[BtRow], list[BtRow]]:
-        """Returns (root_rows, nearby_rows).
-
-        The root list is the union of our known-device store and bluez's paired
-        set: a non-bonding device drops to unpaired the moment it disconnects,
-        so bluez alone would silently lose it from the menu."""
-        devices = self._manager.devices()
-        by_address = {d["address"].upper(): d for d in devices}
-
-        root: list[BtRow] = []
-        claimed: set[str] = set()
-        for known in self._manager.known_devices():
-            device = by_address.get(known["address"].upper())
-            if device is None and known["name"]:
-                # A rotated resolvable private address under a known name is
-                # the same device, not a new one.
-                device = next((d for d in devices if d["name"] == known["name"]), None)
-            if device is not None:
-                claimed.add(device["address"].upper())
-            root.append(self._row(known["name"], known["address"], known["kind"], device))
-
-        for device in devices:
-            if device["address"].upper() in claimed or not device["paired"]:
-                continue
-            claimed.add(device["address"].upper())
-            root.append(self._row(device["name"], device["address"], device["kind"].value, device))
-
-        nearby = [
-            self._row(d["name"], d["address"], d["kind"].value, d)
-            for d in devices
-            if d["address"].upper() not in claimed and not d["paired"]
-        ]
-
+        """Returns (root_rows, nearby_rows). Known is bluez's own paired or
+        trusted set; the EV-1-WL refuses bonding, so trust is what keeps it."""
+        rows = [self._row(d) for d in self._manager.devices()]
+        root = [r for r in rows if r["known"]]
+        nearby = [r for r in rows if not r["known"]]
         root.sort(key=lambda r: (not r["connected"], not r["present"], r["name"].lower()))
         nearby.sort(key=lambda r: -(r["rssi"] if r["rssi"] is not None else -999))
         return root, nearby
 
     @staticmethod
-    def _row(name: str, address: str, kind: str, device: Optional[BtDevice]) -> BtRow:
-        try:
-            device_kind = DeviceKind(kind)
-        except ValueError:
-            device_kind = DeviceKind.OTHER
+    def _row(device: BtDevice) -> BtRow:
         return BtRow(
-            address=device["address"] if device is not None else address,
-            name=(device["name"] if device is not None and device["name"] else name) or address,
-            kind=device["kind"] if device is not None else device_kind,
-            paired=bool(device is not None and device["paired"]),
-            connected=bool(device is not None and device["connected"]),
-            present=device is not None,
-            rssi=device["rssi"] if device is not None else None,
+            address=device["address"],
+            name=device["name"] or device["address"],
+            kind=device["kind"],
+            known=device["paired"] or device["trusted"],
+            paired=device["paired"],
+            connected=device["connected"],
+            present=device["paired"] or device["connected"] or device["rssi"] is not None,
+            rssi=device["rssi"],
             device=device,
         )
 
@@ -278,7 +254,7 @@ class BluetoothMenu:
         if nearby:
             items: list[MenuItem] = [(self._row_segments(r, known=False), self._on_nearby_tap, r) for r in nearby]
         else:
-            items = [(line, None, None) for line in EMPTY_NEARBY]
+            items = [(EMPTY_NEARBY, None, None)]
         self._nearby_sig = _rows_sig(nearby, self._busy)
         self._nearby_menu = self.lcd.draw_selection_menu(
             items, "Nearby Devices", dismiss_option=True, default_item=default_label, width=MENU_WIDTH
@@ -374,9 +350,7 @@ class BluetoothMenu:
     # ----- command submission -----
 
     def _device_of(self, row: BtRow) -> BtDevice:
-        device = row["device"]
-        assert device is not None, "callers gate on row['present']"
-        return device
+        return row["device"]
 
     def _mark_busy(self, row: BtRow, text: str) -> None:
         self._busy[row["address"]] = text
@@ -402,16 +376,7 @@ class BluetoothMenu:
 
     def _forget(self, row: BtRow) -> None:
         self._pstack.pop_panel(None)
-        device = row["device"] or BtDevice(
-            path="",
-            address=row["address"],
-            name=row["name"],
-            kind=row["kind"],
-            paired=row["paired"],
-            connected=row["connected"],
-            trusted=False,
-            rssi=None,
-        )
+        device = row["device"]
         self._manager.queue.submit(ForgetCmd(device), self._on_op_done)
 
     # ----- results -----

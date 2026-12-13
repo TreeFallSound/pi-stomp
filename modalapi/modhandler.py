@@ -215,9 +215,7 @@ class Modhandler(Handler):
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
-        self.bluetooth_manager = Bluetooth.BluetoothManager(
-            settings=self.settings, on_status_change=self._on_bluetooth_status_change
-        )
+        self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
         self.ethernet_manager = EthernetManager()
         self.jack_mute = JackMute()
 
@@ -627,9 +625,12 @@ class Modhandler(Handler):
             self.lcd.wifi_menu.tick()
 
     def poll_bluetooth(self):
-        self.bluetooth_manager.poll()
-        if self._lcd is not None and self.lcd.bluetooth_menu is not None:
-            self.lcd.bluetooth_menu.tick()
+        lcd = self._lcd
+        if lcd is None:
+            self.bluetooth_manager.poll(visible=False)
+            return
+        self.bluetooth_manager.poll(visible=lcd.wifi_menu.showing or lcd.bluetooth_menu.showing)
+        lcd.bluetooth_menu.tick()
 
     def poll_ethernet(self):
         if self._lcd is None:

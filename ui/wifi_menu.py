@@ -202,7 +202,13 @@ class WifiMenu:
 
     # ----- entry points -----
 
+    @property
+    def showing(self) -> bool:
+        return self._root_menu is not None and self._pstack.current is self._root_menu
+
     def open(self, event: object = None, widget: object = None) -> None:
+        if self._host.bluetooth_manager is not None:
+            self._host.bluetooth_manager.poll()
         self._render_root_menu()
         self._submit_scan()
 

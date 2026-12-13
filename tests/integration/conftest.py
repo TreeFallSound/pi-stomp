@@ -70,7 +70,6 @@ def _build_stack(
         # row in every wifi-menu snapshot. Pin it off; bluetooth_state opts in.
         mock_bt_cls.return_value.supported = False
         mock_bt_cls.return_value.devices.return_value = []
-        mock_bt_cls.return_value.known_devices.return_value = []
 
         def get_side_effect(url, **kwargs):
             resp = MagicMock()

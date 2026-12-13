@@ -7,7 +7,7 @@ kinds, and modal safety."""
 import pytest
 
 from modalapi.bluetooth import DeviceKind
-from tests.v3.conftest import make_bt_device, make_bt_known, make_saved, make_scanned
+from tests.v3.conftest import make_bt_device, make_saved, make_scanned
 from uilib.menu import Menu
 from uilib.misc import InputEvent
 
@@ -49,7 +49,6 @@ def _click_row(lcd, text):
 def test_root_menu_lists_paired_device(v3_system, bluetooth_state, snapshot):
     bluetooth_state(
         devices=[make_bt_device(paired=True, connected=True)],
-        known=[make_bt_known()],
     )
     _open(v3_system)
     snapshot("root_connected")
@@ -124,7 +123,7 @@ def test_known_but_absent_device_shows_just_its_name(v3_system, bluetooth_state,
     """A known device bluez can't see shows the plain name, like a saved
     wifi network that's out of range — no prescriptive hint. Tapping the
     row is what starts the search-and-pair flow."""
-    bluetooth_state(devices=[], known=[make_bt_known()])
+    bluetooth_state(devices=[make_bt_device(trusted=True, rssi=None)])
     lcd = _open(v3_system)
     menu = lcd.pstack.current
     labels = [label.strip() for label in _labels(menu)]
@@ -136,7 +135,6 @@ def test_known_but_absent_device_shows_just_its_name(v3_system, bluetooth_state,
 def test_hid_device_carries_an_input_badge(v3_system, bluetooth_state, snapshot):
     bluetooth_state(
         devices=[make_bt_device(name="R400 Presenter", kind=DeviceKind.INPUT, paired=True)],
-        known=[make_bt_known(name="R400 Presenter", kind=DeviceKind.INPUT)],
     )
     _open(v3_system)
     snapshot("root_hid_badge")
@@ -152,7 +150,7 @@ def test_empty_nearby_list_names_pairing_mode(v3_system, bluetooth_state, snapsh
     lcd = _open(v3_system)
     _click_row(lcd, "Nearby devices")
     menu = lcd.pstack.current
-    assert any("Put it in pairing mode" in label for label in _labels(menu))
+    assert any("No devices found (pairing)" in label for label in _labels(menu))
     snapshot("nearby_empty")
 
 
@@ -163,7 +161,6 @@ def test_nearby_lists_only_unpaired_devices(v3_system, bluetooth_state, snapshot
             make_bt_device(name="R400 Presenter", address="C8:3B:44:10:02:9A", kind=DeviceKind.INPUT, rssi=-71),
             make_bt_device(name="Already Paired", address="11:22:33:44:55:66", paired=True),
         ],
-        known=[make_bt_known(name="Already Paired", address="11:22:33:44:55:66")],
     )
     lcd = _open(v3_system)
     _click_row(lcd, "Nearby devices")
@@ -218,7 +215,7 @@ def test_ghost_device_vanishes_from_nearby_once_stale(v3_system, bluetooth_state
 
     labels = _labels(lcd.pstack.current)
     assert not any("EV-1-WL" in label for label in labels), "stale ghost must leave the nearby list"
-    assert any("Put it in pairing mode" in label for label in labels)
+    assert any("No devices found (pairing)" in label for label in labels)
 
 
 # ----- pairing saga -----
@@ -228,18 +225,17 @@ def test_pairing_shows_progress_then_settles(v3_system, bluetooth_state, snapsho
     """Multi-frame: the in-row 'Pairing…' text must appear while the command
     is in flight, and success drops back to the root list showing the device."""
     deferred: list = []
-    known: list = []
-    mgr = bluetooth_state(devices=[make_bt_device()], known=known, deferred=deferred)
+    mgr = bluetooth_state(devices=[make_bt_device()], deferred=deferred)
     lcd = _open(v3_system)
     _click_row(lcd, "Nearby devices")
     _click_row(lcd, "EV-1-WL")
     snapshot("pairing_in_flight")
 
-    # The pair landed: bluez now holds it paired, and the manager remembered it.
+    # The pair landed: bluez now holds it paired and trusted.
     device = mgr.devices.return_value[0]
     device["paired"] = True
+    device["trusted"] = True
     device["connected"] = True
-    known.append(make_bt_known())
     _, on_done = deferred.pop()
     on_done(None)
     menu = lcd.pstack.current
@@ -302,7 +298,7 @@ def test_status_change_does_not_close_an_open_dialog(v3_system, bluetooth_state)
 def test_rssi_jitter_does_not_rebuild_the_menu(v3_system, bluetooth_state):
     """BT RSSI is noisier than wifi's; only a change in the drawn bar count
     may cost the user their cursor position."""
-    mgr = bluetooth_state(devices=[make_bt_device(paired=True)], known=[make_bt_known()])
+    mgr = bluetooth_state(devices=[make_bt_device(paired=True)])
     lcd = _open(v3_system)
     menu = lcd.pstack.current
     mgr.devices.return_value = [make_bt_device(paired=True, rssi=-53)]
@@ -311,7 +307,7 @@ def test_rssi_jitter_does_not_rebuild_the_menu(v3_system, bluetooth_state):
 
 
 def test_bar_count_change_does_rebuild(v3_system, bluetooth_state):
-    mgr = bluetooth_state(devices=[make_bt_device(paired=True, rssi=-95)], known=[make_bt_known()])
+    mgr = bluetooth_state(devices=[make_bt_device(paired=True, rssi=-95)])
     lcd = _open(v3_system)
     menu = lcd.pstack.current
     mgr.devices.return_value = [make_bt_device(paired=True, rssi=-30)]
@@ -334,7 +330,7 @@ def test_wifi_menu_hides_bluetooth_button_without_hardware(v3_system, bluetooth_
 
 def test_wifi_menu_footer_counts_connected_devices(v3_system, bluetooth_state, wifi_state):
     wifi_state()
-    bluetooth_state(devices=[make_bt_device(paired=True, connected=True)], known=[make_bt_known()])
+    bluetooth_state(devices=[make_bt_device(paired=True, connected=True)])
     lcd = v3_system.handler._lcd
     lcd.wifi_menu.open()
     labels = _footer_labels(lcd.pstack.current)
@@ -348,7 +344,7 @@ def test_wifi_menu_footer_without_connection(v3_system, bluetooth_state, wifi_st
         saved=[make_saved("HomeWifi"), make_saved("StudioNet")],
         active="HomeWifi",
     )
-    bluetooth_state(devices=[], known=[make_bt_known()])
+    bluetooth_state(devices=[make_bt_device(trusted=True, rssi=None)])
     lcd = v3_system.handler._lcd
     lcd.wifi_menu.open()
     labels = _footer_labels(lcd.pstack.current)
@@ -370,7 +366,7 @@ def test_wifi_menu_many_saved_with_bluetooth_connected(v3_system, bluetooth_stat
         make_scanned("CoffeeShop", signal=44),
     ]
     wifi_state(scanned=scanned, saved=saved, active="HomeWifi")
-    bluetooth_state(devices=[make_bt_device(paired=True, connected=True)], known=[make_bt_known()])
+    bluetooth_state(devices=[make_bt_device(paired=True, connected=True)])
     lcd = v3_system.handler._lcd
     lcd.wifi_menu.open()
     snapshot("wifi_many_saved_bt_connected")
