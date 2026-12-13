@@ -30,6 +30,8 @@ SERVICE = "bluetooth.service"
 
 _PAIR_TIMEOUT_S = 45.0
 _CONNECT_TIMEOUT_S = 30.0
+_RECONNECT_TIMEOUT_S = 8.0
+_RECONNECT_RETRY_S = 15.0
 _POLL_INTERVAL_S = 0.25
 _BUSY_RETRIES = 16
 _BUSY_RETRY_INTERVAL_S = 0.25
@@ -51,22 +53,47 @@ def _run(args: list[str], timeout: int = 30, sudo: bool = False) -> tuple[int, s
 
 
 def bluetoothd_is_capable() -> bool:
-    """True when bluetoothd will start with -E, which is what registers the
-    BLE-MIDI GATT profile. systemd reports the merged unit config even while
-    the service is disabled, so this answers from a cold start."""
+    """True when bluetoothd starts with -E (the BLE-MIDI GATT profile) and
+    without the policy plugin (which powers the radio before this process can
+    register a pairing agent). systemd reports the merged unit config even
+    while the service is disabled, so this answers from a cold start."""
     rc, out = _run(["systemctl", "show", SERVICE, "-p", "ExecStart", "--value"], timeout=10)
     if rc != 0:
         return False
-    return has_experimental_flag(out)
+    return has_experimental_flag(out) and has_no_policy_flag(out)
+
+
+def _option_tokens(exec_start: str) -> list[str]:
+    return exec_start.replace(";", " ").split()
 
 
 def has_experimental_flag(exec_start: str) -> bool:
     """Scan a systemd ExecStart value for bluetoothd's experimental flag."""
-    for token in exec_start.replace(";", " ").split():
+    for token in _option_tokens(exec_start):
         if token == "--experimental":
             return True
         # Short flags may be clustered ("-nE"); long options must not match.
         if token.startswith("-") and not token.startswith("--") and "E" in token[1:]:
+            return True
+    return False
+
+
+def has_no_policy_flag(exec_start: str) -> bool:
+    """The package passes -P policy so the daemon leaves the radio off until
+    this process has an agent. Its absence is the boot race that silenced the
+    device, so an image without it is not usable yet."""
+    tokens = _option_tokens(exec_start)
+    for i, token in enumerate(tokens):
+        value = None
+        if token in ("-P", "--noplugin"):
+            value = tokens[i + 1] if i + 1 < len(tokens) else ""
+        elif token.startswith("--noplugin="):
+            value = token.split("=", 1)[1]
+        elif token.startswith("-P") and not token.startswith("--"):
+            value = token[2:]
+        if value is None:
+            continue
+        if any(name.strip() == "policy" for name in value.split(",")):
             return True
     return False
 
@@ -155,28 +182,47 @@ async def _wait_for_flag_async(client: BluezClient, path: str, flag: str, timeou
     return False
 
 
+async def _connect_once(client: BluezClient, path: str, timeout: float) -> bool:
+    # These run on the client's own loop, so await directly; client.call()
+    # blocks the loop and would deadlock against it.
+    try:
+        await asyncio.wait_for(client.device_call(path, "Connect"), timeout)
+        return True
+    except TimeoutError:
+        return False
+    except DBusError as e:
+        if "InProgress" in str(e):
+            return await _wait_for_flag_async(client, path, "Connected", timeout)
+        if "AlreadyConnected" in str(e):
+            return True
+        logging.warning("Bluetooth: reconnect failed: %s", e)
+        return False
+
+
 async def reconnect_trusted(client: BluezClient) -> None:
-    """BlueZ powers the adapter and auto-connects trusted devices as soon as
-    the daemon starts, which at boot is before this process has registered an
-    agent. A device that re-pairs on every connect (EV-1-WL) is then refused
-    and stays idle. Retry now that the agent exists."""
-    for device in client.snapshot():
-        if device["connected"] or not (device["trusted"] or device["paired"]):
+    """Connect trusted devices that BlueZ did not.
+
+    BlueZ's own auto-connect is not dependable here: it runs at daemon start,
+    before this process has an agent, and a device that re-pairs on every
+    connect (EV-1-WL) is refused; once refused it stops advertising until its
+    button is pressed. So the app connects them itself, after the agent is up.
+    A first attempt covers a pedal already advertising; the second covers one
+    that starts a moment later."""
+    pending = [d for d in client.snapshot() if d["trusted"] or d["paired"]]
+    for device in pending:
+        if device["connected"]:
             continue
-        name = device["name"] or device["address"]
-        try:
-            await client.device_call(device["path"], "Connect")
-        except DBusError as e:
-            if "InProgress" not in str(e):
-                logging.warning("Bluetooth: reconnect %s failed: %s", name, e)
-                continue
-            if not await _wait_for_flag_async(client, device["path"], "Connected", _CONNECT_TIMEOUT_S):
-                logging.warning("Bluetooth: reconnect %s did not complete", name)
+        if await _connect_once(client, device["path"], _RECONNECT_TIMEOUT_S):
+            continue
+        await asyncio.sleep(_RECONNECT_RETRY_S)
+        if not await _connect_once(client, device["path"], _RECONNECT_TIMEOUT_S):
+            logging.info("Bluetooth: %s is idle; press its button to connect", device["name"] or device["address"])
 
 
 async def restore_after_start(client: BluezClient) -> None:
-    """Re-assert the app's adapter policy and pick up devices BlueZ tried to
-    connect before the agent was available."""
+    """Power the radio only now that this process's agent exists, then pick up
+    the devices BlueZ could not bring back. Order matters: a pre-agent attempt
+    fails authentication and silences the device."""
     await power_on(client)
     await reconnect_trusted(client)
 

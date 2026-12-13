@@ -97,6 +97,32 @@ def test_has_experimental_flag(exec_start, capable):
     assert ops.has_experimental_flag(exec_start) is capable
 
 
+@pytest.mark.parametrize(
+    "exec_start,excluded",
+    [
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E -P policy", True),
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E -Ppolicy", True),
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E -P foo,policy", True),
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E --noplugin=policy", True),
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E --noplugin policy", True),
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E", False),
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E -P alias", False),
+        ("argv[]=/usr/libexec/bluetooth/bluetoothd -E -P", False),
+    ],
+)
+def test_has_no_policy_flag(exec_start, excluded):
+    assert ops.has_no_policy_flag(exec_start) is excluded
+
+
+def test_bluetoothd_is_capable_requires_both_flags():
+    """-E alone is the old image: the daemon powers the radio before our agent
+    exists, which is the boot race. The menu must not offer Bluetooth then."""
+    with patch.object(ops, "_run", return_value=(0, "argv[]=bluetoothd -E")):
+        assert ops.bluetoothd_is_capable() is False
+    with patch.object(ops, "_run", return_value=(0, "argv[]=bluetoothd -E -P policy")):
+        assert ops.bluetoothd_is_capable() is True
+
+
 def test_bluetoothd_is_capable_false_when_systemctl_fails():
     with patch.object(ops, "_run", return_value=(1, "not found")):
         assert ops.bluetoothd_is_capable() is False
@@ -520,10 +546,10 @@ def test_state_probe_is_paced(manager):
 class _ReconnectClient:
     """snapshot()/device_call() only: enough for reconnect_trusted."""
 
-    def __init__(self, devices, error: Optional[Exception] = None, connected_after: Optional[list] = None):
+    def __init__(self, devices, error: Optional[Exception] = None, connect_on_attempt: Optional[int] = None):
         self.devices = devices
         self.error = error
-        self.connected_after = connected_after
+        self.connect_on_attempt = connect_on_attempt
         self.calls: list[str] = []
 
     def snapshot(self):
@@ -531,6 +557,8 @@ class _ReconnectClient:
 
     async def device_call(self, path, member):
         self.calls.append(path)
+        if self.connect_on_attempt is not None and len(self.calls) < self.connect_on_attempt:
+            raise TimeoutError()
         if self.error is not None:
             raise self.error
         for d in self.devices:
@@ -543,13 +571,36 @@ def _bt(path, name="EV-1-WL", trusted=True, paired=False, connected=False):
 
 
 def test_reconnect_trusted_connects_idle_known_devices():
-    """bluez auto-connected at boot before the agent existed; once it is
-    registered the device has to be asked again or it sits idle."""
+    """BlueZ's own auto-connect is not dependable; once the agent exists the
+    device has to be asked or it sits idle."""
     dev = _bt("/org/bluez/hci0/dev_X")
     client = _ReconnectClient([dev])
     asyncio.run(ops.reconnect_trusted(cast(bluez.BluezClient, client)))
     assert client.calls == ["/org/bluez/hci0/dev_X"]
     assert dev["connected"] is True
+
+
+def test_reconnect_trusted_retries_once_after_a_timeout():
+    """The pedal can be a beat behind the boot: the first attempt times out,
+    the second finds it advertising."""
+    dev = _bt("/a")
+    client = _ReconnectClient([dev], connect_on_attempt=2)
+    with patch.object(ops, "_RECONNECT_RETRY_S", 0.0):
+        asyncio.run(ops.reconnect_trusted(cast(bluez.BluezClient, client)))
+    assert client.calls == ["/a", "/a"]
+    assert dev["connected"] is True
+
+
+def test_reconnect_trusted_stops_after_two_timeouts(caplog):
+    dev = _bt("/a")
+    client = _ReconnectClient([dev], connect_on_attempt=99)
+    with (
+        patch.object(ops, "_RECONNECT_RETRY_S", 0.0),
+        caplog.at_level("INFO"),
+    ):
+        asyncio.run(ops.reconnect_trusted(cast(bluez.BluezClient, client)))
+    assert client.calls == ["/a", "/a"]
+    assert "press its button" in caplog.text
 
 
 def test_reconnect_trusted_skips_connected_and_unknown_devices():
@@ -562,9 +613,12 @@ def test_reconnect_trusted_skips_connected_and_unknown_devices():
 
 def test_reconnect_trusted_logs_a_failed_connect(caplog):
     client = _ReconnectClient([_bt("/a")], error=DBusError("org.bluez.Error.Failed", "nope"))
-    with caplog.at_level("WARNING"):
+    with (
+        patch.object(ops, "_RECONNECT_RETRY_S", 0.0),
+        caplog.at_level("WARNING"),
+    ):
         asyncio.run(ops.reconnect_trusted(cast(bluez.BluezClient, client)))
-    assert "reconnect EV-1-WL failed" in caplog.text
+    assert "reconnect failed" in caplog.text
 
 
 def test_restore_after_start_restores_policy_then_reconnects():
@@ -695,7 +749,7 @@ class _FakeClient:
         self.available = available
         self.powered = True
 
-    def call(self, coro):
+    def call(self, coro, timeout=None):
         # Log the verb the manager handed us, so on/off cases read differently.
         name = getattr(coro, "__name__", "adapter_call")
         coro.close()  # never awaited in this fake
@@ -767,10 +821,10 @@ def test_enable_unblocks_the_radio_before_starting_the_unit(manager):
     log = []
     manager.client = _FakeClient(log)
     with (
-        patch.object(ops, "power_on", lambda c: _named_coro("power_on")),
+        patch.object(ops, "restore_after_start", lambda c: _named_coro("restore")),
         patch.object(ops, "enable_service", lambda: log.append("enable_service")),
         patch.object(ops, "rfkill_set_blocked", lambda b: log.append("rfkill_block" if b else "rfkill_unblock")),
     ):
         assert manager.set_enabled(True) is None
-    assert log == ["rfkill_unblock", "enable_service", "client.start", "power_on"]
+    assert log == ["rfkill_unblock", "enable_service", "client.start", "restore"]
     assert "rfkill_block" not in log

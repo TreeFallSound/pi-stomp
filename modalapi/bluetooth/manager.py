@@ -51,9 +51,9 @@ class BluetoothManager:
     ) -> None:
         self.lock: threading.Lock = threading.Lock()
         self.on_status_change: Optional[Callable[[BtStatus], None]] = on_status_change
-        # bluetoothd starts Powered and Pairable, and reconnects trusted
-        # devices before this process has an agent. restore_after_start
-        # re-applies the policy and retries those connections.
+        # The package's -P policy leaves the radio off until this process has
+        # an agent; restore_after_start then powers it and connects known
+        # devices. Nothing else may power the adapter first.
         self.client: BluezClient = BluezClient(on_reattach=ops.restore_after_start)
         self.last_status: BtStatus = {}
         self._last_sig: tuple = ()
@@ -183,7 +183,7 @@ class BluetoothManager:
             return err
         self._enabled = True
         if self.client.start():
-            self.client.call(ops.power_on(self.client))
+            self.client.call(ops.restore_after_start(self.client), timeout=120.0)
         return None
 
     def _disable(self) -> Optional[str]:
