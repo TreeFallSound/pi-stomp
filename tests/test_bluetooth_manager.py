@@ -426,17 +426,20 @@ def test_disable_still_blocks_the_radio_when_dbus_is_unavailable(manager):
     assert log == ["client.stop", "disable_service", "rfkill_block"]
 
 
-def test_disable_reports_the_error_and_does_not_block_when_the_unit_fails(manager):
+def test_disable_still_blocks_the_radio_when_the_unit_fails(manager):
+    """Off must mean off: a unit that will not stop is reported, and the radio
+    is blocked regardless. The menu keeps reading enabled, as the unit is."""
     log = []
     manager.client = _FakeClient(log)
+    manager._enabled = True
     with (
         patch.object(ops, "power_off", lambda c: _named_coro("power_off")),
         patch.object(ops, "disable_service", lambda: "Failed to disable unit"),
-        patch.object(ops, "rfkill_set_blocked", lambda b: log.append("rfkill")),
+        patch.object(ops, "rfkill_set_blocked", lambda b: log.append("rfkill_block" if b else "rfkill_unblock")),
     ):
         assert manager.set_enabled(False) == "Failed to disable unit"
-    assert "rfkill" not in log
-    assert manager._enabled is False
+    assert log[-1] == "rfkill_block"
+    assert manager._enabled is True
 
 
 def test_enable_unblocks_the_radio_before_starting_the_unit(manager):

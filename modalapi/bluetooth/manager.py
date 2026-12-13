@@ -149,31 +149,37 @@ class BluetoothManager:
     def set_enabled(self, enabled: bool) -> Optional[str]:
         """Menu on/off owns the radio, not just the daemon. Down: power off
         over D-Bus while bluetoothd still answers, drop the client, stop the
-        unit, re-apply the rfkill block. Up: unblock, start, power on."""
+        unit, block the radio — the block runs even when the unit refuses to
+        stop. Up: unblock, start, power on."""
         if not enabled:
-            if self.client.available:
-                try:
-                    self.client.call(ops.power_off(self.client))
-                except Exception as e:
-                    # Best-effort; the rfkill block below is the guarantee.
-                    logging.warning("Bluetooth power-off failed: %s", e)
-            # Drop the connection before the daemon goes away, so nothing is
-            # left holding object paths that stop existing.
-            self.client.stop()
-        else:
-            ops.rfkill_set_blocked(False)
-        err = ops.enable_service() if enabled else ops.disable_service()
+            return self._disable()
+        ops.rfkill_set_blocked(False)
+        err = ops.enable_service()
         if err is not None:
-            logging.error("Bluetooth %s failed: %s", "enable" if enabled else "disable", err)
+            logging.error("Bluetooth enable failed: %s", err)
             return err
-        self._enabled = enabled
-        if enabled:
-            if self.client.start():
-                self.client.call(ops.power_on(self.client))
-        else:
-            err = ops.rfkill_set_blocked(True)
-            if err is not None:
-                logging.warning("Bluetooth rfkill block failed: %s", err)
+        self._enabled = True
+        if self.client.start():
+            self.client.call(ops.power_on(self.client))
+        return None
+
+    def _disable(self) -> Optional[str]:
+        if self.client.available:
+            try:
+                self.client.call(ops.power_off(self.client))
+            except Exception as e:
+                logging.warning("Bluetooth power-off failed: %s", e)
+        # Drop the connection before the daemon goes away, so nothing is
+        # left holding object paths that stop existing.
+        self.client.stop()
+        err = ops.disable_service()
+        block_err = ops.rfkill_set_blocked(True)
+        if block_err is not None:
+            logging.warning("Bluetooth rfkill block failed: %s", block_err)
+        if err is not None:
+            logging.error("Bluetooth disable failed: %s", err)
+            return err
+        self._enabled = False
         return None
 
     def start_discovery(self) -> None:
