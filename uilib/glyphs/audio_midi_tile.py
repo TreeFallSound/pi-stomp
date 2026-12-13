@@ -37,7 +37,7 @@ original ``eq_blue.png`` silhouette.
 
 Rendered at 16×16 with ``pygame.SRCALPHA`` and cached per state. The LCD's
 ``update_audio_midi_tile()`` swaps these into ``w_eq`` based on the handler's
-``jack_mute`` / ``transport_rolling`` / ``metronome_enabled`` state.
+``jack_mute`` / ``transport_rolling`` / ``metronome.enabled`` state.
 ``draw_tools()`` seeds the tile with the nominal glyph so the procedural
 pipeline owns the surface from t=0.
 """

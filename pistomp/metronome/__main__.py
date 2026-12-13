@@ -17,7 +17,7 @@
 
 """Metronome subprocess entry point.
 
-Spawned by MetronomeClient as ``python -m pistomp.metronome [enabled]``.
+Spawned by MetronomeClient as ``python -m pistomp.metronome <enabled|disabled> <level_db>``.
 
 Connects to JACK as ``pistomp-metronome``, registers stereo output ports,
 and adds click audio directly to ``system:playback_1/2`` (JACK summing
@@ -29,6 +29,7 @@ callback.
 stdin control (one command per line):
     enable   — start clicking
     disable  — silence output (stay connected, write zeros)
+    level DB — set the click level, in dB relative to full scale
     stop     — deactivate and exit
 """
 
@@ -74,8 +75,8 @@ def main() -> None:
 
     import jack  # type: ignore[import-untyped]
 
-    if len(sys.argv) >= 2 and sys.argv[1] == "enabled":
-        _enabled = True
+    _enabled = sys.argv[1] == "enabled"
+    level_db = float(sys.argv[2])
 
     signal.signal(signal.SIGTERM, _sigterm)
 
@@ -86,8 +87,16 @@ def main() -> None:
         sys.exit(1)
 
     sr: int = client.samplerate
-    accent = _precompute_click(sr, _CLICK_HZ_ACCENT, _CLICK_VOL_ACCENT, _CLICK_DECAY_S)
-    normal = _precompute_click(sr, _CLICK_HZ_NORMAL, _CLICK_VOL_NORMAL, _CLICK_DECAY_S)
+
+    # Rebuilt on the main thread and swapped whole; the RT path never scales.
+    def _waves(db: float) -> tuple[np.ndarray, np.ndarray]:
+        gain = 10.0 ** (db / 20.0)
+        return (
+            _precompute_click(sr, _CLICK_HZ_ACCENT, _CLICK_VOL_ACCENT * gain, _CLICK_DECAY_S),
+            _precompute_click(sr, _CLICK_HZ_NORMAL, _CLICK_VOL_NORMAL * gain, _CLICK_DECAY_S),
+        )
+
+    waves = _waves(level_db)
 
     # Capture constants into the closure — avoids repeated attribute lookups in the RT path.
     ROLLING = jack.ROLLING
@@ -175,6 +184,7 @@ def main() -> None:
                 break
             if onset < 0:
                 onset = 0  # The origin moved back. Play the click now.
+            accent, normal = waves
             new_wave = accent if index % bpb == 0 else normal
             n = min(len(new_wave), frames - onset)
             buf_L[onset : onset + n] += new_wave[:n]
@@ -203,6 +213,11 @@ def main() -> None:
                     _enabled = True
                 elif cmd == "disable":
                     _enabled = False
+                elif cmd.startswith("level "):
+                    try:
+                        waves = _waves(float(cmd[6:]))
+                    except ValueError:
+                        print(f"metronome: bad level: {cmd!r}", file=sys.stderr)
     finally:
         client.deactivate()
         client.close()

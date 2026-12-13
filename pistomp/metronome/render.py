@@ -231,7 +231,7 @@ def render(spec: RenderSpec, source: Path | None = None) -> np.ndarray:
     os.close(write_fd)
 
     sys.modules["jack"] = fake
-    sys.argv = ["metronome", "enabled"]
+    sys.argv = ["metronome", "enabled", "0.0"]
     sys.stdin = os.fdopen(read_fd)
     try:
         entry.main()  # pyright: ignore[reportAttributeAccessIssue]
