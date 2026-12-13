@@ -219,12 +219,16 @@ def test_open_nearby_restarts_discovery_after_bluetoothd_restart(v3_system, blue
     mgr = bluetooth_state(devices=[])
     lcd = _open(v3_system)
     _click_row(lcd, "Nearby devices")
-    lcd.bluetooth_menu.tick()  # discovery running, matching the published status
+    v3_system.handler._on_bluetooth_status_change(
+        {"supported": True, "capable": True, "enabled": True, "powered": True, "discovering": True, "connected": []}
+    )
+    mgr.queue.submit_scan.reset_mock()
+    lcd.bluetooth_menu.tick()
+    assert not mgr.queue.submit_scan.called, "a running scan must not be restarted"
+
     v3_system.handler._on_bluetooth_status_change(
         {"supported": True, "capable": True, "enabled": True, "powered": True, "discovering": False, "connected": []}
     )
-    mgr.queue.submit_scan.reset_mock()
-
     lcd.bluetooth_menu.tick()
 
     submitted = [c.args[0] for c in mgr.queue.submit_scan.call_args_list]
