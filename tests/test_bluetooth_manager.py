@@ -3,6 +3,7 @@ with no fixture — they encode what a live scan actually returned on a Pi 5."""
 
 import asyncio
 import time
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -363,6 +364,58 @@ def test_non_busy_errors_are_not_retried():
     with pytest.raises(DBusError):
         _run_set_flag(adapter)
     assert adapter.calls == 1
+
+
+class _FlagClient:
+    """Records adapter flag writes and discovery verbs, without a bus."""
+
+    def __init__(self, discovering: bool = False, start_error: str = ""):
+        self.flags: list[tuple[str, bool]] = []
+        self.calls: list[str] = []
+        self._discovering = discovering
+        self.start_error = start_error
+
+    async def set_adapter_property(self, name, value):
+        self.flags.append((name, value.value))
+
+    async def adapter_call(self, member, signature="", body=None):
+        self.calls.append(member)
+        if member == "StartDiscovery" and self.start_error:
+            raise DBusError(self.start_error, self.start_error)
+
+    @property
+    def discovering(self) -> bool:
+        return self._discovering
+
+
+def test_power_on_leaves_the_adapter_unpairable():
+    """Pairable persists in the adapter's settings, so power-up must clear it
+    rather than inherit a pairing window a previous session left open."""
+    client = _FlagClient()
+    asyncio.run(ops.power_on(cast(bluez.BluezClient, client)))
+    assert client.flags == [("Powered", True), ("Pairable", False)]
+
+
+def test_nearby_scan_opens_the_pairing_window():
+    client = _FlagClient()
+    asyncio.run(ops.start_discovery(cast(bluez.BluezClient, client)))
+    assert client.flags == [("Pairable", True)]
+    assert client.calls == ["SetDiscoveryFilter", "StartDiscovery"]
+
+
+def test_stop_discovery_closes_the_pairing_window_when_already_stopped():
+    """The scan can end on bluez's side; the pairing window must close anyway."""
+    client = _FlagClient(discovering=False)
+    asyncio.run(ops.stop_discovery(cast(bluez.BluezClient, client)))
+    assert client.flags == [("Pairable", False)]
+    assert client.calls == []
+
+
+def test_failed_scan_closes_the_pairing_window():
+    client = _FlagClient(start_error="org.bluez.Error.NotReady")
+    with pytest.raises(DBusError):
+        asyncio.run(ops.start_discovery(cast(bluez.BluezClient, client)))
+    assert client.flags == [("Pairable", True), ("Pairable", False)]
 
 
 # ----- enable/disable owns the radio, not just the daemon -----

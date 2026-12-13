@@ -146,12 +146,16 @@ class BluetoothMenu:
 
     def tick(self) -> None:
         """Handler poll hook (2s). Discovery is held open only while the nearby
-        list is on screen — bluez purges unpaired device objects the moment it
-        stops, so leaving it running elsewhere would just burn radio."""
-        nearby_open = self._nearby_menu is not None and self._pstack.current is self._nearby_menu
-        if nearby_open and not self._discovering:
+        list is on screen or a known device is being waited for — bluez purges
+        unpaired device objects the moment it stops, so leaving it running
+        under a closed menu would just burn radio (and keep the adapter
+        pairable)."""
+        current = self._pstack.current
+        nearby_open = self._nearby_menu is not None and current is self._nearby_menu
+        awaiting = self._root_menu is not None and current is self._root_menu and self._awaiting is not None
+        if (nearby_open or awaiting) and not self._discovering:
             self._start_discovery()
-        elif not nearby_open and self._discovering:
+        elif not (nearby_open or awaiting) and self._discovering:
             self._stop_discovery()
 
     def _start_discovery(self) -> None:

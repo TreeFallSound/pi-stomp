@@ -198,6 +198,37 @@ def test_leaving_nearby_stops_discovery(v3_system, bluetooth_state):
     assert any(type(cmd).__name__ == "StopDiscoveryCmd" for cmd in submitted)
 
 
+def test_waiting_for_an_absent_device_keeps_discovery_open(v3_system, bluetooth_state):
+    """Tapping a known but out-of-range device starts a search; the 2s tick
+    must not stop it before the device has a chance to advertise."""
+    mgr = bluetooth_state(devices=[make_bt_device(trusted=True, rssi=None)])
+    lcd = _open(v3_system)
+    _click_row(lcd, "EV-1-WL")
+    mgr.queue.submit_scan.reset_mock()
+
+    lcd.bluetooth_menu.tick()
+
+    submitted = [c.args[0] for c in mgr.queue.submit_scan.call_args_list]
+    assert not any(type(cmd).__name__ == "StopDiscoveryCmd" for cmd in submitted)
+    assert lcd.bluetooth_menu._awaiting is not None
+
+
+def test_dismissing_the_root_menu_ends_the_wait(v3_system, bluetooth_state):
+    """A dismissed menu must not leave discovery (and the pairing window)
+    running behind it."""
+    mgr = bluetooth_state(devices=[make_bt_device(trusted=True, rssi=None)])
+    lcd = _open(v3_system)
+    _click_row(lcd, "EV-1-WL")
+    lcd.pstack.pop_panel(lcd.pstack.current)
+    mgr.queue.submit_scan.reset_mock()
+
+    lcd.bluetooth_menu.tick()
+
+    submitted = [c.args[0] for c in mgr.queue.submit_scan.call_args_list]
+    assert any(type(cmd).__name__ == "StopDiscoveryCmd" for cmd in submitted)
+    assert lcd.bluetooth_menu._awaiting is None
+
+
 def test_ghost_device_vanishes_from_nearby_once_stale(v3_system, bluetooth_state):
     """A device switched off mid-scan: bluez keeps its object with the last
     RSSI and never signals the disappearance, so the manager's staleness

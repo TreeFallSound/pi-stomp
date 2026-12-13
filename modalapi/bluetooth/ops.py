@@ -117,9 +117,9 @@ async def _set_adapter_flag(client: BluezClient, name: str, value: bool = True) 
 
 async def power_on(client: BluezClient) -> None:
     await _set_adapter_flag(client, "Powered")
-    # Pairable persists in the adapter's settings, but say it explicitly rather
-    # than inherit whatever a previous session left behind.
-    await _set_adapter_flag(client, "Pairable")
+    # Pairable persists in the adapter's settings and is only opened while the
+    # nearby list is on screen, so clear whatever a previous session left.
+    await _set_adapter_flag(client, "Pairable", False)
 
 
 async def power_off(client: BluezClient) -> None:
@@ -134,22 +134,39 @@ async def power_off(client: BluezClient) -> None:
     await _set_adapter_flag(client, "Powered", False)
 
 
+async def _clear_pairable(client: BluezClient) -> None:
+    try:
+        await _set_adapter_flag(client, "Pairable", False)
+    except DBusError as e:
+        logging.warning("Bluetooth: clearing Pairable failed: %s", e)
+
+
 async def start_discovery(client: BluezClient) -> None:
+    # Pairable is the nearby list's, not the radio's: it opens for the length
+    # of a scan and closes with it.
+    await _set_adapter_flag(client, "Pairable")
     if client.discovering:
         return
-    await client.adapter_call(
-        "SetDiscoveryFilter",
-        "a{sv}",
-        [{"Transport": Variant("s", "auto"), "DuplicateData": Variant("b", False)}],
-    )
     try:
-        await client.adapter_call("StartDiscovery")
-    except DBusError as e:
-        if "InProgress" not in str(e):
-            raise
+        await client.adapter_call(
+            "SetDiscoveryFilter",
+            "a{sv}",
+            [{"Transport": Variant("s", "auto"), "DuplicateData": Variant("b", False)}],
+        )
+        try:
+            await client.adapter_call("StartDiscovery")
+        except DBusError as e:
+            if "InProgress" not in str(e):
+                raise
+    except DBusError:
+        await _clear_pairable(client)
+        raise
 
 
 async def stop_discovery(client: BluezClient) -> None:
+    # Before the scan, so a discovery that refuses to stop cannot leave the
+    # adapter accepting pairings behind a closed menu.
+    await _clear_pairable(client)
     if not client.discovering:
         return
     try:
