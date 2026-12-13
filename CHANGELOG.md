@@ -5,8 +5,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Metronome: a click that follows the transport's tempo and time signature, with the downbeat accented. It runs in its own JACK client and sums directly onto the playback outputs, so the master volume does not change its level; mute does. Toggle it on the Metronome row in the Audio & MIDI menu; while it is on, Tweak1 trims its level (long-press resets it) and the level persists across reboots. The Audio & MIDI toolbar tile shows a metronome icon while the click is enabled and the transport is rolling.
+
 ### Changed
 - ALSA state seeding moved to firstboot/recovery (pistomp-audio `seed.sh`). `change-audio-card.sh` forwards to it.
+- VU calibration moved from its own row in the Audio & MIDI menu to an "Adjust VU" footer button, taking the place of Restart.
 
 ## [v3.3.2] - 2026-09-08
 ### Changed
