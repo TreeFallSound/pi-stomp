@@ -56,7 +56,6 @@ class BluetoothManager:
         self._has_adapter: bool = has_adapter()
         self._capable: bool = False
         self._enabled: bool = False
-        self._probed: bool = False
         self.queue: CommandQueue = CommandQueue(self)
         self._start_thread = threading.Thread(target=self._startup, name="bt-start", daemon=True)
         self._start_thread.start()
@@ -67,13 +66,11 @@ class BluetoothManager:
         """Probe the image's capability and connect to bluez. Both block, so
         neither may run on the UI thread."""
         if not self._has_adapter:
-            self._probed = True
             return
         self._capable = ops.bluetoothd_is_capable()
         self._enabled = ops.service_enabled()
         if self._enabled and self.client.start():
             self.client.call(ops.power_on(self.client))
-        self._probed = True
 
     def request_refresh(self) -> None:
         """CommandQueue nudges this after a write op; poll() recomputes
