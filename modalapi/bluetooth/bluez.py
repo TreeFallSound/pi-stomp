@@ -182,6 +182,7 @@ class BluezClient:
             if "AlreadyExists" not in str(e):
                 raise
         await self._raw_call(_BLUEZ_ROOT, AGENT_MANAGER_IFACE, "RequestDefaultAgent", "o", [AGENT_PATH])
+        logging.info("Bluetooth: pairing agent registered")
 
     async def _refresh_objects(self) -> None:
         body = await self._raw_call("/", _OM_IFACE, "GetManagedObjects")
