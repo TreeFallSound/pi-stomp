@@ -283,11 +283,12 @@ async def _pair_until_connected(client: BluezClient, path: str) -> None:
 
 
 def pair_and_connect(client: BluezClient, path: str) -> None:
-    """Pair, then trust, then connect — in that order.
+    """Pair (only an unknown device), trust, then connect.
 
     Trusting first makes bluez auto-connect the moment the device is seen, and
     that in-flight attempt makes our own Pair() return InProgress. Only a
-    fresh, untrusted device pairs reliably."""
+    fresh, untrusted device pairs reliably; a known one is connected directly,
+    because Pair() on a non-bonding device never completes."""
     props = client.device_props(path)
     if not props:
         raise RuntimeError("the device is no longer in range")
@@ -299,18 +300,19 @@ def pair_and_connect(client: BluezClient, path: str) -> None:
     if not (props.get("Paired") or props.get("Trusted") or props.get("Connected")):
         try:
             client.call(_pair_until_connected(client, path), timeout=_PAIR_TIMEOUT_S)
-        except DBusError as e:
-            text = str(e)
-            if "AlreadyExists" in text:
+        except (DBusError, TimeoutError) as e:
+            # Pair() lost a race with the link: InProgress, or the timeout of
+            # a device that refuses bonding. A live link is the outcome the
+            # user is watching for, whatever Pair() reports.
+            now = client.device_props(path)
+            if now.get("Connected") or now.get("Paired"):
                 pass
-            elif "InProgress" in text:
+            elif isinstance(e, DBusError) and "AlreadyExists" in str(e):
+                pass
+            elif isinstance(e, DBusError) and "InProgress" in str(e):
                 if not _wait_for_any_flag(client, path, ("Paired", "Connected"), _PAIR_TIMEOUT_S):
                     raise
             else:
-                raise
-        except TimeoutError:
-            # Pair() waited on a bond; a link that came up under it is success.
-            if not client.device_props(path).get("Connected"):
                 raise
 
     # Trust is what lets bluez auto-accept this device's future reconnections;

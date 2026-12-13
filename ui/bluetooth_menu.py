@@ -285,14 +285,14 @@ class BluetoothMenu:
                 self._rerender_root()
 
     def _maybe_pair_awaited(self, rows: list[BtRow]) -> None:
-        """A known device the user tapped while it was out of range: pair it
+        """A known device the user tapped while it was out of range: act on it
         the moment discovery turns it up, so their only job is the button."""
         if self._awaiting is None:
             return
         for row in rows:
             if row["address"].upper() == self._awaiting.upper() and row["present"]:
                 self._awaiting = None
-                self._submit_pair(row)
+                self._submit_for(row)
                 return
 
     def _rerender_root(self) -> None:
@@ -333,12 +333,17 @@ class BluetoothMenu:
             self._open_device_submenu(row)
             return
         if not row["present"]:
-            # Out of range: start looking and pair on sight.
+            # Out of range: start looking and connect (or pair) on sight.
             self._awaiting = row["address"]
             self._start_discovery()
             self._mark_busy(row, "Waiting…")
             return
-        if row["paired"]:
+        self._submit_for(row)
+
+    def _submit_for(self, row: BtRow) -> None:
+        # Trust is the known-device store, and Pair() on a non-bonding device
+        # (EV-1-WL) never completes: connect what is already known.
+        if row["known"]:
             self._submit_connect(row)
         else:
             self._submit_pair(row)

@@ -327,6 +327,27 @@ def test_pair_failure_snapshot(v3_system, bluetooth_state, snapshot):
     snapshot("pair_failed_dialog")
 
 
+def test_trusted_device_connects_instead_of_pairing(v3_system, bluetooth_state):
+    """Trust is the known-device store. Pair() on a non-bonding device never
+    completes, so tapping a trusted-but-disconnected row must Connect."""
+    deferred: list = []
+    bluetooth_state(devices=[make_bt_device(trusted=True, connected=False)], deferred=deferred)
+    lcd = _open(v3_system)
+    _click_row(lcd, "EV-1-WL")
+    cmd, _ = deferred.pop()
+    assert type(cmd).__name__ == "ConnectCmd"
+
+
+def test_unknown_nearby_device_pairs(v3_system, bluetooth_state):
+    deferred: list = []
+    bluetooth_state(devices=[make_bt_device(trusted=False)], deferred=deferred)
+    lcd = _open(v3_system)
+    _click_row(lcd, "Nearby devices")
+    _click_row(lcd, "EV-1-WL")
+    cmd, _ = deferred.pop()
+    assert type(cmd).__name__ == "PairCmd"
+
+
 # ----- modal safety -----
 
 

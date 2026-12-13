@@ -359,9 +359,10 @@ def test_pair_fails_when_the_device_cannot_be_trusted():
 class _PairClient:
     """Just enough of BluezClient for pair_and_connect, without a bus."""
 
-    def __init__(self, props, connects_during_pair=False):
+    def __init__(self, props, connects_during_pair=False, pair_error=None):
         self.props = dict(props)
         self.connects_during_pair = connects_during_pair
+        self.pair_error = pair_error
         self.paired = False
         self.trusted = 0
         self.device_calls: list[str] = []
@@ -383,7 +384,7 @@ class _PairClient:
             self.paired = True
             if self.connects_during_pair:
                 self.props["Connected"] = True
-            raise TimeoutError()
+            raise self.pair_error or TimeoutError()
         if name == "set_device_property":
             self.trusted += 1
             self.props["Trusted"] = True
@@ -419,6 +420,29 @@ def test_pair_timeout_still_fails_when_the_link_did_not_come_up():
     with pytest.raises(TimeoutError):
         ops.pair_and_connect(cast(bluez.BluezClient, client), "/org/bluez/hci0/dev_X")
     assert client.props["Trusted"] is False
+
+
+def test_pair_error_is_success_when_the_link_came_up():
+    """The pedal can go solid blue in the instant between Pair() failing and
+    the next status read; the failure must not surface as an error dialog."""
+    client = _PairClient(
+        {"Connected": False, "Paired": False, "Trusted": False},
+        connects_during_pair=True,
+        pair_error=DBusError("org.bluez.Error.AuthenticationFailed", "no"),
+    )
+    ops.pair_and_connect(cast(bluez.BluezClient, client), "/org/bluez/hci0/dev_X")
+    assert client.props["Trusted"] is True
+    assert client.device_calls == []
+
+
+def test_pair_error_without_a_link_still_raises():
+    client = _PairClient(
+        {"Connected": False, "Paired": False, "Trusted": False},
+        pair_error=DBusError("org.bluez.Error.AuthenticationFailed", "no"),
+    )
+    with pytest.raises(DBusError):
+        ops.pair_and_connect(cast(bluez.BluezClient, client), "/org/bluez/hci0/dev_X")
+    assert client.trusted == 0
 
 
 def test_unsupported_manager_reports_no_devices(manager):
