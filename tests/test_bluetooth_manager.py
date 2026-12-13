@@ -3,7 +3,7 @@ with no fixture — they encode what a live scan actually returned on a Pi 5."""
 
 import asyncio
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from dbus_fast import DBusError
@@ -294,6 +294,21 @@ def test_hidden_poll_drains_callbacks_but_publishes_nothing(manager):
     assert drained and seen == []
     manager.poll(visible=True)
     assert len(seen) == 1
+
+
+def test_pair_fails_when_the_device_cannot_be_trusted():
+    """Without Trusted a non-bonding device vanishes on disconnect, so the
+    pair must report the failure instead of connecting anyway."""
+    client = MagicMock()
+    client.device_props.return_value = {"Paired": True}
+
+    def call(coro, timeout=None):
+        raise DBusError("org.bluez.Error.Failed", "nope")
+
+    client.call.side_effect = call
+    with pytest.raises(DBusError):
+        ops.pair_and_connect(client, "/org/bluez/hci0/dev_X")
+    client.device_call.assert_not_called()
 
 
 def test_unsupported_manager_reports_no_devices(manager):

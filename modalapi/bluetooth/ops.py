@@ -203,11 +203,9 @@ def pair_and_connect(client: BluezClient, path: str) -> None:
                 raise
 
     # Trust is what lets bluez auto-accept this device's future reconnections;
-    # ReconnectUUIDs doesn't cover MIDI.
-    try:
-        client.call(client.set_device_property(path, "Trusted", Variant("b", True)))
-    except DBusError as e:
-        logging.warning("Couldn't trust %s: %s", path, e)
+    # ReconnectUUIDs doesn't cover MIDI. It is also all bluez keeps of a device
+    # that refuses bonding, so a failure here must not read as a paired device.
+    client.call(client.set_device_property(path, "Trusted", Variant("b", True)))
 
     connect(client, path)
 
