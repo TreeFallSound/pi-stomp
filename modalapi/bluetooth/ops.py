@@ -232,8 +232,54 @@ def _wait_for_flag(client: BluezClient, path: str, flag: str, timeout: float) ->
     return False
 
 
+def _wait_for_any_flag(client: BluezClient, path: str, flags: tuple[str, ...], timeout: float) -> bool:
+    """As _wait_for_flag, for a list of flags; a non-bonding device reports
+    Connected instead of Paired."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        props = client.device_props(path)
+        if not props:
+            return False
+        if any(props.get(flag) for flag in flags):
+            return True
+        time.sleep(_POLL_INTERVAL_S)
+    return False
+
+
 async def _pair(client: BluezClient, path: str) -> None:
     await client.device_call(path, "Pair")
+
+
+async def _cancel_pairing(task: "asyncio.Task[None]") -> None:
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+
+async def _pair_until_connected(client: BluezClient, path: str) -> None:
+    """Pair, but stop waiting the moment the link is up.
+
+    A non-bonding device (EV-1-WL) produces no Paired flag, and Pair() against
+    a link that is already connected never completes. The connection is the
+    outcome the user is watching for, so treat it as the end of pairing."""
+    task = asyncio.ensure_future(_pair(client, path))
+    deadline = time.monotonic() + _PAIR_TIMEOUT_S
+    try:
+        while not task.done():
+            props = client.device_props(path)
+            if props.get("Paired") or props.get("Connected"):
+                await _cancel_pairing(task)
+                return
+            if time.monotonic() >= deadline:
+                await _cancel_pairing(task)
+                raise TimeoutError()
+            await asyncio.sleep(_POLL_INTERVAL_S)
+        task.result()
+    finally:
+        if not task.done():
+            task.cancel()
 
 
 def pair_and_connect(client: BluezClient, path: str) -> None:
@@ -246,23 +292,32 @@ def pair_and_connect(client: BluezClient, path: str) -> None:
     if not props:
         raise RuntimeError("the device is no longer in range")
 
-    if not props.get("Paired"):
+    # A known device needs no pairing: Trusted is the store that makes it
+    # known, and pairing a connected non-bonding device (EV-1-WL) never
+    # completes. The user may also have started the pedal's pairing mode
+    # after tapping, so it can connect while Pair() is in flight.
+    if not (props.get("Paired") or props.get("Trusted") or props.get("Connected")):
         try:
-            client.call(_pair(client, path), timeout=_PAIR_TIMEOUT_S)
+            client.call(_pair_until_connected(client, path), timeout=_PAIR_TIMEOUT_S)
         except DBusError as e:
             text = str(e)
             if "AlreadyExists" in text:
                 pass
             elif "InProgress" in text:
-                if not _wait_for_flag(client, path, "Paired", _PAIR_TIMEOUT_S):
+                if not _wait_for_any_flag(client, path, ("Paired", "Connected"), _PAIR_TIMEOUT_S):
                     raise
             else:
+                raise
+        except TimeoutError:
+            # Pair() waited on a bond; a link that came up under it is success.
+            if not client.device_props(path).get("Connected"):
                 raise
 
     # Trust is what lets bluez auto-accept this device's future reconnections;
     # ReconnectUUIDs doesn't cover MIDI. It is also all bluez keeps of a device
     # that refuses bonding, so a failure here must not read as a paired device.
-    client.call(client.set_device_property(path, "Trusted", Variant("b", True)))
+    if not client.device_props(path).get("Trusted"):
+        client.call(client.set_device_property(path, "Trusted", Variant("b", True)))
 
     connect(client, path)
 

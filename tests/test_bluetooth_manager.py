@@ -356,6 +356,71 @@ def test_pair_fails_when_the_device_cannot_be_trusted():
     client.device_call.assert_not_called()
 
 
+class _PairClient:
+    """Just enough of BluezClient for pair_and_connect, without a bus."""
+
+    def __init__(self, props, connects_during_pair=False):
+        self.props = dict(props)
+        self.connects_during_pair = connects_during_pair
+        self.paired = False
+        self.trusted = 0
+        self.device_calls: list[str] = []
+
+    def device_props(self, path):
+        return dict(self.props)
+
+    async def set_device_property(self, path, name, value):
+        self.trusted += 1
+        self.props["Trusted"] = True
+
+    async def device_call(self, path, member):
+        self.device_calls.append(member)
+
+    def call(self, coro, timeout=None):
+        name = coro.cr_code.co_name
+        coro.close()
+        if name == "_pair_until_connected":
+            self.paired = True
+            if self.connects_during_pair:
+                self.props["Connected"] = True
+            raise TimeoutError()
+        if name == "set_device_property":
+            self.trusted += 1
+            self.props["Trusted"] = True
+            return None
+        if name == "device_call":
+            self.device_calls.append("Connect")
+            self.props["Connected"] = True
+            return None
+        raise AssertionError("unexpected call to %s" % name)
+
+
+def test_pairing_a_connected_device_never_issues_pair():
+    """The pedal can go solid blue while Pair() is in flight (the user starts
+    its pairing mode after tapping). Pair() then waits for a bond that never
+    comes; a live link is already the outcome the user wanted."""
+    client = _PairClient({"Connected": True, "Paired": False, "Trusted": False})
+    ops.pair_and_connect(cast(bluez.BluezClient, client), "/org/bluez/hci0/dev_X")
+    assert client.paired is False
+    assert client.trusted == 1
+    assert client.device_calls == []
+
+
+def test_pair_timeout_is_success_when_the_link_came_up():
+    client = _PairClient({"Connected": False, "Paired": False, "Trusted": False}, connects_during_pair=True)
+    ops.pair_and_connect(cast(bluez.BluezClient, client), "/org/bluez/hci0/dev_X")
+    assert client.paired is True
+    assert client.props["Trusted"] is True
+    assert client.device_calls == []
+
+
+def test_pair_timeout_still_fails_when_the_link_did_not_come_up():
+    client = _PairClient({"Connected": False, "Paired": False, "Trusted": False})
+    with pytest.raises(TimeoutError):
+        ops.pair_and_connect(cast(bluez.BluezClient, client), "/org/bluez/hci0/dev_X")
+    assert client.props["Trusted"] is False
+
+
 def test_unsupported_manager_reports_no_devices(manager):
     """No adapter → the menu row never appears at all."""
     manager._has_adapter = False
