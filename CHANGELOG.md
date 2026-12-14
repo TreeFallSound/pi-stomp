@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- The boot splash keeps animating while pi-Stomp loads, instead of freezing on "Loading pedalboard". pi-Stomp now takes the LCD while the splash is still running, and waits for any frame in progress to finish.
 
 ## [v3.4.0] - 2026-12-13
 ### Added
