@@ -16,6 +16,7 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 from pistomp.handler import Handler
+from pistomp.audio_select import AudioSelect, SudoAudioSelect
 from pistomp.audiocard import Audiocard, Range
 from modalapi.sync import SyncMode, SyncModeSetter
 
@@ -86,6 +87,7 @@ import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
 from modalapi.edit_actions import EditActions
 from modalapi.edited_state import EditedState
+from modalapi.audio_restart import AudioRestart, Where
 from modalapi.leave_guard import LeaveGuard
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
@@ -149,7 +151,13 @@ class LongpressCcKey(namedtuple("LongpressCcKey", ["channel", "cc"])):
 class Modhandler(Handler):
     __single = None
 
-    def __init__(self, audiocard: Audiocard, homedir, data_dir="/home/pistomp/data"):
+    def __init__(
+        self,
+        audiocard: Audiocard,
+        homedir,
+        data_dir="/home/pistomp/data",
+        audio_select: AudioSelect | None = None,
+    ):
         logging.info("Init modhandler")
         if Modhandler.__single:
             raise RuntimeError("Attempt to create second Modhandler singleton", Modhandler.__single)
@@ -222,6 +230,13 @@ class Modhandler(Handler):
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
         self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.show_toast(text))
         self.leave_guard = LeaveGuard(self.edited, self.edit_actions, lambda: self.lcd)
+        self.audio_restart = AudioRestart(
+            audio_select or SudoAudioSelect(),
+            lambda: self.settings,
+            self.leave_guard,
+            self._resume_point,
+            on_error=lambda text: self.lcd.show_toast(text),
+        )
         self._reverting = False
         self._revert_snapshot_name: str | None = None
 
@@ -1031,6 +1046,7 @@ class Modhandler(Handler):
         A drain's param_set burst collapses to the last per (instance, symbol)
         before dispatch, so a fast scrub repaints once, not once per echo."""
         self.edit_actions.poll()
+        self.audio_restart.poll()
         raw = self.ws_bridge.get_received_messages()
         parsed: list[WebSocketMessage] = []
         for msg in raw:
@@ -1464,6 +1480,15 @@ class Modhandler(Handler):
                 if n == current_snapshot_name:
                     self.current.preset_index = i
                     break
+
+    def _resume_point(self) -> Where | None:
+        if self._current is None:
+            return None
+        snapshot = self._current.presets.get(self._current.preset_index)
+        if snapshot is None:
+            return None
+        pedalboard = self._current.pedalboard
+        return Where(pedalboard.bundle, pedalboard.title, snapshot)
 
     def preset_change(self, index):
         if not self._current:

@@ -34,6 +34,7 @@ from modalapi.pedalboard_monitor import FileChangeMonitor
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 import pistomp.settings as Settings
 from emulator.stubs import (
+    StubAudioSelect,
     StubBluetoothManager,
     StubEthernetManager,
     StubJackMute,
@@ -44,7 +45,7 @@ from emulator.stubs import (
 
 class EmulatorModhandler(Modhandler):
     def __init__(self, homedir):
-        super().__init__(VirtualAudiocard(), homedir)
+        super().__init__(VirtualAudiocard(), homedir, audio_select=StubAudioSelect())
 
         emu_data_dir = os.path.join(os.path.expanduser("~"), ".pistomp_emulator")
         os.makedirs(emu_data_dir, exist_ok=True)

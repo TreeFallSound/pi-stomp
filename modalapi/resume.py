@@ -31,6 +31,10 @@ def store(settings: Settings, bundle: str, snapshot: str) -> None:
     settings.set_setting(Token.RESUME, {Token.BUNDLE: bundle, "snapshot": snapshot}, flush=True)
 
 
+def clear(settings: Settings) -> None:
+    settings.set_setting(Token.RESUME, None)
+
+
 def take(settings: Settings, bundle: str, presets: Mapping[int, str]) -> int | None:
     entry = settings.get_setting(Token.RESUME)
     if entry is None:
