@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+from collections.abc import Callable
 from dataclasses import dataclass
 import functools
 import textwrap
@@ -210,7 +211,60 @@ class MessageDialog(Dialog):
             self.sel_widget(b)
 
 
-class ConfirmDialog(Dialog):
+class ChoiceDialog(Dialog):
+    """A message over a row of buttons. Each pops the dialog, then runs its action, if any.
+    ``default`` is the index of the button that has focus first."""
+
+    def __init__(
+        self,
+        panelstack,
+        message,
+        choices: list[tuple[str, Callable[[], None] | None]],
+        title="Confirm",
+        default=0,
+        width=220,
+        height=88,
+    ):
+        super(ChoiceDialog, self).__init__(width=width, height=height, title=title, auto_destroy=True)
+
+        t = TextWidget(
+            box=Box.xywh(5, 2, width - 10, height - 42),
+            text=message,
+            parent=self,
+            outline=0,
+            sel_width=0,
+            align=WidgetAlign.NONE,
+        )
+        self.add_widget(t)
+
+        def _choose(action):
+            def run(x, y):
+                panelstack.pop_panel(self)
+                if action is not None:
+                    action()
+
+            return run
+
+        btn_w = (width - 5 * (len(choices) + 1)) // len(choices)
+        buttons = []
+        for i, (label, action) in enumerate(choices):
+            b = TextWidget(
+                box=Box.xywh(5 + i * (btn_w + 5), height - 32, btn_w, 0),
+                text=label,
+                parent=self,
+                outline=1,
+                sel_width=3,
+                outline_radius=5,
+                action=_choose(action),
+                align=WidgetAlign.NONE,
+                name="choice_btn_%d" % i,
+            )
+            self.add_sel_widget(b)
+            buttons.append(b)
+        self.sel_widget(buttons[default])
+
+
+class ConfirmDialog(ChoiceDialog):
     """Two-button confirmation dialog: Cancel (left, default focus) and a confirm action (right)."""
 
     def __init__(
@@ -224,48 +278,11 @@ class ConfirmDialog(Dialog):
         confirm_text="Confirm",
         cancel_text="Cancel",
     ):
-        super(ConfirmDialog, self).__init__(width=width, height=height, title=title, auto_destroy=True)
-
-        t = TextWidget(
-            box=Box.xywh(5, 2, width - 10, height - 42),
-            text=message,
-            parent=self,
-            outline=0,
-            sel_width=0,
-            align=WidgetAlign.NONE,
+        super(ConfirmDialog, self).__init__(
+            panelstack,
+            message,
+            [(cancel_text, None), (confirm_text, on_confirm)],
+            title=title,
+            width=width,
+            height=height,
         )
-        self.add_widget(t)
-
-        btn_w = (width - 15) // 2
-
-        cancel = TextWidget(
-            box=Box.xywh(5, height - 32, btn_w, 0),
-            text=cancel_text,
-            parent=self,
-            outline=1,
-            sel_width=3,
-            outline_radius=5,
-            action=lambda x, y: panelstack.pop_panel(self),
-            align=WidgetAlign.NONE,
-            name="cancel_btn",
-        )
-        self.add_sel_widget(cancel)
-
-        def _confirm(x, y):
-            panelstack.pop_panel(self)
-            if on_confirm:
-                on_confirm()
-
-        confirm_btn = TextWidget(
-            box=Box.xywh(10 + btn_w, height - 32, btn_w, 0),
-            text=confirm_text,
-            parent=self,
-            outline=1,
-            sel_width=3,
-            outline_radius=5,
-            action=_confirm,
-            align=WidgetAlign.NONE,
-            name="confirm_btn",
-        )
-        self.add_sel_widget(confirm_btn)
-        self.sel_widget(cancel)  # default focus on Cancel
