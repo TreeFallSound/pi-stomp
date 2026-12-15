@@ -71,6 +71,9 @@ from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
 from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
+from uilib.dialog import ChoiceDialog
+from uilib.toast import Toast
+from modalapi.leave_guard import Choices
 from modalapi.edited_state import EditedFlags
 from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
@@ -211,6 +214,7 @@ class Lcd:
 
         # widgets
         self.w_edited: EditedMark | None = None
+        self._toast: Toast | None = None
         self._edited = EditedFlags()
         self.w_wifi = None
         self._wifi_frames: list[pygame.Surface] = [
@@ -314,6 +318,9 @@ class Lcd:
         self._poll_updates()
 
     def _poll_updates(self):
+        if self._toast is not None and self._toast.expired:
+            self.pstack.pop_panel(self._toast)
+            self._toast = None
         self._refresh_parameter_dialog_badges()
         for d in self.w_parameter_dialogs.values():
             d.tick()
@@ -598,9 +605,11 @@ class Lcd:
         items = []
 
         def pedalboard_change(pb):
-            assert self.handler
-            self._is_pedalboard_load = True
-            self.handler.pedalboard_change(pb)
+            def go():
+                self._is_pedalboard_load = True
+                self.handler.pedalboard_change(pb)
+
+            self.handler.leave_guard.board_from_menu(self.current.pedalboard.title, go)
 
         # None → no bank; show all pedalboards as stored (alphabetically).
         pbs = self.handler.pedalboards_in_bank() or self.pedalboards
@@ -613,8 +622,12 @@ class Lcd:
 
     def draw_preset_menu(self, event, widget):
         items = []
+        def preset_change(index):
+            current = self.current.presets.get(self.current.preset_index, "")
+            self.handler.leave_guard.snapshot_from_menu(current, lambda: self.handler.preset_change(index))
+
         for i, name in self.current.presets.items():
-            items.append((name, self.handler.preset_change, i))
+            items.append((name, preset_change, i))
         self.draw_selection_menu(items, "Snapshots", auto_dismiss=True, dismiss_option=True)
 
     def draw_selection_menu(
@@ -668,6 +681,15 @@ class Lcd:
         """Last thing on the screen: the stack is frozen, so nothing repaints over it."""
         self.draw_message_dialog(text, title=title, dismissable=False)
         self.pstack.freeze()
+
+    def draw_choice_dialog(self, title: str, message: str, choices: Choices) -> None:
+        self.pstack.push_panel(ChoiceDialog(self.pstack, message, choices, title=title, width=240))
+
+    def show_toast(self, text: str) -> None:
+        if self._toast is not None:
+            self.pstack.pop_panel(self._toast)
+        self._toast = Toast(text, bottom=self.display_height - self.footswitch_height - 4, screen_width=self.display_width)
+        self.pstack.push_panel(self._toast)
 
     def draw_message_dialog(self, text, title="Error", on_dismiss=None, dismissable=True):
         d = MessageDialog(self.pstack, text, title=title, on_dismiss=on_dismiss, dismissable=dismissable)

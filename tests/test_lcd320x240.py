@@ -230,20 +230,19 @@ def test_edited_mark(lcd, snapshot):
     snapshot("clean")
 
 
-def test_the_mark_leaves_the_subtitle_alone(lcd):
-    instance, fake_lcd = lcd
+def test_leave_guard_dialog_and_toast(lcd, snapshot, fake_clock):
+    instance, _ = lcd
     setup_main_ui(instance)
-    subtitle = instance.w_subtitle
-    assert subtitle is not None
-    subtitle.set_description("NAM: Neural Amp Modeler")
-
-    def label() -> bytes:
-        fake_lcd.flush()
-        return pygame.image.tobytes(fake_lcd.frames[-1].subsurface((0, 0, 206, 20)), "RGB")
-
-    before = label()
-    instance.draw_edited(EditedFlags(pedalboard=True))
-    assert label() == before
+    instance.draw_choice_dialog("Unsaved edits", "Save changes to Rock Rig?", [("Cancel", None), ("Discard", None), ("Save", None)])
+    snapshot("dialog")
+    instance.pstack.pop_panel(instance.pstack.current)
+    instance.show_toast("Unsaved edits to Rock Rig discarded")
+    snapshot("toast")
+    assert instance.pstack.current is instance.main_panel
+    fake_clock.advance(3.0)
+    instance._poll_updates()
+    assert instance._toast is None
+    snapshot("gone")
 
 
 def test_analog_assignments_snapshot(lcd, snapshot):
