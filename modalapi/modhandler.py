@@ -85,6 +85,7 @@ import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
 from modalapi.edit_actions import EditActions
 from modalapi.edited_state import EditedState
+from modalapi.leave_guard import LeaveGuard
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
     coalesce_param_sets,
@@ -218,7 +219,8 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
-        self.edit_actions = EditActions(self.root_uri, self._rest_post)
+        self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.show_toast(text))
+        self.leave_guard = LeaveGuard(self.edited, self.edit_actions, lambda: self.lcd)
         self._revert_snapshot_name: str | None = None
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
@@ -1020,6 +1022,7 @@ class Modhandler(Handler):
         Must not touch next_pedalboard_preset_index (owned by the file-watch path).
         A drain's param_set burst collapses to the last per (instance, symbol)
         before dispatch, so a fast scrub repaints once, not once per echo."""
+        self.edit_actions.poll()
         raw = self.ws_bridge.get_received_messages()
         parsed: list[WebSocketMessage] = []
         for msg in raw:
@@ -1394,7 +1397,8 @@ class Modhandler(Handler):
         pbs = self.pedalboards_in_bank() or self.pedalboard_list
         idx = self._next_pedalboard_index(incr)
         if idx is not None:
-            self.pedalboard_change(pbs[idx])
+            pb = pbs[idx]
+            self.leave_guard.board_from_footswitch(self.current.pedalboard.title, lambda: self.pedalboard_change(pb))
 
     def next_pedalboard(self) -> None:
         self._pedalboard_nav(True)
@@ -1480,15 +1484,19 @@ class Modhandler(Handler):
     def preset_incr_and_change(self, *argv):
         assert self._current is not None, "Current pedalboard is not set"
         index = self.next_preset_index(self.current.presets, self.current.preset_index, True)
-        self.preset_change(index)
+        self._preset_change_from_footswitch(index)
 
     def preset_decr_and_change(self, *argv):
         assert self._current is not None, "Current pedalboard is not set"
         index = self.next_preset_index(self.current.presets, self.current.preset_index, False)
-        self.preset_change(index)
+        self._preset_change_from_footswitch(index)
 
     def preset_set_and_change(self, index):
-        self.preset_change(index)
+        self._preset_change_from_footswitch(index)
+
+    def _preset_change_from_footswitch(self, index):
+        name = self.current.presets.get(self.current.preset_index, "")
+        self.leave_guard.snapshot_from_footswitch(name, lambda: self.preset_change(index))
 
     #
     # Plugin Stuff
