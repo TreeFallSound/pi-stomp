@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Save or revert the live board through mod-ui, off the UI thread.
+"""Save the live board or snapshot through mod-ui, off the UI thread.
 
 On success mod-ui's edited flags clear, so the asterisk is the feedback. A
 follow-up action, or the error report, runs on the UI thread from ``poll``."""
@@ -29,7 +29,6 @@ from pistomp.httpclient import Response
 
 _SAVE_ROUTE = "pedalboard/save"
 _SNAPSHOT_SAVE_ROUTE = "snapshot/save"
-_LOAD_ROUTE = "pedalboard/load_bundle/"
 
 Action = Callable[[], None]
 
@@ -54,9 +53,6 @@ class EditActions:
 
     def save_snapshot(self, then: Action | None = None) -> None:
         self._spawn("Save snapshot", _SNAPSHOT_SAVE_ROUTE, {}, then)
-
-    def revert(self, bundle: str) -> None:
-        self._spawn("Revert", _LOAD_ROUTE, {"bundlepath": bundle}, None)
 
     def poll(self) -> None:
         while not self._done.empty():

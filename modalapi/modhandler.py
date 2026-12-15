@@ -221,6 +221,7 @@ class Modhandler(Handler):
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
         self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.show_toast(text))
         self.leave_guard = LeaveGuard(self.edited, self.edit_actions, lambda: self.lcd)
+        self._reverting = False
         self._revert_snapshot_name: str | None = None
         self._user_files = UserFileLister(self.root_uri)
 
@@ -1090,7 +1091,9 @@ class Modhandler(Handler):
         if self.last_json_monitor.check_for_change():
             self.lcd.draw_info_message("Loading...")
             mod_bundle = read_pedalboard_bundle(self.last_json_monitor.path)
-            if mod_bundle and self._current is not None and mod_bundle != self._current.pedalboard.bundle:
+            # A revert reloads the same bundle, but our model may hold plugins the file lacks.
+            reverted, self._reverting = self._reverting, False
+            if mod_bundle and self._current is not None and (reverted or mod_bundle != self._current.pedalboard.bundle):
                 logging.info(f"Pedalboard changed via MOD from: {self.current.pedalboard.bundle} to: {mod_bundle}")
 
                 if mod_bundle not in self.pedalboards:
@@ -1106,6 +1109,8 @@ class Modhandler(Handler):
 
                 pb = self.reload_pedalboard(mod_bundle)
                 self.set_current_pedalboard(pb)
+                if reverted:
+                    self._return_to_reverted_snapshot()
 
                 # Stamp as known-good — only pi-stomp knows the full stack is healthy
                 try:
@@ -1119,8 +1124,6 @@ class Modhandler(Handler):
                 self._handle_blend_mode_snapshot_change(self.next_pedalboard_preset_index)
                 self.next_pedalboard_preset_index = None
                 self.lcd.draw_title()
-            else:
-                self.lcd.draw_info_message("")
 
         # Look for a change in banks file
         if self.banks_monitor.check_for_change():
@@ -1846,10 +1849,9 @@ class Modhandler(Handler):
 
     def revert_edits(self, _arg: None = None) -> None:
         # The reload returns to the snapshot saved as current; the player may be on another.
+        self._reverting = True
         self._revert_snapshot_name = self.current.presets.get(self.current.preset_index)
         self.pedalboard_change(self.current.pedalboard)
-        if not self._rebuild_on_load:
-            self._revert_snapshot_name = None
 
     def _return_to_reverted_snapshot(self) -> None:
         name, self._revert_snapshot_name = self._revert_snapshot_name, None

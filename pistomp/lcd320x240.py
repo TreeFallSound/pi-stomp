@@ -463,7 +463,6 @@ class Lcd:
             box=Box.xywh(206, 0, 20, 20),
             parent=self.main_panel,
             action=self.draw_edited_menu,
-            subtitle="Unsaved edits",
         )
         self.main_panel.add_sel_widget(self.w_edited)
         self.w_wifi = ImageWidget(
