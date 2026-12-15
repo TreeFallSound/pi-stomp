@@ -122,6 +122,7 @@ def paint_arc_dial(
     two_line: bool = True,
     line_gap: int = _LINE_GAP,
     ring_dy: int = 0,
+    shade: float = 1.0,
 ) -> None:
     """Render one dial centred on (cx, cy) into ``ctx``.
 
@@ -135,9 +136,12 @@ def paint_arc_dial(
 
     ``ring_dy`` offsets the ring graphic and the inner value/unit together; the
     label stays on ``cy`` so a small optical nudge doesn't drag it along.
+
+    ``shade`` scales every colour at once (see ``INACTIVE_SHADE``); callers pass
+    their normal colours and never shade them by hand.
     """
     half = glyph.half_size
-    ring = glyph.render(t, filled_color, empty_color)
+    ring = glyph.render(t, shade_color(filled_color, shade), shade_color(empty_color, shade))
     ctx.paste(ring, (cx - half, cy - half + ring_dy))
 
     # Selection sandwich inset into the filled sector, weight-matched to the
@@ -150,7 +154,7 @@ def paint_arc_dial(
     # White, not the arc colour, so it reads against any filled hue.
     bx, by = _handle_pos(ctx, glyph, cx, cy, t, ring_dy)
     r = _bubble_radius(glyph)
-    paint_circle_handle(ctx, bx, by, (255, 255, 255), selected, radius=r, halo_radius=r + 2)
+    paint_circle_handle(ctx, bx, by, shade_color((255, 255, 255), shade), selected, radius=r, halo_radius=r + 2)
 
     # Inner value / unit block. The value line is cap-centred on the ring's
     # optical centre — the same anchor whether or not a unit follows, so one- and
@@ -166,11 +170,11 @@ def paint_arc_dial(
     cap_h = _ink_metrics("0", value_font)[3]
     if two_line and unit:
         value_base = int(round(inner_cy - line_gap / 2))
-        _draw_baseline_centered_x(ctx, cx, value_base, value, value_font, value_fg)
-        _draw_baseline_centered_x(ctx, cx, value_base + line_gap + cap_h, unit, unit_font, unit_fg)
+        _draw_baseline_centered_x(ctx, cx, value_base, value, value_font, shade_color(value_fg, shade))
+        _draw_baseline_centered_x(ctx, cx, value_base + line_gap + cap_h, unit, unit_font, shade_color(unit_fg, shade))
     else:
         text = value if not unit else f"{value} {unit}"
-        _draw_baseline_centered_x(ctx, cx, int(round(inner_cy + cap_h / 2)), text, value_font, value_fg)
+        _draw_baseline_centered_x(ctx, cx, int(round(inner_cy + cap_h / 2)), text, value_font, shade_color(value_fg, shade))
 
     # Label outside the ring — yellow when selected, matching the handle halo.
     text = label.upper()
@@ -180,7 +184,7 @@ def paint_arc_dial(
     else:
         oy = (cy + half + _LABEL_GAP) - ly0  # ink top sits below the ring
     ox = cx - (lx0 + lw / 2)
-    fill = SELECT_COLOR if selected else label_fg
+    fill = SELECT_COLOR if selected else shade_color(label_fg, shade)
     ctx.draw_text((int(round(ox)), int(round(oy))), text, fill=fill, font=label_font)
 
 
@@ -373,8 +377,8 @@ class ArcDialWidget(Widget):
             cy=cy,
             glyph=self._ring,
             t=self._t(),
-            filled_color=shade_color(self._color, shade),
-            empty_color=shade_color(self._empty_color, shade),
+            filled_color=self._color,
+            empty_color=self._empty_color,
             selected=self.selected,
             label=self._label,
             value=value,
@@ -382,13 +386,14 @@ class ArcDialWidget(Widget):
             label_font=self._label_font,
             value_font=self._value_font,
             unit_font=self._unit_font,
-            label_fg=shade_color(self._label_fg, shade),
-            value_fg=shade_color(self._value_fg, shade),
-            unit_fg=shade_color(self._unit_fg, shade),
+            label_fg=self._label_fg,
+            value_fg=self._value_fg,
+            unit_fg=self._unit_fg,
             label_pos=self._label_pos,
             two_line=self._two_line,
             line_gap=self._line_gap,
             ring_dy=_RING_NUDGE_Y,
+            shade=shade,
         )
 
     def _draw_selection(self, ctx: PaintContext) -> None:
