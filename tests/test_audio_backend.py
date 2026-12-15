@@ -41,3 +41,10 @@ def test_empty_reason_and_bad_counts_are_none(tmp_path: Path):
 
     assert b.reason is None
     assert b.capture is None
+
+
+def test_runs_configured_card(tmp_path: Path):
+    assert AudioBackend().runs_configured_card
+    assert AudioBackend.read(_write(tmp_path, "BACKEND=alsa\nEXTERNAL=1\nCARD_ID=UR22C\nREASON=\n")).runs_configured_card
+    for text in ("BACKEND=loopback\nREASON=absent\n", "BACKEND=loopback\nREASON=hat-missing\n"):
+        assert not AudioBackend.read(_write(tmp_path, text)).runs_configured_card
