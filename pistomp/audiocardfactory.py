@@ -18,7 +18,10 @@
 import pistomp.audioinjector
 import pistomp.hifiberry
 import pistomp.iqaudiocodec
+import pistomp.loopbackaudiocard
+import pistomp.usbaudiocard
 import pistomp.audiocard as audiocard
+from pistomp.audio_backend import AudioBackend
 from pathlib import Path
 
 
@@ -48,7 +51,11 @@ class Audiocardfactory:
         f.close()
         return result
 
-    def create(self) -> audiocard.Audiocard:
+    def create(self, backend: AudioBackend) -> audiocard.Audiocard:
+        if backend.backend == "loopback":
+            return pistomp.loopbackaudiocard.LoopbackAudiocard(self.cwd)
+        if backend.external and backend.card_id is not None:
+            return pistomp.usbaudiocard.UsbAudiocard(self.cwd, backend.card_id, backend.card_name)
         # get the current card
         card_name = self.get_current_card()
         if card_name == "IQaudIOCODEC":
