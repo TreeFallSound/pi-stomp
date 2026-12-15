@@ -5,10 +5,15 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
+
 ### Changed
 - The System menu is a grid of tiles: Tuner, Banks, Boards, Backup, the audio card, Capture (NAM Capture), Recovery and About, over Reboot · Shut down · Close. It opens on Close; one detent back is Shut down, one forward is Tuner. Backup dims with no USB stick, and says so when opened. When updates are waiting, Recovery shows the updates icon in blue, and its label alternates between Recovery and Updates while it is selected. Recovery is absent when pistomp-recovery is not installed.
 - Boards holds Save, Reload and Update sample pedalboards; Backup holds Backup and Restore. System info is now About.
 - The audio card tile opens Audio Interface, which shows the card and has Restart sound.
+- Saving a pedalboard from the LCD now also saves the current snapshot, and keeps MOD-UI's title for a board renamed in the browser.
+- A blend-mode pedal sweep no longer counts as an edit.
 
 ### Fixed
 - On a Pi 5, first boot now sets the bootloader to power off fully on halt (`POWER_OFF_ON_HALT=1`). The script that does it was not executable, so first boot skipped it and a halted pi-Stomp stayed in standby.
