@@ -22,6 +22,7 @@ StubWifiManager       — in-memory wifi; satisfies Mod/Modhandler's wifi_manage
 StubBluetoothManager  — in-memory bluetooth; no D-Bus, no bluez, no threads.
 StubEthernetManager   — pinned-up ethernet stub; no sysfs / systemctl / threads.
 StubRelay             — no-op relay; satisfies the Relay interface without GPIO.
+StubAudioSelect       — in-memory device helper; records the calls it gets.
 """
 
 import threading
@@ -35,6 +36,7 @@ from modalapi.jack_mute import JackMute
 from modalapi.wifi import SavedConnection, ScannedNetwork, WifiStatus
 from common.command_queue import CommandQueue
 from modalapi.wifi.manager import WifiManager
+from pistomp.audio_select import DeviceList, ExternalCard, HatInfo
 from pistomp.audiocard import Audiocard
 import pistomp.relay
 
@@ -489,6 +491,26 @@ class StubJackMute(JackMute):
 
     def unmute(self) -> None:
         self._muted = False
+
+
+class StubAudioSelect:
+    def __init__(self, device_list: DeviceList | None = None) -> None:
+        self.device_list = device_list or DeviceList(
+            "hw:0", HatInfo("iqaudio-codec", True), (ExternalCard("UR22C", "Steinberg UR22C", True),)
+        )
+        self.calls: list[tuple[str, ...]] = []
+
+    def devices(self) -> DeviceList:
+        return self.device_list
+
+    def select_device(self, target: str) -> None:
+        self.calls.append(("device", target))
+
+    def select_hat(self, overlay: str) -> None:
+        self.calls.append(("hat", overlay))
+
+    def reset(self) -> None:
+        self.calls.append(("reset",))
 
 
 class StubRelay(pistomp.relay.Relay):
