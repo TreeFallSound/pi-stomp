@@ -468,14 +468,14 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         # Left column: arc dials (4px margin on top/left/right).
         in_sym = Symbol(ac.CAPTURE_VOLUME) if ac.CAPTURE_VOLUME is not None else None
         out_sym = Symbol(ac.MASTER) if ac.MASTER is not None else None
-        if in_sym is not None:
+        if in_sym is not None and ac.CAPTURE_RANGE is not None:
             self._in_arc = ArcKnobWidget(
                 box=Box.xywh(cb.x0 + _ARC_COL_X, cb.y0 + _ARC_IN_Y, _ARC_COL_W, _ARC_H),
                 symbol=in_sym,
                 label="IN",
                 color=_IN_COLOR,
-                minimum=-19.75,
-                maximum=12.0,
+                minimum=ac.CAPTURE_RANGE.minimum,
+                maximum=ac.CAPTURE_RANGE.maximum,
                 formatter=_fmt_vol,
                 radius=_ARC_RADIUS,
                 panel=self,
@@ -484,14 +484,14 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
             )
             self._in_arc.set_value(self.snapshot_state().in_gain)
             self._in_arc.set_badge(_BADGE_TWEAK2)
-        if out_sym is not None:
+        if out_sym is not None and ac.MASTER_RANGE is not None:
             self._out_arc = ArcKnobWidget(
                 box=Box.xywh(cb.x0 + _ARC_COL_X, cb.y0 + _ARC_OUT_Y, _ARC_COL_W, _ARC_H),
                 symbol=out_sym,
                 label="OUT",
                 color=_OUT_COLOR,
-                minimum=-25.75,
-                maximum=6.0,
+                minimum=ac.MASTER_RANGE.minimum,
+                maximum=ac.MASTER_RANGE.maximum,
                 formatter=_fmt_vol,
                 radius=_ARC_RADIUS,
                 panel=self,

@@ -19,6 +19,7 @@ import pytest
 
 from emulator.stubs import StubJackMute
 from modalapi.sync import SyncMode
+from pistomp.audiocard import HAT_CAPTURE_RANGE, HAT_EQ_RANGE, HAT_MASTER_RANGE
 from pistomp.controller import Controller
 from plugins.audio_midi.band_spec import BAND_SPECS
 from plugins.audio_midi.panel import AudioMidiPanel, _BandSelectable
@@ -67,6 +68,9 @@ def audio_midi_system(v3_system: SystemFixture) -> SystemFixture:
     ac.EQ_3 = "DAC EQ3"
     ac.EQ_4 = "DAC EQ4"
     ac.EQ_5 = "DAC EQ5"
+    ac.MASTER_RANGE = HAT_MASTER_RANGE
+    ac.CAPTURE_RANGE = HAT_CAPTURE_RANGE
+    ac.EQ_RANGE = HAT_EQ_RANGE
     # All gains/volumes start at 0 dB.
     ac.get_volume_parameter.return_value = 0.0
     ac.get_sample_rate.return_value = 48000

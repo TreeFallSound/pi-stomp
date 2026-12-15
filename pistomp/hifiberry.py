@@ -21,6 +21,8 @@ import pistomp.audiocard as audiocard
 class Hifiberry(audiocard.Audiocard):
     NAME = "HiFiBerry DAC+ ADC"
     SHORT_NAME = "HiFiBerry"
+    CAPTURE_RANGE = audiocard.HAT_CAPTURE_RANGE
+    HAS_INPUT_METER = True
 
     def __init__(self, cwd):
         super(Hifiberry, self).__init__(cwd)

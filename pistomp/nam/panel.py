@@ -82,6 +82,7 @@ from common.param_roles import ParamRole
 from common.parameter import Parameter, PortInfo, Symbol
 
 from uilib.panel import Panel
+from pistomp.audiocard import HAT_CAPTURE_RANGE, HAT_MASTER_RANGE
 from pistomp.input.dispatch import Selectable, fire, resolve_local
 from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent
 from pistomp.nam import routing
@@ -344,6 +345,9 @@ class NamCapturePanel(Panel):
         self._analog_clip_ticks: int = 0
         self._duration = wav_duration(reamp_wav)
         self._max_out_db: float = 0  # works for the sweep file we have
+        card = handler.audiocard if handler is not None else None
+        self._in_range = (card and card.CAPTURE_RANGE) or HAT_CAPTURE_RANGE
+        self._out_min = ((card and card.MASTER_RANGE) or HAT_MASTER_RANGE).minimum
         self._muted: bool = False
         self._gain_val: float = -10.0
         self._vol_val: float = -3.0
@@ -386,8 +390,8 @@ class NamCapturePanel(Panel):
             box=Box.xywh(8, _KNOB_Y, _KNOB_W, _KNOB_H),
             label="IN2",
             symbol="CAPTURE_VOLUME",
-            min_val=-19.75,
-            max_val=12.0,
+            min_val=self._in_range.minimum,
+            max_val=self._in_range.maximum,
             parent=self,
         )
         self._knob_gain.set_badge(_BADGE_TWEAK2)
@@ -395,7 +399,7 @@ class NamCapturePanel(Panel):
             box=Box.xywh(_W - _KNOB_W - 8, _KNOB_Y, _KNOB_W, _KNOB_H),
             label="OUT2",
             symbol="MASTER",
-            min_val=-25.75,
+            min_val=self._out_min,
             max_val=self._max_out_db,
             parent=self,
         )
@@ -642,8 +646,8 @@ class NamCapturePanel(Panel):
         is_gain = symbol == "CAPTURE_VOLUME"
         name = "Input Gain" if is_gain else "Output Volume"
         value = self._gain_val if is_gain else self._vol_val
-        minimum = -19.75 if is_gain else -25.75
-        maximum = 12.0 if is_gain else self._max_out_db
+        minimum = self._in_range.minimum if is_gain else self._out_min
+        maximum = self._in_range.maximum if is_gain else self._max_out_db
         info = PortInfo(name=name, symbol=symbol, ranges={"minimum": minimum, "maximum": maximum})
         param = Parameter(info, value, None)
         param.unit_symbol = "dB"
@@ -930,11 +934,11 @@ class NamCapturePanel(Panel):
             return
         step_size = 31.75 / 256.0
         if is_gain:
-            self._gain_val = max(-19.75, min(12.0, self._gain_val + steps * step_size))
+            self._gain_val = max(self._in_range.minimum, min(self._in_range.maximum, self._gain_val + steps * step_size))
             self._handler.audio_parameter_commit(self._handler.audiocard.CAPTURE_VOLUME, self._gain_val)
             self._knob_gain.set_value(self._gain_val)
         else:
-            self._vol_val = max(-25.75, min(self._max_out_db, self._vol_val + steps * step_size))
+            self._vol_val = max(self._out_min, min(self._max_out_db, self._vol_val + steps * step_size))
             self._handler.audio_parameter_commit(self._handler.audiocard.MASTER, self._vol_val)
             self._knob_vol.set_value(self._vol_val)
 

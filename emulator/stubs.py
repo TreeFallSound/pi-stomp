@@ -37,7 +37,7 @@ from modalapi.wifi import SavedConnection, ScannedNetwork, WifiStatus
 from common.command_queue import CommandQueue
 from modalapi.wifi.manager import WifiManager
 from pistomp.audio_select import DeviceList, ExternalCard, HatInfo
-from pistomp.audiocard import Audiocard
+from pistomp.audiocard import HAT_CAPTURE_RANGE, HAT_EQ_RANGE, HAT_MASTER_RANGE, Audiocard
 import pistomp.relay
 
 
@@ -52,6 +52,9 @@ class VirtualAudiocard(Audiocard):
     EQ_3 = "eq3"
     EQ_4 = "eq4"
     EQ_5 = "eq5"
+    MASTER_RANGE = HAT_MASTER_RANGE
+    CAPTURE_RANGE = HAT_CAPTURE_RANGE
+    EQ_RANGE = HAT_EQ_RANGE
 
     def __init__(self):
         self._volumes = {}

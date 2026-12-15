@@ -16,7 +16,7 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 from pistomp.handler import Handler
-from pistomp.audiocard import Audiocard
+from pistomp.audiocard import Audiocard, Range
 from modalapi.sync import SyncMode, SyncModeSetter
 
 import bisect
@@ -327,7 +327,8 @@ class Modhandler(Handler):
         if self.hardware is None:
             return
         master = self.audiocard.MASTER
-        if master is None:  # card exposes no master mixer control (e.g. hifiberry)
+        master_range = self.audiocard.MASTER_RANGE
+        if master is None or master_range is None:  # card exposes no master mixer control (e.g. hifiberry)
             return
         for enc in self.hardware.encoders:
             if enc.type != ControlType.VOLUME or not isinstance(enc, EncoderController):
@@ -336,7 +337,7 @@ class Modhandler(Handler):
             info = PortInfo(
                 name="Output Volume",
                 symbol=Symbol(master),
-                ranges={"minimum": -25.75, "maximum": 6.0},
+                ranges={"minimum": master_range.minimum, "maximum": master_range.maximum},
             )
             volume_param = Parameter(info, value, None)
             volume_param.unit_symbol = "dB"
@@ -1899,9 +1900,11 @@ class Modhandler(Handler):
     def change_bypass_preference(self, pref):
         self.settings.set_setting(Token.BYPASS, pref)
 
-    def _create_audio_parameter(self, name, symbol, min_val, max_val):
+    def _create_audio_parameter(self, name: str, symbol: str | None, rng: Range | None) -> Parameter | None:
+        if symbol is None or rng is None:
+            return None
         value = self.audiocard.get_volume_parameter(symbol)
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": min_val, "maximum": max_val})
+        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": rng.minimum, "maximum": rng.maximum})
         param = Parameter(info, value, None)
         param.unit_symbol = "dB"
         return param
@@ -1919,13 +1922,13 @@ class Modhandler(Handler):
         d.update_value(new_value)
 
     def system_menu_input_gain(self, arg):
-        param = self._create_audio_parameter("Input Gain", self.audiocard.CAPTURE_VOLUME, -19.75, 12)
+        param = self._create_audio_parameter("Input Gain", self.audiocard.CAPTURE_VOLUME, self.audiocard.CAPTURE_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def system_menu_headphone_volume(self, arg):
         param = self.volume_parameter
         if param is None:
-            param = self._create_audio_parameter("Output Volume", self.audiocard.MASTER, -25.75, 6.0)
+            param = self._create_audio_parameter("Output Volume", self.audiocard.MASTER, self.audiocard.MASTER_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def system_menu_vu_calibration(self, arg):
@@ -1945,23 +1948,23 @@ class Modhandler(Handler):
         self.hardware.recalibrateVU_baseline(value)
 
     def system_menu_eq1_gain(self, arg):
-        param = self._create_audio_parameter("Low Band Gain", self.audiocard.EQ_1, -10.50, 12)
+        param = self._create_audio_parameter("Low Band Gain", self.audiocard.EQ_1, self.audiocard.EQ_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def system_menu_eq2_gain(self, arg):
-        param = self._create_audio_parameter("Low-Mid Band Gain", self.audiocard.EQ_2, -10.50, 12)
+        param = self._create_audio_parameter("Low-Mid Band Gain", self.audiocard.EQ_2, self.audiocard.EQ_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def system_menu_eq3_gain(self, arg):
-        param = self._create_audio_parameter("Mid Band Gain", self.audiocard.EQ_3, -10.50, 12)
+        param = self._create_audio_parameter("Mid Band Gain", self.audiocard.EQ_3, self.audiocard.EQ_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def system_menu_eq4_gain(self, arg):
-        param = self._create_audio_parameter("High-Mid Band Gain", self.audiocard.EQ_4, -10.50, 12)
+        param = self._create_audio_parameter("High-Mid Band Gain", self.audiocard.EQ_4, self.audiocard.EQ_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def system_menu_eq5_gain(self, arg):
-        param = self._create_audio_parameter("High Band Gain", self.audiocard.EQ_5, -10.50, 12)
+        param = self._create_audio_parameter("High Band Gain", self.audiocard.EQ_5, self.audiocard.EQ_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def audio_parameter_commit(self, symbol, value):

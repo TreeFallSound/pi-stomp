@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 
 import pytest
+from pistomp.audiocard import HAT_CAPTURE_RANGE, HAT_EQ_RANGE, HAT_MASTER_RANGE
 from pistomp.config import load_cfg_from_file
 
 from tests.conftest import FakeWebSocketBridge
@@ -105,6 +106,9 @@ def _build_stack(
         mock_audiocard.get_volume_parameter.return_value = 0.0
         mock_audiocard.NAME = "IQaudIO Codec"
         mock_audiocard.SHORT_NAME = "IQaudIO"
+        mock_audiocard.MASTER_RANGE = HAT_MASTER_RANGE
+        mock_audiocard.CAPTURE_RANGE = HAT_CAPTURE_RANGE
+        mock_audiocard.EQ_RANGE = HAT_EQ_RANGE
         handler = Modhandler(mock_audiocard, cwd, data_dir=str(data_dir))
         handler.software_version = "3.0.0"
         handler.recovery_available = False  # no pistomp-recovery in test env
