@@ -52,7 +52,7 @@ def test_blend_prepare_creates_segment_diff_map(blend_system: SystemFixture):
     assert ":bypass" not in diff.get("BigMuff", {})
 
 
-def test_blend_auto_activates_on_blend_snapshot(blend_system: SystemFixture):
+def test_blend_activates_on_blend_snapshot(blend_system: SystemFixture):
     handler = blend_system.handler
     hw = blend_system.hw
 
@@ -414,7 +414,11 @@ def test_switching_between_blend_modes_applies_correct_initial_values(
 
     handler.set_current_pedalboard(pb)
 
-    # Auto-activation should have landed on Blend A (first blend mode)
+    assert handler.active_blend_mode is None
+
+    cast(FakeWebSocketBridge, handler.ws_bridge).inject("pedal_snapshot 3 Blend A")
+    handler.poll_modui_changes()
+
     assert handler.active_blend_mode is not None
     assert handler.active_blend_mode.config.get("name") == "Blend A"
 
@@ -539,3 +543,17 @@ def test_deactivate_keeps_other_senders_messages(blend_system: SystemFixture):
     handler.active_blend_mode.deactivate()
 
     cleared.assert_not_called()
+
+
+def test_board_load_does_not_switch_snapshot(blend_system: SystemFixture):
+    handler = blend_system.handler
+    pb = handler.current.pedalboard
+    test_ws = cast(FakeWebSocketBridge, handler.ws_bridge)
+    test_ws.inject("pedal_snapshot 1 Lead")
+    handler.poll_modui_changes()
+    test_ws.sent.clear()
+
+    handler.set_current_pedalboard(pb)
+
+    assert handler.active_blend_mode is None
+    assert not [m for m in test_ws.sent if "snapshot" in m]
