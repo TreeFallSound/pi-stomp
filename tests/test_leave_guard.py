@@ -66,3 +66,34 @@ def test_footswitch_never_asks_and_reports_what_it_dropped():
     ui.show_toast.assert_called_once_with("Unsaved edits to Funk discarded")
     assert went == ["go", "go"]
     ui.draw_choice_dialog.assert_not_called()
+
+
+def test_clean_restart_goes_at_once():
+    guard, _, ui, go, went = make()
+    guard.backend_restart("Funk", go)
+    assert went == ["go"]
+    ui.draw_choice_dialog.assert_not_called()
+
+
+def test_edited_restart_choices():
+    guard, actions, ui, go, went = make(board=True)
+    guard.backend_restart("Funk", go)
+    assert [label for label, _ in ui.draw_choice_dialog.call_args.args[1]] == [
+        "Later",
+        "Save and Restart",
+        "Discard and Restart",
+    ]
+    choose(ui, "Later")
+    assert went == []
+    choose(ui, "Discard and Restart")
+    assert went == ["go"]
+    choose(ui, "Save and Restart")
+    actions.save.assert_called_once_with("Funk", then=go)
+
+
+def test_snapshot_edits_ask_before_a_restart():
+    guard, actions, ui, go, went = make(snapshot=True)
+    guard.backend_restart("Funk", go)
+    assert went == []
+    choose(ui, "Save and Restart")
+    actions.save.assert_called_once_with("Funk", then=go)
