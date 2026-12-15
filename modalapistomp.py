@@ -38,6 +38,7 @@ from rtmidi.midiutil import open_midioutput
 
 from modalapi.pedalboard_monitor import write_last_json
 
+from pistomp.audio_backend import AudioBackend
 from pistomp.audiocard import Audiocard
 import pistomp.audiocardfactory as Audiocardfactory
 import pistomp.config as config
@@ -106,7 +107,7 @@ def main():
 
     if not is_emulator:
         factory = Audiocardfactory.Audiocardfactory(cwd)
-        audiocard = factory.create()
+        audiocard = factory.create(AudioBackend.read())
 
         # MIDI initialization
         # Prompts user for MIDI input port, unless a valid port number or name

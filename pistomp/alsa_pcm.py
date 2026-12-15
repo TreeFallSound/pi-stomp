@@ -15,6 +15,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+import os
+
+
 def read_hw_params(card_index: int = 0) -> dict[str, str]:
     """Parsed hw_params for a card's playback PCM; empty dict if unreadable.
 
@@ -38,3 +41,17 @@ def read_hw_params(card_index: int = 0) -> dict[str, str]:
         if sep and tokens:
             params[key.strip()] = tokens[0]
     return params
+
+
+def card_index_for_id(card_id: str, root: str = "/proc/asound") -> int | None:
+    """Index of the card with this id, or None when it is not present.
+
+    /proc/asound/<id> is a symlink to cardN.
+    """
+    try:
+        target = os.readlink(os.path.join(root, card_id))
+    except OSError:
+        return None
+    if not target.startswith("card") or not target[4:].isdigit():
+        return None
+    return int(target[4:])
