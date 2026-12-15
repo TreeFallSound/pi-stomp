@@ -69,7 +69,7 @@ from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
 from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
-from uilib.dialog import ChoiceDialog
+from ui.edits_dialog import EditsDialog
 from uilib.toast import Toast
 from modalapi.leave_guard import Choices
 from modalapi.edited_state import EditedFlags
@@ -108,7 +108,8 @@ class Subtitle(TextWidget):
     ANCHOR_Y = 2
     PAD_W = 4
     PAD_H = 2
-    MAX_X1 = 200  # right edge: stop short of the toolbar icons
+    ICON_GAP = 10  # stop this short of the leftmost toolbar icon
+    max_x1 = 200
 
     def _draw_erase(self, ctx):
         # Transparent background: draw glyphs straight over whatever's beneath
@@ -116,15 +117,22 @@ class Subtitle(TextWidget):
         # container recompose in redraw_region(), not by erasing our own box.
         pass
 
+    def set_max_x1(self, x1: int) -> None:
+        if x1 != self.max_x1:
+            self.max_x1 = x1
+            self._layout(self.text)
+
     def set_description(self, text: str) -> None:
-        if text == self.text:
-            return
+        if text != self.text:
+            self._layout(text)
+
+    def _layout(self, text: str) -> None:
         old = self.box.copy() if self.box is not None else Box.xywh(self.ANCHOR_X, self.ANCHOR_Y, 0, 0)
         self.text = text
         self.text_size_valid = False
         if text:
             tw, th = get_text_size(text, self.font)
-            width = min(tw + self.PAD_W, self.MAX_X1 - self.ANCHOR_X)  # clip long text at the icons
+            width = min(tw + self.PAD_W, self.max_x1 - self.ANCHOR_X)  # clip long text at the icons
             new = Box.xywh(self.ANCHOR_X, self.ANCHOR_Y, width, th + self.PAD_H)
         else:
             new = Box.xywh(self.ANCHOR_X, self.ANCHOR_Y, 0, 0)
@@ -292,6 +300,7 @@ class Lcd:
                 sel_width=0,
             )
             self.w_subtitle.set_foreground((120, 120, 120))
+            self._fit_subtitle()
         if not self.main_panel_pushed:
             self.pstack.push_panel(self.main_panel, refresh=False)
             self.pstack.push_panel(self.footswitch_panel, refresh=False)
@@ -496,12 +505,27 @@ class Lcd:
         else:
             color = None
         self.w_edited.set_color(color)
+        self._fit_subtitle()
         if color is None and self.main_panel.sel_ref is self.w_edited:
             self.main_panel.sel_widget(self.w_wifi)
 
+    def _fit_subtitle(self):
+        if self.w_subtitle is None or self.w_wifi is None or self.w_edited is None:
+            return
+        icon = self.w_edited if self.w_edited.lit else self.w_wifi
+        assert icon.box is not None
+        self.w_subtitle.set_max_x1(icon.box.x0 - Subtitle.ICON_GAP)
+
     def draw_edited_menu(self, event, widget):
-        items = [("Save", self.handler.save_edits, None), ("Revert", self.handler.revert_edits, None)]
-        self.draw_selection_menu(items, "Unsaved edits", auto_dismiss=True, dismiss_option=True)
+        board = self.current.pedalboard.title
+        if self._edited.snapshot:
+            snapshot = self.current.presets.get(self.current.preset_index, "")
+            message = f"{board} and its snapshot {snapshot} have unsaved edits."
+        else:
+            message = f"{board} has unsaved edits."
+        self.draw_choice_dialog(
+            message, [("Back", None), ("Save", self.handler.save_edits), ("Revert", self.handler.revert_edits)]
+        )
 
     def toggle_bypass(self, event, widget):
         if event == InputEvent.CLICK:
@@ -665,8 +689,8 @@ class Lcd:
         self.draw_message_dialog(text, title=title, dismissable=False)
         self.pstack.freeze()
 
-    def draw_choice_dialog(self, title: str, message: str, choices: Choices) -> None:
-        self.pstack.push_panel(ChoiceDialog(self.pstack, message, choices, title=title, width=240))
+    def draw_choice_dialog(self, message: str, choices: Choices) -> None:
+        self.pstack.push_panel(EditsDialog(self.pstack, message, choices))
 
     def show_toast(self, text: str) -> None:
         if self._toast is not None:

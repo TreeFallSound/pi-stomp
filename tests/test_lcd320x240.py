@@ -223,16 +223,29 @@ def test_edited_mark(lcd, snapshot):
     panel.sel_widget(mark)
     snapshot("selected")
 
+    subtitle = instance.w_subtitle
+    assert subtitle is not None and mark.box is not None and instance.w_wifi.box is not None
+    assert subtitle.max_x1 == mark.box.x0 - subtitle.ICON_GAP
+    panel.sel_widget(instance.w_preset)
+    instance._poll_updates()
+    snapshot("subtitle_beside_mark")
+    instance.draw_edited_menu(None, None)
+    snapshot("menu")
+    instance.pstack.pop_panel(instance.pstack.current)
+
+    panel.sel_widget(mark)
     instance.draw_edited(EditedFlags())
     assert panel.sel_ref is instance.w_wifi
+    assert subtitle.max_x1 == instance.w_wifi.box.x0 - subtitle.ICON_GAP
     assert mark not in panel.sel_children()
+    instance._poll_updates()
     snapshot("clean")
 
 
 def test_leave_guard_dialog_and_toast(lcd, snapshot, fake_clock):
     instance, _ = lcd
     setup_main_ui(instance)
-    instance.draw_choice_dialog("Unsaved edits", "Save changes to Rock Rig?", [("Cancel", None), ("Discard", None), ("Save", None)])
+    instance.draw_choice_dialog("Rock Rig has unsaved edits.", [("Back", None), ("Save", None), ("Discard", None)])
     snapshot("dialog")
     instance.pstack.pop_panel(instance.pstack.current)
     instance.show_toast("Unsaved edits to Rock Rig discarded")

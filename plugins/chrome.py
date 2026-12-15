@@ -25,7 +25,7 @@ no geometry, and this is pure layout, not shared state.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from uilib.box import Box
 from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
@@ -34,6 +34,33 @@ from uilib.widget import Widget
 
 # Below this, three button labels start clipping/overlapping.
 MIN_CHROME_WIDTH = 210
+
+
+def build_button_row(
+    *,
+    parent: Widget,
+    width: int,
+    bottom_y: int,
+    font,
+    v_margin: int,
+    buttons: Sequence[tuple[str, Callable[..., None]]],
+) -> tuple[Button, ...]:
+    """Create one equal-width button per ``(label, action)``, left to right across
+    *width*, parented to *parent*. Returns them in Nav order. Callers are
+    responsible for ``add_sel_widget``."""
+    btn_w = (width - (len(buttons) + 1) * BTN_GAP) // len(buttons)
+    return tuple(
+        Button(
+            box=Box.xywh(BTN_GAP + i * (btn_w + BTN_GAP), bottom_y, btn_w, BTN_H),
+            text=text,
+            font=font,
+            v_margin=v_margin,
+            outline_radius=4,
+            parent=parent,
+            action=action,
+        )
+        for i, (text, action) in enumerate(buttons)
+    )
 
 
 def build_bottom_row(
@@ -57,21 +84,12 @@ def build_bottom_row(
     Returns the three buttons in Nav order. Callers are responsible for
     ``add_sel_widget``.
     """
-    btn_w = (width - 4 * BTN_GAP) // 3
-
-    def _btn(text: str, x: int, action: Callable[..., None]) -> Button:
-        return Button(
-            box=Box.xywh(x, bottom_y, btn_w, BTN_H),
-            text=text,
-            font=font,
-            v_margin=v_margin,
-            outline_radius=4,
-            parent=parent,
-            action=action,
-        )
-
-    return (
-        _btn("Back", BTN_GAP, on_back),
-        _btn("Bypass", BTN_GAP * 2 + btn_w, on_bypass),
-        _btn("Reset", BTN_GAP * 3 + btn_w * 2, on_reset),
+    back, bypass, reset = build_button_row(
+        parent=parent,
+        width=width,
+        bottom_y=bottom_y,
+        font=font,
+        v_margin=v_margin,
+        buttons=(("Back", on_back), ("Bypass", on_bypass), ("Reset", on_reset)),
     )
+    return back, bypass, reset
