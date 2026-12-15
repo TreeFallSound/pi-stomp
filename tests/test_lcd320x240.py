@@ -214,8 +214,10 @@ def test_edited_mark(lcd, snapshot):
     assert mark not in panel.sel_children()
 
     instance.draw_edited(EditedFlags(pedalboard=True))
+    assert mark.describe() == "Pedalboard changed"
     snapshot("board")
     instance.draw_edited(EditedFlags(pedalboard=True, snapshot=True))
+    assert mark.describe() == "Snapshot changed"
     snapshot("snapshot")
 
     flat = panel.sel_children()
