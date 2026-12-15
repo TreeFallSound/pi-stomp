@@ -160,6 +160,7 @@ class FakeWebSocketBridge:
         self._inbox: list[str] = []
         self.connected = True
         self.reconnects = 0
+        self.perform_command = "param_set"
 
     def start(self) -> None:
         pass
@@ -169,6 +170,13 @@ class FakeWebSocketBridge:
 
     def send_parameter(self, instance_id: str, symbol: str, value: float) -> bool:
         self.sent.append(f"param_set /graph/{instance_id}/{symbol} {value}")
+        return True
+
+    def enable_perform(self) -> None:
+        self.perform_command = "param_perform"
+
+    def send_performance(self, instance_id: str, symbol: str, value: float) -> bool:
+        self.sent.append(f"{self.perform_command} /graph/{instance_id}/{symbol} {value}")
         return True
 
     def send_bpm(self, bpm: float) -> bool:
@@ -190,8 +198,11 @@ class FakeWebSocketBridge:
         self._inbox.append(raw)
 
     def sent_values_for(self, instance_id: str, symbol: str) -> list[float]:
-        prefix = f"param_set /graph/{instance_id}/{symbol} "
-        return [float(m[len(prefix) :]) for m in self.sent if m.startswith(prefix)]
+        values = []
+        for command in ("param_set", "param_perform"):
+            prefix = f"{command} /graph/{instance_id}/{symbol} "
+            values += [float(m[len(prefix) :]) for m in self.sent if m.startswith(prefix)]
+        return values
 
 
 @pytest.fixture
