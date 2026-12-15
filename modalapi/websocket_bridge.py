@@ -281,6 +281,8 @@ class AsyncWebSocketBridge:
         self.received_queue: queue.Queue = queue.Queue()
         self._worker = WebSocketWorker(ws_url, self.command_queue, self.received_queue)
         self._thread: Optional[threading.Thread] = None
+        # An older mod-ui has no param_perform and would drop it.
+        self._perform_command = "param_set"
 
     def get_reconnects_since_last_call(self) -> int:
         """Return the number of pending reconnect events and clear them."""
@@ -328,6 +330,18 @@ class AsyncWebSocketBridge:
         if not self.connected:
             return False
         self.command_queue.put_nowait(f"param_set /graph/{instance_id}/{symbol} {value}")
+        self._worker.notify()
+        return True
+
+    def enable_perform(self) -> None:
+        """mod-ui has param_perform: a value change that does not mark the board edited."""
+        self._perform_command = "param_perform"
+
+    def send_performance(self, instance_id: str, symbol: Symbol, value: float) -> bool:
+        """Queue a parameter update that is a performance, not an edit."""
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait(f"{self._perform_command} /graph/{instance_id}/{symbol} {value}")
         self._worker.notify()
         return True
 

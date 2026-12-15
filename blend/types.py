@@ -79,7 +79,7 @@ class BlendInputProtocol(Protocol):
 
 
 class WebSocketBridgeProtocol(Protocol):
-    def send_parameter(self, instance_id: InstanceId, symbol: Symbol, value: float) -> bool: ...
+    def send_performance(self, instance_id: InstanceId, symbol: Symbol, value: float) -> bool: ...
 
 
 SnapshotStateDict: TypeAlias = dict[InstanceId, dict[Symbol, float]]

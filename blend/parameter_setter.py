@@ -54,7 +54,7 @@ class ParameterSetter:
         if last_value is not None and abs(last_value - value) < self.TOLERANCE:
             return False
 
-        if self.bridge.send_parameter(instance_id, symbol, value):
+        if self.bridge.send_performance(instance_id, symbol, value):
             self.last_sent_midi_values[key] = value
             return True
 
