@@ -23,7 +23,7 @@ from plugins.layouts.compressor_spec import ArcSpec, arc_centers_for
 from uilib.arc_dial import paint_arc_dial
 from uilib.box import Box
 from uilib.glyphs.arc_ring import ArcRingGlyph
-from uilib.misc import INACTIVE_SHADE, shade_color
+from uilib.misc import INACTIVE_SHADE
 from uilib.widget import Widget
 from common.parameter import Symbol
 
@@ -151,8 +151,8 @@ class ArcColumnWidget(Widget):
                 cy=cy,
                 glyph=self._ring,
                 t=self._value_t(i),
-                filled_color=shade_color(spec.color, shade),
-                empty_color=shade_color((56, 56, 56), shade),
+                filled_color=spec.color,
+                empty_color=(56, 56, 56),
                 selected=(i == self._selected),
                 label=spec.label,
                 value=self._format(i),
@@ -160,9 +160,10 @@ class ArcColumnWidget(Widget):
                 label_font=self._label_font,
                 value_font=self._value_font,
                 unit_font=self._value_font,
-                label_fg=shade_color(_LABEL, shade),
-                value_fg=shade_color(_TEXT, shade),
-                unit_fg=shade_color(_LABEL, shade),
+                label_fg=_LABEL,
+                value_fg=_TEXT,
+                unit_fg=_LABEL,
                 label_pos="bottom",
                 two_line=False,
+                shade=shade,
             )
