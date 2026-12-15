@@ -66,6 +66,7 @@ from blend.input_controller import InputController
 import modalapi.pedalboard as Pedalboard
 from modalapi.pedalboard import BPM_SYMBOL, BPB_SYMBOL, ROLLING_SYMBOL
 import modalapi.usb as usb
+from modalapi import resume
 import modalapi.wifi as Wifi
 import modalapi.bluetooth as Bluetooth
 
@@ -1278,6 +1279,10 @@ class Modhandler(Handler):
         # Caught up with mod-ui.
         self._is_pedalboard_loading = False
         self.hardware.sync_analog_controls()
+
+        resume_index = resume.take(self.settings, self.current.pedalboard.bundle, self.current.presets)
+        if resume_index is not None:
+            self.preset_change(resume_index)
 
     def bind_current_pedalboard(self):
         # "current" being the pedalboard mod-host says is current
