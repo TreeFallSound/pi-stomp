@@ -138,7 +138,7 @@ class Pistomptre(hardware.Hardware):
             self.create_footswitches(self.config)
 
     def init_vu(self):
-        if self.ledstrip is None:
+        if self.ledstrip is None or not self.handler.audiocard.HAS_INPUT_METER:
             return
 
         # input gain setting on audio card is used to bias the VU meter thresholds
