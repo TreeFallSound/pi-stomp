@@ -240,6 +240,8 @@ def _build_blend_system(
     pb.plugins = [big_muff]
 
     handler.set_current_pedalboard(pb)
+    cast(FakeWebSocketBridge, handler.ws_bridge).inject("pedal_snapshot 2 Blend")
+    handler.poll_modui_changes()
 
     cast(FakeWebSocketBridge, handler.ws_bridge).sent.clear()
     if handler.active_blend_mode and handler.active_blend_mode.parameter_setter:

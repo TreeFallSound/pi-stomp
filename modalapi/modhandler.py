@@ -1232,7 +1232,7 @@ class Modhandler(Handler):
             bundle_path = Path(self.current.pedalboard.bundle)
 
             # Sync all blend snapshots (create/recreate based on config)
-            snapshot_indices = SnapshotManager.sync_blend_snapshots(bundle_path, blend_configs, self.root_uri)
+            SnapshotManager.sync_blend_snapshots(bundle_path, blend_configs, self.root_uri)
 
             # Create and prepare BlendMode instances for each blend snapshot
             from blend.manager import BlendMode
@@ -1246,18 +1246,6 @@ class Modhandler(Handler):
                 blend_mode.prepare()  # One-time setup: compute diff maps, create controllers
                 self.blend_modes[snapshot_name] = blend_mode
                 logging.info(f"Prepared blend mode: '{snapshot_name}'")
-
-            # Auto-switch to FIRST blend snapshot if any exist
-            if self.blend_modes:
-                first_snapshot_name = list(self.blend_modes.keys())[0]
-                first_snapshot_idx = snapshot_indices.get(first_snapshot_name)
-
-                if first_snapshot_idx is not None:
-                    logging.info(
-                        f"Auto-switching to first blend snapshot: '{first_snapshot_name}' (index {first_snapshot_idx})"
-                    )
-                    self.preset_change(first_snapshot_idx)
-                    # Note: preset_change calls _handle_blend_mode_snapshot_change which activates the blend mode
 
         except Exception as e:
             logging.error(f"Failed to prepare blend modes: {e}")
