@@ -823,6 +823,11 @@ class Modhandler(Handler):
             self.next_pedalboard_preset_index = max(0, msg.snapshot_id)
             self._is_pedalboard_loading = False
             self.edit_actions.title = msg.title or None
+            if self._reverting and self._current is not None:
+                # Same bundle, so last.json shows no board change; our model may hold plugins the file lacks.
+                self._reverting = False
+                self.set_current_pedalboard(self.reload_pedalboard(self.current.pedalboard.bundle))
+                self._return_to_reverted_snapshot()
 
         elif isinstance(msg, (PedalboardEditedMessage, SnapshotEditedMessage)):
             self.edited.apply(msg)
@@ -1052,9 +1057,7 @@ class Modhandler(Handler):
         if self.last_json_monitor.check_for_change():
             self.lcd.draw_info_message("Loading...")
             mod_bundle = read_pedalboard_bundle(self.last_json_monitor.path)
-            # A revert reloads the same bundle, but our model may hold plugins the file lacks.
-            reverted, self._reverting = self._reverting, False
-            if mod_bundle and self._current is not None and (reverted or mod_bundle != self._current.pedalboard.bundle):
+            if mod_bundle and self._current is not None and mod_bundle != self._current.pedalboard.bundle:
                 logging.info(f"Pedalboard changed via MOD from: {self.current.pedalboard.bundle} to: {mod_bundle}")
 
                 if mod_bundle not in self.pedalboards:
@@ -1070,8 +1073,6 @@ class Modhandler(Handler):
 
                 pb = self.reload_pedalboard(mod_bundle)
                 self.set_current_pedalboard(pb)
-                if reverted:
-                    self._return_to_reverted_snapshot()
 
                 # Stamp as known-good — only pi-stomp knows the full stack is healthy
                 try:
