@@ -16,7 +16,7 @@ def make(board: bool = False, snapshot: bool = False):
 
 
 def choose(ui, label):
-    _, _, choices = ui.draw_choice_dialog.call_args.args
+    _, choices = ui.draw_choice_dialog.call_args.args
     action = dict(choices)[label]
     if action is not None:
         action()
@@ -42,7 +42,7 @@ def test_board_edits_ask_on_a_board_change_but_not_a_snapshot_change():
 def test_board_choices():
     guard, actions, ui, go, went = make(board=True)
     guard.board_from_menu("Funk", go)
-    choose(ui, "Cancel")
+    choose(ui, "Back")
     assert went == []
     choose(ui, "Discard")
     assert went == ["go"]

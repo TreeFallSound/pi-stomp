@@ -30,7 +30,7 @@ Choices = list[tuple[str, Action | None]]
 
 
 class GuardUi(Protocol):
-    def draw_choice_dialog(self, title: str, message: str, choices: Choices) -> None: ...
+    def draw_choice_dialog(self, message: str, choices: Choices) -> None: ...
 
     def show_toast(self, text: str) -> None: ...
 
@@ -45,13 +45,13 @@ class LeaveGuard:
         if not self._edited.flags.pedalboard:
             go()
             return
-        self._ask(f"Save changes to {board}?", lambda: self._actions.save(board, then=go), go)
+        self._ask(f"{board} has unsaved edits.", lambda: self._actions.save(board, then=go), go)
 
     def snapshot_from_menu(self, snapshot: str, go: Action) -> None:
         if not self._edited.flags.snapshot:
             go()
             return
-        self._ask(f"Save changes to snapshot {snapshot}?", lambda: self._actions.save_snapshot(then=go), go)
+        self._ask(f"Snapshot {snapshot} has unsaved edits.", lambda: self._actions.save_snapshot(then=go), go)
 
     def board_from_footswitch(self, board: str, go: Action) -> None:
         if self._edited.flags.pedalboard:
@@ -64,4 +64,4 @@ class LeaveGuard:
         go()
 
     def _ask(self, message: str, save: Action, discard: Action) -> None:
-        self._ui().draw_choice_dialog("Unsaved edits", message, [("Cancel", None), ("Discard", discard), ("Save", save)])
+        self._ui().draw_choice_dialog(message, [("Back", None), ("Save", save), ("Discard", discard)])
