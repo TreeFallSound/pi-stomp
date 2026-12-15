@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 - The Wi-Fi menu is now "Wi-Fi & Bluetooth", in the menu title and in the toolbar label.
+- Loading a board with blend snapshots no longer jumps to its first blend snapshot. The board opens on the snapshot it was saved with.
 
 ## [v3.4.0] - 2026-12-13
 ### Added
