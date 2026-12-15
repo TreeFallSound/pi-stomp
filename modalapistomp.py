@@ -21,6 +21,8 @@
 import logging
 import sys
 import shutil
+import subprocess
+import threading
 
 # Set up logging with format that works well with systemd journal
 logging.basicConfig(
@@ -46,6 +48,19 @@ import pistomp.handlerfactory as Handlerfactory
 import pistomp.hardwarefactory as Hardwarefactory
 
 EMULATOR_HOSTS = ("emulator_v2", "emulator_v3")
+
+
+def stamp_audio_setup() -> None:
+    """jackd runs the configured card: make boot and config recovery's checkpoint.
+    Only a choice that has run is stamped, so Reset to Checkpoint can undo one that did not."""
+
+    def run() -> None:
+        try:
+            subprocess.run(["pistomp-stamp", "stamp", "--facet", "boot", "--facet", "config"], check=False)
+        except OSError:
+            logging.debug("pistomp-stamp failed", exc_info=True)
+
+    threading.Thread(target=run, name="stamp", daemon=True).start()
 
 
 def main():
@@ -102,12 +117,14 @@ def main():
 
     cfg: config.ConfigDocument | None = None
     audiocard: Audiocard | None = None
+    backend = AudioBackend()
 
     is_emulator = args.host[0] in EMULATOR_HOSTS
 
     if not is_emulator:
         factory = Audiocardfactory.Audiocardfactory(cwd)
-        audiocard = factory.create(AudioBackend.read())
+        backend = AudioBackend.read()
+        audiocard = factory.create(backend)
 
         # MIDI initialization
         # Prompts user for MIDI input port, unless a valid port number or name
@@ -202,6 +219,8 @@ def main():
     try:
         # startup actions
         handler.poll_system_info()
+        if args.host[0] == "mod" and not is_emulator and backend.runs_configured_card:
+            stamp_audio_setup()
 
         # main loop
         while True:
