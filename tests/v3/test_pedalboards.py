@@ -267,3 +267,23 @@ def test_v3_set_current_pedalboard_clears_suppression(v3_system: SystemFixture, 
     handler.set_current_pedalboard(pb)
 
     assert handler._is_pedalboard_loading is False
+
+
+def test_v3_revert_rebuilds_the_model_from_the_file(v3_system: SystemFixture, make_plugin, get_urls):
+    """A revert reloads the same bundle; a plugin added since the last save must not stay on screen."""
+    handler = v3_system.handler
+    bundle = handler.current.pedalboard.bundle
+    saved = [p.instance_id for p in handler.current.pedalboard.plugins]
+    handler.current.pedalboard.plugins.append(make_plugin("added"))
+
+    handler.revert_edits()
+
+    assert any(u.endswith("reset") for u in get_urls(v3_system.mock_get))
+    assert any("pedalboard/load_bundle" in u for u in get_urls(v3_system.mock_post))
+
+    last_json = Path(handler.data_dir) / "last.json"
+    last_json.write_text(json.dumps({"pedalboard": bundle}))
+    os.utime(last_json, (9999, 9999))
+    handler.poll_modui_changes()
+
+    assert [p.instance_id for p in handler.current.pedalboard.plugins] == saved
