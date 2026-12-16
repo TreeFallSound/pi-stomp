@@ -6,7 +6,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [v3.4.1] - 2026-12-16
 ### Changed
+- The boot splash keeps animating while pi-Stomp loads, instead of freezing on "Loading pedalboard". pi-Stomp now takes the LCD while the splash is still running, and waits for any frame in progress to finish.
 - The Wi-Fi menu is now "Wi-Fi & Bluetooth", in the menu title and in the toolbar label.
 - Loading a board with blend snapshots no longer jumps to its first blend snapshot. The board opens on the snapshot it was saved with.
 

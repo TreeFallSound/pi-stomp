@@ -125,6 +125,20 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
+def _claim_panel_pin(pin):
+    """Claim an LCD pin, retrying while the boot splash holds it mid-frame."""
+    import digitalio
+
+    deadline = time.monotonic() + 2.0
+    while True:
+        try:
+            return digitalio.DigitalInOut(pin)
+        except Exception as e:
+            if str(e) != "GPIO busy" or time.monotonic() > deadline:
+                raise
+            time.sleep(0.02)
+
+
 class Lcd:
     CAPTURE_SOCKET_PATH = "/tmp/pistomp-lcd.sock"
 
@@ -150,8 +164,8 @@ class Lcd:
             reset_pin = digitalio.DigitalInOut(board.D5) if reset else None
             display = LcdIli9341(
                 board.SPI(),
-                digitalio.DigitalInOut(board.CE0),
-                digitalio.DigitalInOut(board.D6),
+                _claim_panel_pin(board.CE0),
+                _claim_panel_pin(board.D6),
                 reset_pin,
                 spi_speed_hz,
                 flip,
