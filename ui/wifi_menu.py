@@ -389,7 +389,7 @@ class WifiMenu:
         items.append((hotspot_label, self.toggle_hotspot, None))
         return items
 
-    TITLE = "Wi-Fi and Devices"
+    TITLE = "Wi-Fi & Bluetooth"
 
     def _row_segments(self, row: Row) -> list[Segment]:
         label = row.get("display_name") or row["ssid"]
