@@ -94,13 +94,17 @@ class AudioProcessClient:
         proc = self._proc
         if proc is None:
             return None
-        try:
-            if proc.stdin:
+        if proc.stdin:
+            try:
                 proc.stdin.write(b"stop\n")
                 proc.stdin.flush()
+            except OSError:
+                pass
+            # A failed flush leaves the line buffered; close anyway, or GC retries it.
+            try:
                 proc.stdin.close()
-        except OSError:
-            pass
+            except OSError:
+                pass
         try:
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
