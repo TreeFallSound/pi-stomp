@@ -39,6 +39,7 @@ import math
 import select
 import signal
 import sys
+from typing import Any, cast
 
 import numpy as np
 
@@ -74,6 +75,7 @@ def main() -> None:
     global _running, _enabled
 
     import jack  # type: ignore[import-untyped]
+    from _jack import ffi as jack_ffi
 
     _enabled = sys.argv[1] == "enabled"
     level_db = float(sys.argv[2])
@@ -85,6 +87,11 @@ def main() -> None:
     except Exception as e:
         print(f"metronome: JACK open failed: {e}", file=sys.stderr)
         sys.exit(1)
+
+    # libjack's jack_position_t has tick_double; JACK-Client's cdef does not, so
+    # jack_transport_query writes 8 bytes past its buffer and free() aborts at exit.
+    position_buf = jack_ffi.new("char[]", 256)
+    cast(Any, client)._position = jack_ffi.cast("jack_position_t *", position_buf)
 
     sr: int = client.samplerate
 
