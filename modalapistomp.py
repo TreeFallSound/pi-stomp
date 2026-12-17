@@ -34,6 +34,11 @@ import os
 import signal
 import time
 
+# SDL takes over SIGTERM when the LCD starts and turns it into a quit event that nothing
+# reads. Until the main loop installs its own handler, a stop then hangs until systemd's
+# SIGKILL, and the unit fails into recovery. Keep the default action (exit) until then.
+os.environ.setdefault("SDL_NO_SIGNAL_HANDLERS", "1")
+
 from rtmidi.midiutil import open_midioutput
 
 from modalapi.pedalboard_monitor import write_last_json
