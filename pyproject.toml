@@ -18,7 +18,7 @@ classifiers = [
 
 dependencies = [
     "pyyaml>=6.0",
-    "JACK-Client>=0.5.5",
+    "JACK-Client==0.5.5",  # metronome replaces Client._position (jackclient-python#170)
     "python-rtmidi>=1.4",
     "Pillow>=9.4",
     "numpy>=2.4",
