@@ -383,7 +383,6 @@ def test_restart_ui_stack_is_non_blocking_and_skips_jack(modhandler_system: Syst
 
 
 def test_backup_menu_with_no_usb_says_so(modhandler_system: SystemFixture):
-    """With nothing mounted, Backup opens a dialog instead of a menu."""
     handler = modhandler_system.handler
     with (
         patch.object(handler, "usb_drives", return_value=[]),

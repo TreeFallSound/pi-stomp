@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The System menu: a grid of tiles over Shut down · Reboot · Close."""
-
 import os
 import time
 from collections.abc import Callable
@@ -98,8 +96,6 @@ def icon_path(imagedir: str, name: str) -> str:
 
 @dataclass(frozen=True)
 class TintedIcon:
-    """A white icon mask from images/system, tinted; a rich-text Glyph."""
-
     path: str
     color: ColorRGB
 
@@ -179,13 +175,14 @@ class SystemMenu(Dialog):
             self.tiles[spec.key] = tile
 
         footer = [
-            FooterButton("Shut down", on_shutdown),
             FooterButton("Reboot", on_reboot),
+            FooterButton("Shut down", on_shutdown),
             FooterButton("Close", self._close),
         ]
-        for b in build_footer(parent=self, width=self.W, bottom=self.H, slots=footer, rule=True):
+        buttons = build_footer(parent=self, width=self.W, bottom=self.H, slots=footer, rule=True)
+        for b in buttons:
             self.add_sel_widget(b)
-        self.sel_widget(self.tiles["tuner"])
+        self.sel_widget(buttons[-1])
 
     def _close(self) -> None:
         stack = self._get_stack()
@@ -193,7 +190,7 @@ class SystemMenu(Dialog):
             stack.pop_panel(self)
 
     def apply(self, state: SystemMenuState) -> None:
-        """Repaint only the tiles whose spec changed. The set of tiles is fixed at open."""
+        """The set of tiles is fixed at open."""
         self._state = state
         for spec in tile_specs(state):
             tile = self.tiles.get(spec.key)

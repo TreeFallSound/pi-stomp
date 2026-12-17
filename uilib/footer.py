@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The button row at the bottom of a dialog, and the optional rule above it."""
-
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -48,7 +46,6 @@ FooterSlot = FooterButton | None  # None is an empty grid column
 
 
 def footer_height(*, rule: bool) -> int:
-    """Height of the footer band, measured from the content above it to the bottom border."""
     return FOOTER_H + 2 * FOOTER_GAP + (RULE_SPACE - FOOTER_GAP + 1 if rule else 0)
 
 
@@ -68,8 +65,7 @@ class FooterRule(Widget):
 def build_footer(
     *, parent: Widget, width: int, bottom: int, slots: Sequence[FooterSlot], rule: bool = False
 ) -> list[Button]:
-    """Lay the slots out as an even grid whose buttons end FOOTER_GAP above *bottom*.
-    Returns the buttons left to right; callers add them to the selection list."""
+    """Callers add the buttons to the selection list."""
     y = button_top(bottom)
     if rule:
         FooterRule(width=width, btn_y=y, parent=parent)

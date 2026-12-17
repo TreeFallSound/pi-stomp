@@ -7,9 +7,10 @@ import pytest
 
 from tests.types import SystemFixture
 from tests.usb_fake import drive
-from tests.v3.nav_helpers import nav_click
+from tests.v3.nav_helpers import nav_click, nav_step
 from ui.system_menu import SystemMenu, SystemMenuState
 from uilib.menu import Menu
+from uilib.text import Button
 
 
 @pytest.fixture
@@ -37,19 +38,23 @@ def _click_tile(handler, menu: SystemMenu, key) -> None:
     nav_click(handler)
 
 
-def test_grid_opens_on_tuner(handler, snapshot):
+def test_grid_opens_on_close(handler, snapshot):
     menu = _open(handler)
-    assert menu.sel_ref is menu.tiles["tuner"]
+    assert isinstance(menu.sel_ref, Button)
+    assert menu.sel_ref.text == "Close"
     snapshot("normal")
-
-
-def test_one_detent_back_from_tuner_is_close(handler, snapshot):
-    menu = _open(handler)
-    menu.sel_prev()
-    handler.lcd.pstack.refresh()
-    snapshot("close")
     nav_click(handler)
     assert handler.lcd.pstack.current is not menu
+
+
+def test_shut_down_is_one_detent_back_and_tuner_one_forward(handler, snapshot):
+    menu = _open(handler)
+    nav_step(handler, -1)
+    assert isinstance(menu.sel_ref, Button)
+    assert menu.sel_ref.text == "Shut down"
+    snapshot("shut_down")
+    nav_step(handler, 2)
+    assert menu.sel_ref is menu.tiles["tuner"]
 
 
 def test_backup_dims_without_a_stick(handler, snapshot):
