@@ -32,6 +32,7 @@ from modalapi.plugin import Plugin
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
 from ui.footswitch_menu import FootswitchMenu
+from ui.system_menu import CARD, SystemMenu, SystemMenuState, TileKey, TintedIcon, icon_path
 from ui.wifi_menu import WifiMenu
 from common.color import accent_color_for, TILE_DEFAULT_COLOR
 import pistomp.switchstate as switchstate
@@ -60,7 +61,9 @@ from uilib import (
 )
 from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
+from uilib.footer import FooterButton
 from uilib.menu import row_label
+from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
@@ -578,6 +581,7 @@ class Lcd:
         default_item=None,
         width=None,
         footer=None,
+        footer_rule=False,
     ):
         # items is a list of tuples: (label, callback, arg) or (label, callback, arg, is_active)
         # or (label, callback, arg, is_active, long_callback) where long_callback is called
@@ -603,6 +607,7 @@ class Lcd:
             default_item=default_item,
             width=width,
             footer=footer,
+            footer_rule=footer_rule,
             max_height=200,
             auto_dismiss=auto_dismiss,
             dismiss_option=dismiss_option,
@@ -1020,41 +1025,87 @@ class Lcd:
     # System Menu
     #
     def draw_system_menu(self, event, widget):
-        items = [
-            ("Tuner", self._toggle_tuner_from_menu, None),
-            ("System shutdown", self.handler.system_menu_shutdown, None),
-            ("System reboot", self.handler.system_menu_reboot, None),
-            ("System info", self.draw_system_info_dialog, None),
-            ("Restart sound engine", self.handler.system_menu_restart_sound, None),
-            ("NAM Capture", self._open_nam_capture_from_menu, None),
-            ("Bank Select >", self.draw_bank_menu, None),
-            ("Pedalboard Management >", self.draw_pedalboard_mgmt_menu, None),
-        ]
-        if self.handler.recovery_available:
-            items.insert(5, ("Updates and Recovery >", self.handler.system_menu_recovery_mode, None))
-        self.draw_selection_menu(items, "System Menu")
+        state = SystemMenuState(
+            card_name=self.handler.audiocard.SHORT_NAME,
+            usb_stick=bool(self.handler.usb_drives()),
+            recovery=self.handler.recovery_available,
+        )
+        menu = SystemMenu(
+            state,
+            imagedir=self.imagedir,
+            on_tile=self._open_system_tile,
+            on_shutdown=lambda: self.handler.system_menu_shutdown(None),
+            on_reboot=lambda: self.handler.system_menu_reboot(None),
+        )
+        self.pstack.push_panel(menu)
 
-    def _toggle_tuner_from_menu(self, arg):
-        self.pstack.pop_panel(None)  # dismiss the menu first
-        self.handler.toggle_tuner_enable()
+    def _open_system_tile(self, key: TileKey) -> None:
+        if key == "tuner":
+            self.pstack.pop_panel(None)
+            self.handler.toggle_tuner_enable()
+        elif key == "banks":
+            self.draw_bank_menu(None)
+        elif key == "backup":
+            self.draw_backup_menu()
+        elif key == "boards":
+            self.draw_boards_menu()
+        elif key == "audio":
+            self.draw_audio_interface_menu()
+        elif key == "capture":
+            self.pstack.pop_panel(None)
+            self.handler._mount_nam_capture_panel()
+        elif key == "recovery":
+            self.handler.system_menu_recovery_mode(None)
+        elif key == "about":
+            self.draw_about_dialog(None)
 
-    def _open_nam_capture_from_menu(self, arg):
-        self.pstack.pop_panel(None)  # dismiss the menu first
-        self.handler._mount_nam_capture_panel()
-
-    def draw_pedalboard_mgmt_menu(self, arg):
+    def draw_boards_menu(self):
         items = [
             ("Save current pedalboard", self.handler.system_menu_save_current_pb, None),
             ("Reload pedalboards", self.handler.system_menu_reload, None),
             ("Update sample pedalboards", self.update_sample_pedalboards, None),
-            (row_label("Backup data", enabled=self.handler.usb_backup_available), self.handler.user_backup_data, None),
+        ]
+        self.draw_selection_menu(items, "Boards")
+
+    def draw_backup_menu(self):
+        drives = self.handler.usb_drives()
+        if not drives:
+            self.draw_message_dialog("No USB stick found", title="Backup")
+            return
+        items = [
+            (row_label("Backup data", enabled=any(d.writable for d in drives)), self.handler.user_backup_data, None),
             (
-                row_label("Restore Backup data", enabled=self.handler.usb_restore_available),
+                row_label("Restore Backup data", enabled=any(d.archive for d in drives)),
                 self.handler.user_restore_data,
                 None,
             ),
         ]
-        self.draw_selection_menu(items, "Pedalboard Management")
+        self.draw_selection_menu(items, "Backup")
+
+    def draw_audio_interface_menu(self):
+        card = self.handler.audiocard
+        row: list[Segment] = [
+            IconSeg(TintedIcon(icon_path(self.imagedir, "chip_row"), CARD)),
+            TextSeg("  " + card.NAME),
+            Spacer(),
+            TextSeg("\u2714"),
+        ]
+
+        def restart_sound():
+            self.pstack.pop_panel(None)
+            self.handler.system_menu_restart_sound(None)
+
+        self.draw_selection_menu(
+            [(row, None, None)],
+            "Audio Interface",
+            width=300,
+            footer=[
+                FooterButton("Close", lambda: self.pstack.pop_panel(None)),
+                None,
+                FooterButton("Restart sound", restart_sound),
+            ],
+            footer_rule=True,
+        )
 
     def update_sample_pedalboards(self, arg):
         self.pstack.pop_panel(None)
@@ -1068,7 +1119,7 @@ class Lcd:
         d = MessageDialog(self.pstack, str(result), title="Pedalboard Update", width=250, height=140)
         self.pstack.push_panel(d)
 
-    def draw_system_info_dialog(self, arg):
+    def draw_about_dialog(self, arg):
         lines = [
             f"Software:{self.handler.get_software_version()}",
             f"Build:{self.handler.build_version}",
@@ -1083,7 +1134,7 @@ class Lcd:
         if eth_ip:
             lines.append(f"Ethernet:{eth_ip}")
         msg = "\n".join(lines)
-        d = MessageDialog(self.pstack, msg, title="System Info", width=300, height=170)
+        d = MessageDialog(self.pstack, msg, title="About", width=300, height=170)
         self.pstack.push_panel(d)
 
     def draw_bank_menu(self, event):

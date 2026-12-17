@@ -103,6 +103,8 @@ def _build_stack(
 
         mock_audiocard = MagicMock()
         mock_audiocard.get_volume_parameter.return_value = 0.0
+        mock_audiocard.NAME = "IQaudIO Codec"
+        mock_audiocard.SHORT_NAME = "IQaudIO"
         handler = Modhandler(mock_audiocard, cwd, data_dir=str(data_dir))
         handler.software_version = "3.0.0"
         handler.recovery_available = False  # no pistomp-recovery in test env

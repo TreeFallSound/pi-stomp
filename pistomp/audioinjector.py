@@ -19,6 +19,8 @@ import pistomp.audiocard as audiocard
 
 
 class Audioinjector(audiocard.Audiocard):
+    NAME = "AudioInjector"
+    SHORT_NAME = "Injector"
 
     def __init__(self, cwd):
         super(Audioinjector, self).__init__(cwd)

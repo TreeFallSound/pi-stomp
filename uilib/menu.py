@@ -147,7 +147,10 @@ class Menu(Dialog):
         if not any(self.footer):
             return
         bottom = y + footer_height(rule=self.footer_rule)
-        for b in build_footer(parent=self, width=self.box.width, bottom=bottom, slots=self.footer, rule=self.footer_rule):
+        buttons = build_footer(
+            parent=self, width=self.box.width, bottom=bottom, slots=self.footer, rule=self.footer_rule
+        )
+        for b in buttons:
             self.add_sel_widget(b)
 
     def _make_row_widget(self, item: MenuItem, b: Box) -> TextWidget | RichTextWidget:

@@ -19,6 +19,8 @@ import pistomp.audiocard as audiocard
 
 
 class Hifiberry(audiocard.Audiocard):
+    NAME = "HiFiBerry DAC+ ADC"
+    SHORT_NAME = "HiFiBerry"
 
     def __init__(self, cwd):
         super(Hifiberry, self).__init__(cwd)
