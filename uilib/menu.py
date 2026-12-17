@@ -21,26 +21,14 @@ from typing import Any, Callable, Sequence
 from uilib.box import Box
 from uilib.config import Config
 from uilib.dialog import Dialog
+from uilib.footer import FooterSlot, build_footer, footer_height
 from uilib.glyphs import BadgeGlyph
 from uilib.misc import InputEvent, TextHAlign, get_text_size, trace
 from uilib.rich_text import RichTextWidget, Segment, TextSeg
-from uilib.text import Button, TextWidget
+from uilib.text import TextWidget
 
 
 DEFAULT_WIDTH = 240
-
-# Must match plugins/chrome.py.
-FOOTER_GAP = 2
-FOOTER_H = 28
-
-@dataclass(frozen=True)
-class FooterButton:
-    text: str
-    action: Callable[[], None]
-    span: int = 1  # grid columns to occupy
-
-
-FooterSlot = FooterButton | None  # None is an empty grid column
 
 
 @dataclass(frozen=True)
@@ -122,12 +110,13 @@ class Menu(Dialog):
                  text_halign: TextHAlign = TextHAlign.CENTRE,
                  auto_dismiss: bool = True, dismiss_option: bool = False,
                  default_item: str | None = None,
-                 footer: Sequence[FooterSlot] | None = None, **kwargs) -> None:
+                 footer: Sequence[FooterSlot] | None = None, footer_rule: bool = False, **kwargs) -> None:
         self.max_height = max_height
         self.width = width
         self.items: list[MenuItem] = items
         self.auto_dismiss = auto_dismiss
         self.footer: list[FooterSlot] = list(footer) if footer else []
+        self.footer_rule = footer_rule
         if not any(self.footer) and (auto_dismiss is False or dismiss_option is True):
             # without auto_dismiss provide a back arrow to close menu
             self.items.append(('\u2b05', self._dismiss, None))
@@ -154,36 +143,12 @@ class Menu(Dialog):
         self.refresh()
 
     def _build_footer(self, y: int) -> None:
-        """Lay the footer out as an even grid. Buttons enter the selection list
-        last, so a rotate off the final item lands on them."""
+        """Buttons enter the selection list last, so a rotate off the final item lands on them."""
         if not any(self.footer):
             return
-        columns = sum(1 if slot is None else slot.span for slot in self.footer)
-        col_w = (self.box.width - FOOTER_GAP * (columns + 1)) // columns
-        font = Config().get_font('small')
-        _, text_h = get_text_size('Close', font)
-        v_margin = max(0, (FOOTER_H - text_h) // 2)
-        col = 0
-        for slot in self.footer:
-            if slot is None:
-                col = col + 1
-                continue
-            b = Button(
-                box=Box.xywh(
-                    FOOTER_GAP * (col + 1) + col_w * col,
-                    y + FOOTER_GAP,
-                    col_w * slot.span + FOOTER_GAP * (slot.span - 1),
-                    FOOTER_H,
-                ),
-                text=slot.text,
-                font=font,
-                v_margin=v_margin,
-                outline_radius=4,
-                parent=self,
-                action=(lambda _e, _d, a=slot.action: a()),
-            )
+        bottom = y + footer_height(rule=self.footer_rule)
+        for b in build_footer(parent=self, width=self.box.width, bottom=bottom, slots=self.footer, rule=self.footer_rule):
             self.add_sel_widget(b)
-            col = col + slot.span
 
     def _make_row_widget(self, item: MenuItem, b: Box) -> TextWidget | RichTextWidget:
         t = _item_label(item)
@@ -277,7 +242,7 @@ class Menu(Dialog):
         self.item_h = item_h
         h = item_h * len(self.items)
         if self.footer:
-            h = h + FOOTER_H + FOOTER_GAP * 2
+            h = h + footer_height(rule=self.footer_rule)
         mh = self.max_height
         if mh is not None and h > mh:
             # Content taller than viewport: enable JIT paint with a tall backing image

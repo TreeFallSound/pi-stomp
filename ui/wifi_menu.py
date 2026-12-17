@@ -51,7 +51,8 @@ from uilib import (
     get_line_height,
 )
 from uilib.glyphs import PillGlyph, SignalBarsGlyph, EthernetCableGlyph
-from uilib.menu import FooterButton, FooterSlot, Menu, MenuItem, label_key
+from uilib.footer import FooterButton, FooterSlot
+from uilib.menu import Menu, MenuItem, label_key
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 
 if TYPE_CHECKING:

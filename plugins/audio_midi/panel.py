@@ -83,6 +83,7 @@ from plugins.chrome import BTN_GAP, BTN_H
 from uilib.arc_dial import DialVariant
 from uilib.box import Box
 from uilib.config import Config
+from uilib.footer import FooterRule
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import FILL_ACTIVE, FILL_INACTIVE, TRACK_COLOR, paint_bar
 from uilib.glyphs.circle_handle import paint_circle_handle
@@ -357,6 +358,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
     def footer_buttons(self, btn_y: int, btn_v_margin: int) -> tuple[Button, ...]:
         w = self._win_w
         btn_w = (w - 4 * BTN_GAP) // 3
+        FooterRule(width=w, btn_y=btn_y, parent=self)
 
         def _btn(text: str, x: int, action: Callable[..., None]) -> Button:
             return Button(

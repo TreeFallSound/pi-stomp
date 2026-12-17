@@ -35,6 +35,7 @@ from uilib.misc import TextHAlign, get_text_size
 from uilib.paint import PaintContext
 from uilib.text import TextWidget
 from uilib.widget import Widget
+from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H
 
 _NOTES_URI = "http://open-music-kontrollers.ch/lv2/notes#text"
 # Turtle only long-quotes when the text needs it; a one-line note is plain-quoted.
@@ -75,8 +76,6 @@ def _notes_text(plugin: Plugin) -> str:
 # layout constants (shared with base)
 _W = 320
 _H = 240
-_BTN_GAP = 2
-_BTN_H = 28
 _CONTENT_H = _H - _BTN_H - _BTN_GAP  # area above chrome row
 _MARGIN = 4
 _SB_W = 4  # scrollbar width

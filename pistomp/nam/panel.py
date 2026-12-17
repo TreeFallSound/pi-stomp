@@ -87,6 +87,7 @@ from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent
 from pistomp.nam import routing
 from pistomp.nam.engine import CaptureState, NamCaptureEngine
 from pistomp.nam.wavio import wav_duration
+from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H
 
 _W = 320
 _H = 240
@@ -113,8 +114,6 @@ _BADGE_TWEAK2 = BadgeGlyph("2")
 _BADGE_TWEAK3 = BadgeGlyph("3")
 
 # Chrome row — shared between views
-_BTN_GAP = 2
-_BTN_H = 28
 _BTN_Y = _H - _BTN_H - _BTN_GAP  # 210
 _BTN_W = (_W - 4 * _BTN_GAP) // 3  # 104
 _BTN_X_CLOSE = _BTN_GAP

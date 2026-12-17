@@ -29,9 +29,9 @@ from uilib.misc import get_text_size, TextHAlign
 from uilib.panel import Panel
 from uilib.text import Button, TextWidget
 import common.token as Token
+from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
 
 _W, _H = 320, 240
-BTN_GAP, BTN_H = 2, 28
 _BTN_Y = _H - BTN_H - BTN_GAP
 _BOX = 160
 _LEFT_X = 10
