@@ -49,6 +49,9 @@ class Audiocard:
     EQ_5: str | None = None
     MASTER: str | None = None
 
+    NAME: str = "Audio"
+    SHORT_NAME: str = "Audio"  # fits a 70 px System menu tile
+
     def __init__(self, cwd: str) -> None:
         self.cwd = cwd
 

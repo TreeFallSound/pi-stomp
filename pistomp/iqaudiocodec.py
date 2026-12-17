@@ -19,6 +19,9 @@ import pistomp.audiocard as audiocard
 
 
 class IQaudioCodec(audiocard.Audiocard):
+    NAME = "IQaudIO Codec"
+    SHORT_NAME = "IQaudIO"
+
     def __init__(self, cwd):
         super(IQaudioCodec, self).__init__(cwd)
         self.CAPTURE_VOLUME = "Aux"

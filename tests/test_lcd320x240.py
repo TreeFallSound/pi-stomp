@@ -114,6 +114,10 @@ def mock_handler():
     handler.ethernet_manager = None
     handler.bluetooth_manager = None
     handler.bluetooth_status = {}
+    handler.audiocard.NAME = "IQaudIO Codec"
+    handler.audiocard.SHORT_NAME = "IQaudIO"
+    handler.usb_drives.return_value = []
+    handler.recovery_available = True
     return handler
 
 
@@ -242,10 +246,10 @@ def test_busy_dialog_snapshot(lcd, snapshot):
 
 
 def test_system_info_dialog_snapshot(lcd, snapshot):
-    """The System Info MessageDialog must show all 5 lines without clipping."""
+    """The About dialog must show all 5 lines without clipping."""
     instance, _ = lcd
     setup_main_ui(instance)
-    instance.draw_system_info_dialog(None)
+    instance.draw_about_dialog(None)
     snapshot()
 
 
@@ -255,7 +259,7 @@ def test_system_info_dialog_no_network(lcd, snapshot):
     instance.handler.wifi_ip = None
     instance.handler.ethernet_ip = None
     setup_main_ui(instance)
-    instance.draw_system_info_dialog(None)
+    instance.draw_about_dialog(None)
     snapshot()
 
 
@@ -265,7 +269,7 @@ def test_system_info_dialog_wifi_ip(lcd, snapshot):
     instance.handler.wifi_ip = "192.168.2.152"
     instance.handler.ethernet_ip = None
     setup_main_ui(instance)
-    instance.draw_system_info_dialog(None)
+    instance.draw_about_dialog(None)
     snapshot()
 
 
@@ -275,7 +279,7 @@ def test_system_info_dialog_ethernet_ip(lcd, snapshot):
     instance.handler.wifi_ip = None
     instance.handler.ethernet_ip = "192.168.2.100"
     setup_main_ui(instance)
-    instance.draw_system_info_dialog(None)
+    instance.draw_about_dialog(None)
     snapshot()
 
 
@@ -285,7 +289,7 @@ def test_system_info_dialog_both_ips(lcd, snapshot):
     instance.handler.wifi_ip = "192.168.2.152"
     instance.handler.ethernet_ip = "192.168.2.100"
     setup_main_ui(instance)
-    instance.draw_system_info_dialog(None)
+    instance.draw_about_dialog(None)
     snapshot()
 
 

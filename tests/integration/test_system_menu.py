@@ -382,22 +382,20 @@ def test_restart_ui_stack_is_non_blocking_and_skips_jack(modhandler_system: Syst
     assert argv == ["sudo", "systemctl", "--no-block", "restart", "mod-ui"]
 
 
-def test_pedalboard_mgmt_menu_dims_backup_and_restore_with_no_usb(modhandler_system: SystemFixture):
-    """With nothing mounted, both entries dim rather than inviting a click that can only
-    end in a dialog."""
+def test_backup_menu_with_no_usb_says_so(modhandler_system: SystemFixture):
     handler = modhandler_system.handler
     with (
         patch.object(handler, "usb_drives", return_value=[]),
         patch.object(handler.lcd, "draw_selection_menu") as mock_menu,
+        patch.object(handler.lcd, "draw_message_dialog") as mock_dialog,
     ):
-        handler.lcd.draw_pedalboard_mgmt_menu(None)
+        handler.lcd.draw_backup_menu()
 
-    labels = {label_key(label): label for label, _callback, _arg in mock_menu.call_args[0][0]}
-    assert isinstance(labels["Backup data"], DisabledLabel)
-    assert isinstance(labels["Restore Backup data"], DisabledLabel)
+    mock_menu.assert_not_called()
+    assert mock_dialog.call_args[0][0] == "No USB stick found"
 
 
-def test_pedalboard_mgmt_menu_enables_backup_on_a_read_only_drive_only_for_restore(
+def test_backup_menu_enables_backup_on_a_read_only_drive_only_for_restore(
     modhandler_system: SystemFixture,
 ):
     """A read-only drive holding a backup enables Restore and leaves Backup dim."""
@@ -406,7 +404,7 @@ def test_pedalboard_mgmt_menu_enables_backup_on_a_read_only_drive_only_for_resto
         patch.object(handler, "usb_drives", return_value=[drive("LAUNCHKEY", writable=False)]),
         patch.object(handler.lcd, "draw_selection_menu") as mock_menu,
     ):
-        handler.lcd.draw_pedalboard_mgmt_menu(None)
+        handler.lcd.draw_backup_menu()
 
     labels = {label_key(label): label for label, _callback, _arg in mock_menu.call_args[0][0]}
     assert isinstance(labels["Backup data"], DisabledLabel)

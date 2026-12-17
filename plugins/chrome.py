@@ -28,11 +28,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from uilib.box import Box
+from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
 from uilib.text import Button
 from uilib.widget import Widget
-
-BTN_GAP = 2
-BTN_H = 28
 
 # Below this, three button labels start clipping/overlapping.
 MIN_CHROME_WIDTH = 210

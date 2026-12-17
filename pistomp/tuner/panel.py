@@ -32,6 +32,7 @@ from uilib.widget import Widget
 from uilib.panel import Panel
 
 from pistomp.tuner.engine import TunerBackend, TunerReading
+from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H
 
 _W = 320  # display width
 
@@ -97,8 +98,6 @@ class TunerHeaderWidget(Widget):
         self._note_label.set_text(note, color, x=self._centered_x(note))
 
 
-_BTN_GAP = 2
-_BTN_H = 28
 _BTN_Y = 240 - _BTN_H - _BTN_GAP  # 2 px below
 _BTN_W = (_W - 4 * _BTN_GAP) // 3  # 104 px each, leaves 2 px between/outside
 _BTN_MUTE_ACTIVE_COLOR: Color = (140, 50, 0)
