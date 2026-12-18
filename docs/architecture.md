@@ -496,21 +496,32 @@ The service runs as the `pistomp` user (not root). On first boot, `firstboot.sh`
 
 ### Shipping a new version
 
-OTA updates flow through the `pi-gen-pistomp` repo's apt repo. Two pushes required:
+This repo owns the `pi-stomp` Debian package: `debian/` and `build.sh` live at its root, and
+`pi-gen-pistomp` checks it out as the `debpkgs/pi-stomp` submodule, which tracks `main`.
+`CHANGELOG.md` is the source of truth; `tools/release.py` writes the version into
+`pyproject.toml`, `uv.lock` and `debian/changelog` from it.
 
-1. Land code changes on `pi-stomp#main`.
-2. In `pi-gen-pistomp`, bump the package version so `build-deb.yml` builds a fresh `.deb`:
+1. Land code changes on `pi-stomp#main`, with their notes under `## [Unreleased]`.
+2. Cut the release and land it on `main`:
    ```bash
-   cd ../pi-gen-pistomp
-   ./scripts/bump-version.sh pi-stomp "Description of change."
+   uv run --no-project tools/release.py cut 3.4.3
    ```
-   This edits `debpkgs/pi-stomp/debian/changelog` — the version is the gate that
-   triggers a rebuild; no other files need editing.
-3. Push `pi-gen-pistomp#main`. `build-deb.yml` builds the `.deb`, publishes a GitHub
-   Release tagged `debpkg/pi-stomp/<ver>`, and `publish-apt-repo.yml` updates the
-   `gh-pages` apt index.
+   This renames `[Unreleased]` to `[v3.4.3] - <date>`, bumps `pyproject.toml` and `uv.lock`,
+   and prepends a `3.4.3-0` entry to `debian/changelog` carrying every bullet of the section.
+   `cut --pre 3.4.3` writes `3.4.3-0~preN` instead (published to `trixie-testing`) and leaves
+   `CHANGELOG.md` and the version alone. `revision "Message."` writes `3.4.3-1` for a
+   packaging-only change, such as a Depends bump. After editing a released section's notes,
+   `sync` rewrites its Debian entry.
+3. Advance the pin in `pi-gen-pistomp`: merge its daily `chore/update-submodules` PR, or run
+   `./scripts/update-submodules.sh debpkgs/pi-stomp` there. A new `debian/changelog` version
+   releases the package (GitHub Release `debpkg/pi-stomp/<ver>`, `gh-pages` apt index); a pin
+   with an unchanged version publishes a `trixie-unstable` snapshot.
 4. Devices pick it up on their next `apt upgrade` (or via the `pistomp-recovery`
    Update-packages menu).
+
+CI runs `tools/release.py check`: `pyproject.toml`, `uv.lock`, the newest released
+`CHANGELOG.md` heading and the top `debian/changelog` version must agree (a `~pre` may run
+ahead), and the release's `X.Y.Z-0` entry must be exactly what `cut` would write.
 
 ## Finding LV2 Plugin Port Symbols
 

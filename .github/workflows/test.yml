@@ -48,3 +48,15 @@ jobs:
 
       - name: Run pyright
         run: uv run --python 3.11 pyright --warnings
+
+  release-metadata:
+    name: Release metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.1.0
+
+      - name: CHANGELOG.md, pyproject.toml, uv.lock and debian/changelog agree
+        run: uv run --no-project --python 3.11 tools/release.py check

@@ -1,0 +1,23 @@
+Source: pi-stomp
+Section: sound
+Priority: optional
+Maintainer: pistomp <pistomp@example.com>
+Build-Depends: debhelper-compat (= 13), python3, python3-dev, swig, lg-pistomp,
+ pkg-config, jack2-pistomp, libasound2-dev
+Standards-Version: 4.6.2
+
+Package: pi-stomp
+Architecture: arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, python3,
+ lg-pistomp,
+ mod-host-pistomp, mod-ui, mod-midi-merger, mod-ttymidi, amidithru,
+ jack2-pistomp, hylia, sfizz-pistomp, lcd-splash (>= 1.0-23~pre5), jack-capture,
+ pistomp-audio (>= 1.1.0-1), pistomp-bluetooth (>= 1.0.0-3)
+Description: pi-Stomp application — guitar effects pedalboard software
+ The pi-Stomp application code, uv-managed venv, and systemd service.
+ Installs to /opt/pistomp/pi-stomp/ with a symlink at
+ /home/pistomp/pi-stomp for deploy.sh compatibility.
+ .
+ Ships .git-meta/ (origin URL, branch, built-sha) instead of a .git
+ directory. Run util/expand-git.sh on the device to seed a real git repo,
+ fetch full history and tags, and enable `git describe --dirty=*`.
