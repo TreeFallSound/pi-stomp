@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
+
 ### Changed
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
 
@@ -13,6 +16,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The System menu is a grid of tiles: Tuner, Banks, Boards, Backup, the audio card, Capture (NAM Capture), Recovery and About, over Reboot · Shut down · Close. It opens on Close; one detent back is Shut down, one forward is Tuner. Backup dims with no USB stick, and says so when opened. When updates are waiting, Recovery shows the updates icon in blue, and its label alternates between Recovery and Updates while it is selected. Recovery is absent when pistomp-recovery is not installed.
 - Boards holds Save, Reload and Update sample pedalboards; Backup holds Backup and Restore. System info is now About.
 - The audio card tile opens Audio Interface, which shows the card and has Restart sound.
+- Saving a pedalboard from the LCD now also saves the current snapshot, and keeps MOD-UI's title for a board renamed in the browser.
+- A blend-mode pedal sweep no longer counts as an edit.
 
 ### Fixed
 - Restarting the sound engine within a second or so of pi-Stomp starting no longer drops into Recovery. pi-Stomp ignored the stop request while it started up, so systemd killed it after 5 s and counted it a failure.

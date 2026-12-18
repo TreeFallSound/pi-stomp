@@ -54,6 +54,7 @@ class LoadingEndMessage:
     """Pedalboard loading finished."""
 
     snapshot_id: int
+    title: str = ""
 
 
 @dataclass
@@ -96,6 +97,20 @@ class TrueBypassMessage:
 
     left: int
     right: int
+
+
+@dataclass
+class PedalboardEditedMessage:
+    """The board differs from its file (mod-ui ``pedalboard_edited``)."""
+
+    edited: bool
+
+
+@dataclass
+class SnapshotEditedMessage:
+    """The live values differ from the current snapshot (mod-ui ``snapshot_edited``)."""
+
+    edited: bool
 
 
 @dataclass
@@ -214,6 +229,8 @@ WebSocketMessage = Union[
     AddHwPortMessage,
     RemoveHwPortMessage,
     TrueBypassMessage,
+    PedalboardEditedMessage,
+    SnapshotEditedMessage,
     PluginBypassMessage,
     TransportMessage,
     AddPluginMessage,
@@ -238,7 +255,9 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                 return LoadingStartMessage(is_default=False)
 
             # Format: loading_end {snapshotId}
-            case ["loading_end", sid, *_]:
+            case ["loading_end", sid, title]:
+                return LoadingEndMessage(snapshot_id=int(sid), title=title)
+            case ["loading_end", sid]:
                 return LoadingEndMessage(snapshot_id=int(sid))
             case ["loading_end"]:
                 return LoadingEndMessage(snapshot_id=0)
@@ -349,6 +368,14 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                     minimum=float(mn),
                     maximum=float(mx),
                 )
+
+            # Format: pedalboard_edited {0|1}
+            case ["pedalboard_edited", flag]:
+                return PedalboardEditedMessage(edited=flag != "0")
+
+            # Format: snapshot_edited {0|1}
+            case ["snapshot_edited", flag]:
+                return SnapshotEditedMessage(edited=flag != "0")
 
             # Format: truebypass {left} {right}
             case ["truebypass", left, right_trailing]:

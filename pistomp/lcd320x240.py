@@ -68,6 +68,8 @@ from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
+from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
+from modalapi.edited_state import EditedFlags
 from modalapi.layout import build_layout_compress
 
 from pistomp.input.event import ControllerEvent
@@ -199,6 +201,8 @@ class Lcd:
         self.footswitch_pitch = None
 
         # widgets
+        self.w_edited: EditedMark | None = None
+        self._edited = EditedFlags()
         self.w_wifi = None
         self._wifi_frames: list[pygame.Surface] = [
             load_surface(os.path.join(self.imagedir, f"wifi_processing_{i}.png")) for i in range(1, 4)
@@ -429,6 +433,14 @@ class Lcd:
     def draw_tools(self, wifi_type=None, eq_type=None, bypass_type=None, system_type=None):
         if self.w_wifi is not None:
             return
+        self.w_edited = EditedMark(
+            box=Box.xywh(180, 0, 20, 20),
+            parent=self.main_panel,
+            action=self.draw_edited_menu,
+            subtitle="Unsaved edits",
+        )
+        self.main_panel.add_sel_widget(self.w_edited)
+        self.draw_edited(self._edited)
         self.w_wifi = ImageWidget(
             box=Box.xywh(210, 0, 20, 20),
             image=os.path.join(self.imagedir, "wifi_gray.png"),
@@ -465,6 +477,24 @@ class Lcd:
             subtitle="System",
         )
         self.main_panel.add_sel_widget(self.w_wrench)
+
+    def draw_edited(self, flags: EditedFlags):
+        self._edited = flags
+        if self.w_edited is None:
+            return
+        if flags.snapshot:
+            color = SNAPSHOT_COLOR
+        elif flags.pedalboard:
+            color = BOARD_COLOR
+        else:
+            color = None
+        self.w_edited.set_color(color)
+        if color is None and self.main_panel.sel_ref is self.w_edited:
+            self.main_panel.sel_widget(self.w_wifi)
+
+    def draw_edited_menu(self, event, widget):
+        items = [("Save", self.handler.save_edits, None), ("Revert", self.handler.revert_edits, None)]
+        self.draw_selection_menu(items, "Unsaved edits", auto_dismiss=True, dismiss_option=True)
 
     def toggle_bypass(self, event, widget):
         if event == InputEvent.CLICK:

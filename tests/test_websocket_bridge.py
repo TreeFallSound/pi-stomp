@@ -426,3 +426,12 @@ def test_reconnect_discards_queued_messages(monkeypatch):
 
     assert worker.command_queue.empty()
     assert ws.sent == []
+
+
+
+def test_performance_uses_param_set_until_mod_ui_has_param_perform():
+    bridge = _make_bridge()
+    bridge.send_performance("a", Symbol("x"), 1.0)
+    bridge.enable_perform()
+    bridge.send_performance("a", Symbol("x"), 0.5)
+    assert _drain(bridge) == ["param_set /graph/a/x 1.0", "param_perform /graph/a/x 0.5"]
