@@ -108,8 +108,8 @@ def test_acomp_parameter_dialog_freezes_gr_painting_but_meter_keeps_running(
     assert calls >= 1
 
 
-def test_acomp_parameter_dialog_updates_curve_but_not_gr_visuals(v2_system: SystemFixture, monkeypatch):
-    """While covered, an edited parameter updates curve/readout immediately but freezes GR painting."""
+def test_acomp_parameter_dialog_pauses_visual_updates_on_v2(v2_system: SystemFixture, monkeypatch):
+    """v2 skips background compressor repaints while a dialog is up; widgets catch up on return."""
     handler = v2_system.handler
     open_panel(v2_system)
     panel = current_panel(v2_system)
@@ -144,9 +144,10 @@ def test_acomp_parameter_dialog_updates_curve_but_not_gr_visuals(v2_system: Syst
     param.preview(-24.0)
     handler.poll_lcd_updates()
     assert panel._curve is not curve_before
-    assert graph_calls == 1
+    assert graph_calls == 0
     assert makeup
 
     nav_click(handler)
     handler.poll_lcd_updates()
     assert current_dialog(v2_system) is None
+    assert graph_calls == 1

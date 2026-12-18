@@ -324,3 +324,28 @@ def test_mda_overcompression_ratio_snapshot(v3_system: SystemFixture, nav_handle
     nav_handler(1)  # Thresh -> Ratio
     v3_system.handler.poll_lcd_updates()
     snapshot()
+
+
+def test_acomp_parameter_dialog_keeps_gr_painting_on_v3(v3_system: SystemFixture, nav_handler, monkeypatch):
+    """v3 keeps the full compressor visualization live behind an open parameter dialog."""
+    handler = v3_system.handler
+    open_panel(v3_system)
+    panel = current_panel(v3_system)
+    reading = GrReading(in_db=-18.0, out_db=-25.4, gr_db=7.4, gr_max_db=7.4, valid=True, ts=1000.0)
+    panel._meter = cast(GrMeterClient, _FakeMeter(reading))
+
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert handler.lcd.pstack.current is not panel
+
+    calls = 0
+    original = panel._graph.set_gr
+
+    def counting(gr_db, in_db, valid):
+        nonlocal calls
+        calls += 1
+        original(gr_db, in_db, valid)
+
+    monkeypatch.setattr(panel._graph, "set_gr", counting)
+    handler.poll_lcd_updates()
+    assert calls >= 1
