@@ -19,6 +19,7 @@ import os
 import yaml
 import common.util as Util
 import shutil
+import threading
 
 DATA_DIR = '/home/pistomp/data/config'
 SETTINGS_FILE = 'settings.yml'
@@ -33,11 +34,17 @@ USER = 'pistomp'
 class Settings:
 
     def __init__(self, data_dir=None):
+        # The audio restart worker writes while the UI thread may: one dump at a time.
+        self._lock = threading.Lock()
         self.data = None
         self.file = os.path.join(data_dir or DATA_DIR, SETTINGS_FILE)
         self.load_settings()
 
     def load_settings(self):
+        with self._lock:
+            self._load()
+
+    def _load(self):
         try:
             with open(self.file, 'r') as ymlfile:
                 self.data = yaml.load(ymlfile, Loader=yaml.SafeLoader)
@@ -46,24 +53,26 @@ class Settings:
             self.data = {}
 
     def get_setting(self, name):
-        if self.data is None:
-            self.load_settings()
-        if self.data:
-            return Util.DICT_GET(self.data, name)
-        return None
+        with self._lock:
+            if self.data is None:
+                self._load()
+            if self.data:
+                return Util.DICT_GET(self.data, name)
+            return None
 
     def set_setting(self, name, value, flush=False):
-        if self.data is None:
-            self.load_settings()
-        assert self.data is not None
-        self.data[name] = value
-        # Each set results in a file dump
-        with open(self.file, 'w') as ymlfile:
-            yaml.dump(self.data, ymlfile)
-            if flush:
-                ymlfile.flush()
-                os.fsync(ymlfile.fileno())
-        try:
-            shutil.chown(self.file, user=USER, group=USER)
-        except LookupError:
-            pass
+        with self._lock:
+            if self.data is None:
+                self._load()
+            assert self.data is not None
+            self.data[name] = value
+            # Each set results in a file dump
+            with open(self.file, 'w') as ymlfile:
+                yaml.dump(self.data, ymlfile)
+                if flush:
+                    ymlfile.flush()
+                    os.fsync(ymlfile.fileno())
+            try:
+                shutil.chown(self.file, user=USER, group=USER)
+            except LookupError:
+                pass
