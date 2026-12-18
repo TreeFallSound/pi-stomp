@@ -26,6 +26,7 @@ from pistomp.footswitch_chords import FootswitchChords
 from pistomp.input.event import ControllerEvent
 from pistomp.input.sink import InputSink
 from common.parameter import Symbol
+from common.parameter_editing import EditContext
 
 if TYPE_CHECKING:
     from common.parameter import Parameter
@@ -97,7 +98,7 @@ class Handler(InputSink):
     def add_lcd(self, lcd):
         raise NotImplementedError()
 
-    def open_parameter_dialog(self, parameter: "Parameter") -> None:
+    def open_parameter_dialog(self, parameter: "Parameter | EditContext") -> None:
         """NAV CLICK on a selection resolving to a single symbol: open the
         same user-dismissable editor the generic plugin-parameter-menu uses.
         The dialog writes `parameter.value`, so a panel open underneath it

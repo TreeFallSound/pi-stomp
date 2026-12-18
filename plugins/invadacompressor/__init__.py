@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 from plugins.customization import PluginCustomization, register
-from plugins.invadacompressor.panel import InvadaCompressorPanel
+from plugins.invadacompressor.panel import InvadaCompressorPanel, InvadaStereoCompressorPanel
 
 INVADA_COMPRESSOR_MONO_URI = "http://invadarecords.com/plugins/lv2/compressor/mono"
 INVADA_COMPRESSOR_STEREO_URI = "http://invadarecords.com/plugins/lv2/compressor/stereo"
@@ -31,4 +31,10 @@ _customization = PluginCustomization(
 )
 
 register(INVADA_COMPRESSOR_MONO_URI, customization=_customization)
-register(INVADA_COMPRESSOR_STEREO_URI, customization=_customization)
+register(
+    INVADA_COMPRESSOR_STEREO_URI,
+    customization=PluginCustomization(
+        panel_cls=InvadaStereoCompressorPanel,
+        display_name="Invada Compressor",
+    ),
+)

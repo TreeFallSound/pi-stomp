@@ -5,8 +5,20 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Compressor panels now include Attack and Release plus plugin-specific controls such as Mix, Limiter, Gate, Slew, Sidechain, RMS and Stereo Link. The panel shows a live gain-reduction dot and bar on the transfer graph and a pinned GR readout with peak hold.
+- Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
+
 ### Changed
+- Compressor panels are redesigned around a transfer graph, scrollable parameter rows and a pinned GR readout, replacing the arc dial column and target reticule. The graph and values use each plugin's real units (Calf linear gain, CAPS strength, MDA signed ratios).
+- Tweak1 edits the selected row, Tweak2 is Threshold, and Tweak3/Volume is Ratio; encoder badges follow the resolved bindings.
+- Compressor rows abbreviate long enum labels, use adaptive millisecond precision and show `OFF` at the MDA gate threshold. Parameter values now use magnitude-aware significant digits and round rather than truncate.
+- On v2 hardware, editing a parameter no longer redraws the compressor or parametric EQ graph behind the dialog; edits and metering catch up when the panel returns to the top. v3 keeps the full visualization live.
+- Parameter dialogs right-align a value that would overflow instead of clipping it; compressor dialogs show plugin-specific formatting and honor inverted controls.
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
+
+### Fixed
+- MDA Dynamics now shows signed ratios below Limit, and its transfer curve matches the plugin.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed

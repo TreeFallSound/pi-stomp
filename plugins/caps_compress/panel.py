@@ -17,16 +17,51 @@
 
 from __future__ import annotations
 
-from plugins.compressor_base import CompressorPanel, CompressorSpec
 from common.parameter import Symbol
+from plugins.compressor_base import CompressorPanel
+from plugins.layouts.compressor_spec import (
+    CompressorSpec,
+    caps_mode_format,
+    caps_threshold_format,
+    db_format,
+    unitless_format,
+)
+from plugins.layouts.compressor_laws import CapsCompressLaw
+
+_THR = Symbol("threshold")
+_STR = Symbol("strength")
+_MAK = Symbol("gain")
+_ATT = Symbol("attack")
+_REL = Symbol("release")
+
+
+def _caps_spec(in_sym: str, out_sym: str) -> CompressorSpec:
+    return CompressorSpec(
+        thr_sym=_THR,
+        rat_sym=_STR,
+        mak_sym=_MAK,
+        kn_sym=None,
+        att_sym=_ATT,
+        rel_sym=_REL,
+        law=CapsCompressLaw(_THR, _STR, _MAK),
+        in_audio_sym=in_sym,
+        out_audio_sym=out_sym,
+        extras=(Symbol("measure"), Symbol("mode")),
+        labels=((_STR, "Strength"),),
+        formatters=(
+            (_THR, caps_threshold_format()),
+            (_STR, unitless_format()),
+            (_MAK, db_format(plus_strip=True)),
+            (_ATT, unitless_format()),
+            (_REL, unitless_format()),
+            (Symbol("mode"), caps_mode_format()),
+        ),
+    )
 
 
 class CapsCompressPanel(CompressorPanel):
-    SPEC = CompressorSpec(
-        thr_sym=Symbol("threshold"),
-        rat_sym=Symbol("strength"),
-        mak_sym=Symbol("gain"),
-        kn_sym=None,
-        in_audio_sym="in",
-        out_audio_sym="out",
-    )
+    SPEC = _caps_spec("in", "out")
+
+
+class CapsCompressX2Panel(CompressorPanel):
+    SPEC = _caps_spec("in_l", "out_l")

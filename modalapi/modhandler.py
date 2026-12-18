@@ -599,8 +599,8 @@ class Modhandler(Handler):
         assert self._lcd is not None, "LCD has not been initialized"
         return self._lcd
 
-    def open_parameter_dialog(self, parameter: Parameter) -> None:
-        context = EditContext(parameter, self.parameter_ui_value_commit)
+    def open_parameter_dialog(self, parameter: Parameter | EditContext) -> None:
+        context = parameter if isinstance(parameter, EditContext) else EditContext(parameter, self.parameter_ui_value_commit)
         self.lcd.open_parameter_editor(context)
 
     def open_parameter_submenu(self, plugin: Plugin, rows: tuple[tuple[str, Symbol], ...], title: str) -> None:

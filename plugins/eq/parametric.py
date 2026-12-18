@@ -828,6 +828,22 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         self._graph.set_state(state)
         self._update_readout()
 
+    def tick(self) -> None:
+        if not self.is_top_panel() and self.handler.hardware.version < 3:
+            self._flush_param_queue()
+            return
+        super().tick()
+
+    def _replace_band(self, band: BandSpec, **changes) -> None:
+        old = self._state.bands[band.name]
+        new = replace(old, **changes)
+        new_bands = dict(self._state.bands)
+        new_bands[band.name] = new
+        self._state = replace(self._state, bands=new_bands)
+        if self.is_top_panel() or self.handler.hardware.version >= 3:
+            self._graph.set_state(self._state)
+            self._update_readout()
+
     def build_widgets(self) -> None:
         self.bands = self.build_band_specs()
         self._state = self.snapshot_state()
@@ -927,15 +943,6 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
             return None
         w = self.sel_ref
         return w.band if isinstance(w, BandSelectable) else None
-
-    def _replace_band(self, band: BandSpec, **changes) -> None:
-        old = self._state.bands[band.name]
-        new = replace(old, **changes)
-        new_bands = dict(self._state.bands)
-        new_bands[band.name] = new
-        self._state = replace(self._state, bands=new_bands)
-        self._graph.set_state(self._state)
-        self._update_readout()
 
     def _update_readout(self) -> None:
         sel_w = self.sel_ref
