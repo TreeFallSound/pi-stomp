@@ -28,7 +28,7 @@ def test_acomp_nav_only_edits_ratio(v2_system: SystemFixture, nav_handler, snaps
     handler = v2_system.handler
     plugin = open_panel(v2_system)
 
-    nav_handler(1)  # Thresh -> Ratio
+    nav_handler(2)  # Thresh -> Knee -> Ratio
     handler.poll_lcd_updates()
     snapshot("ratio_focused")
 
