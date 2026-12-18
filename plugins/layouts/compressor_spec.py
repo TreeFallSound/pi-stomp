@@ -24,16 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from common.parameter import Parameter, Symbol, Type
-from plugins.layouts.compressor_laws import (
-    CapsCompressLaw,
-    CalfCompressorLaw,
-    CalfMonoCompressorLaw,
-    DecibelKneeLaw,
-    GainLaw,
-    MdaDynamicsLaw,
-    TransferCurve,
-    mda_ratio_label,
-)
+from plugins.layouts.compressor_laws import GainLaw, mda_ratio_label
 
 FormatFn = Callable[[float, bool], str]
 
@@ -54,23 +45,23 @@ def _trim(value: float, places: int) -> str:
     return s
 
 
-def _db_text(value: float, strip: bool, places: int = 1, plus_strip: bool = False, plus_row: bool = False) -> str:
+def _db_text(value: float, strip: bool, places: int = 1, plus_strip: bool = False) -> str:
     num = _trim(value, places)
-    if ((strip and plus_strip) or (not strip and plus_row)) and not num.startswith("-"):
+    if strip and plus_strip and not num.startswith("-"):
         num = "+" + num
     return num + (" dB" if strip else "dB")
 
 
-def db_format(*, places: int = 1, plus_strip: bool = False, plus_row: bool = False) -> FormatFn:
+def db_format(*, places: int = 1, plus_strip: bool = False) -> FormatFn:
     def fmt(value: float, strip: bool) -> str:
-        return _db_text(value, strip, places, plus_strip, plus_row)
+        return _db_text(value, strip, places, plus_strip)
     return fmt
 
 
-def linear_db_format(*, places: int = 1, plus_strip: bool = False, plus_row: bool = False) -> FormatFn:
+def linear_db_format(*, places: int = 1, plus_strip: bool = False) -> FormatFn:
     def fmt(value: float, strip: bool) -> str:
         db = 20.0 * math.log10(max(value, 1e-12))
-        return _db_text(db, strip, places, plus_strip, plus_row)
+        return _db_text(db, strip, places, plus_strip)
     return fmt
 
 
@@ -238,12 +229,6 @@ class CompressorSpec:
 # Re-export law classes for panel modules.
 __all__ = [
     "CompressorSpec",
-    "TransferCurve",
-    "CapsCompressLaw",
-    "CalfCompressorLaw",
-    "CalfMonoCompressorLaw",
-    "DecibelKneeLaw",
-    "MdaDynamicsLaw",
     "FormatFn",
     "THRESH_COLOR",
     "RATIO_COLOR",

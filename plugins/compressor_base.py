@@ -146,7 +146,6 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
             parent=self,
         )
 
-        self._row_badges: dict[Symbol, str] = {}
         self._selection_badge_char: str | None = None
         self._badge_glyphs: dict[str, BadgeGlyph] = {}
         self._meter: GrMeterClient | None = None
@@ -219,7 +218,6 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
                         selection_char = str(cid)
                 elif isinstance(effect, ParamEffect) and isinstance(effect.symbol, str):
                     badges[Symbol(effect.symbol)] = str(cid)
-        self._row_badges = badges
         self._selection_badge_char = selection_char
         self._rows.set_badges(badges)
         self._update_readout()

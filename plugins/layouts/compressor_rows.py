@@ -173,13 +173,6 @@ class CompressorRowsWidget(_ScrollContainer):
             self.add_sel_widget(row)
         self.sync()
 
-    @property
-    def rows(self) -> Sequence[CompressorRow]:
-        return self._rows
-
-    def row_for(self, symbol: Symbol) -> CompressorRow | None:
-        return self._row_by_symbol.get(symbol)
-
     def sync(self) -> None:
         for sym, row in self._row_by_symbol.items():
             param = self._panel.plugin.parameters.get(sym)
@@ -188,16 +181,6 @@ class CompressorRowsWidget(_ScrollContainer):
                 continue
             row.set_label(self._spec.label(sym, param))
             row.set_value_text(self._spec.format_row(sym, float(param.value), param))
-
-    def sync_symbol(self, symbol: Symbol) -> None:
-        row = self._row_by_symbol.get(symbol)
-        if row is None:
-            return
-        param = self._panel.plugin.parameters.get(symbol)
-        if param is None:
-            row.set_value_text("--")
-        else:
-            row.set_value_text(self._spec.format_row(symbol, float(param.value), param))
 
     def set_bypassed(self, bypassed: bool) -> None:
         for row in self._rows:
