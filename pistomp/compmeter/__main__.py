@@ -15,6 +15,18 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+"""Compressor GR-meter tap: subprocess entry point.
+
+Usage: python -m pistomp.compmeter <shm_name> <in_port> <out_port> <jack|tone[:gain_db]>
+  shm_name     : POSIX SHM name created by the parent, laid out as ``TapFrame``
+  in_port      : JACK port carrying the compressor input, e.g. "effect_3:in_1"
+  out_port     : JACK port carrying the compressor output, e.g. "effect_3:out_1"
+  source_spec  : "jack" (tap the ports) or "tone[:gain_db]" (synthesised, for tests)
+
+Copies every period into the SHM ring and nothing else; the parent derives GR.
+Reads "stop" on stdin to exit. Exits 0 on clean stop, 3 on bad arguments.
+"""
+
 from __future__ import annotations
 
 import signal
