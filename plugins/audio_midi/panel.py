@@ -81,7 +81,7 @@ from plugins.eq.graphic import (
 from plugins.layouts.arc_knob import ArcKnobWidget
 from plugins.modal_dialog import ModalDialog
 from plugins.chrome import BTN_GAP, BTN_H
-from uilib.arc_dial import DialVariant
+from uilib.arc_dial import DialVariant, fmt_unavailable
 from uilib.box import Box
 from uilib.config import Config
 from uilib.footer import FooterRule
@@ -141,10 +141,6 @@ _LEVEL_GAP = 6  # between the level column and the ON/OFF pill
 
 def _fmt_vol(value: float) -> tuple[str, str]:
     return f"{value:+.1f}", "dB"
-
-
-def _fmt_na(value: float) -> tuple[str, str]:
-    return "N/A", ""
 
 
 @dataclass(frozen=True)
@@ -485,7 +481,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
             color=color,
             minimum=shown.minimum,
             maximum=shown.maximum,
-            formatter=_fmt_vol if enabled else _fmt_na,
+            formatter=_fmt_vol if enabled else fmt_unavailable,
             radius=_ARC_RADIUS,
             panel=self,
             parent=self,

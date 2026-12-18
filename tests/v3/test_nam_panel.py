@@ -91,7 +91,7 @@ class _FakeEngine:
         self._progress = progress
 
 
-def _make_panel(engine: _FakeEngine, on_dismiss=None) -> NamCapturePanel:
+def _make_panel(engine: _FakeEngine, on_dismiss=None, handler=None) -> NamCapturePanel:
     """Build a NamCapturePanel backed by *engine* without touching the filesystem."""
     if on_dismiss is None:
         on_dismiss = lambda: None  # noqa: E731
@@ -99,7 +99,7 @@ def _make_panel(engine: _FakeEngine, on_dismiss=None) -> NamCapturePanel:
         patch.object(NamCapturePanel, "_create_engine", return_value=engine),
         patch("pistomp.nam.panel.wav_duration", return_value=190.0),
     ):
-        return NamCapturePanel(output_dir="/tmp", on_dismiss=on_dismiss)
+        return NamCapturePanel(output_dir="/tmp", on_dismiss=on_dismiss, handler=handler)
 
 
 # ---------------------------------------------------------------------------
@@ -114,6 +114,22 @@ class TestNamPanelSnapshot:
         panel.tick()
         v3_system.handler.poll_lcd_updates()
         snapshot("idle")
+
+    def test_card_without_controls(self, v3_system, snapshot):
+        """Loopback card: both knobs dim to N/A, leave the nav cycle and bind no tweak."""
+        from common.contexts import AudioCardEffect
+        from pistomp.loopbackaudiocard import LoopbackAudiocard
+
+        v3_system.handler.audiocard = LoopbackAudiocard("/x")
+        panel = _make_panel(_FakeEngine(CaptureState.IDLE), handler=v3_system.handler)
+        v3_system.handler.lcd.pstack.push_panel(panel)
+        panel.tick()
+        v3_system.handler.poll_lcd_updates()
+        snapshot("no_controls")
+
+        assert panel._knob_gain not in panel.sel_list
+        assert panel._knob_vol not in panel.sel_list
+        assert not any(isinstance(e, AudioCardEffect) for row in panel.declare_bindings() for e in row.effects)
 
     def test_capturing_state(self, v3_system, snapshot):
         panel = _make_panel(_FakeEngine(CaptureState.CAPTURING, progress=0.45))
