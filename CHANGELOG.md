@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The audio card tile opens Audio Interface, which shows the card and has Restart sound.
 
 ### Fixed
+- Restarting the sound engine within a second or so of pi-Stomp starting no longer drops into Recovery. pi-Stomp ignored the stop request while it started up, so systemd killed it after 5 s and counted it a failure.
 - On a Pi 5, first boot now sets the bootloader to power off fully on halt (`POWER_OFF_ON_HALT=1`). The script that does it was not executable, so first boot skipped it and a halted pi-Stomp stayed in standby.
 - The metronome no longer crashes with `free(): invalid pointer` when pi-Stomp stops while the click is on.
 
