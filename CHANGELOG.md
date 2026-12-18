@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased]
 ### Added
 - An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
+- A USB audio interface works when jack is set to it by hand. The System menu's audio tile shows its name, and Audio & MIDI and NAM Capture dim the IN and OUT dials it has no control for.
 
 ### Changed
 - The System menu is a grid of tiles: Tuner, Banks, Boards, Backup, the audio card, Capture (NAM Capture), Recovery and About, over Reboot · Shut down · Close. It opens on Close; one detent back is Shut down, one forward is Tuner. Backup dims with no USB stick, and says so when opened. When updates are waiting, Recovery shows the updates icon in blue, and its label alternates between Recovery and Updates while it is selected. Recovery is absent when pistomp-recovery is not installed.
@@ -19,6 +20,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Fixed
 - On a Pi 5, first boot now sets the bootloader to power off fully on halt (`POWER_OFF_ON_HALT=1`). The script that does it was not executable, so first boot skipped it and a halted pi-Stomp stayed in standby.
 - The metronome no longer crashes with `free(): invalid pointer` when pi-Stomp stops while the click is on.
+- On a HiFiBerry, NAM Capture no longer tries to set a master volume the card does not have.
 
 ## [v3.4.1] - 2026-12-16
 ### Changed
