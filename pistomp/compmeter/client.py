@@ -15,66 +15,38 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""GrMeterClient: spawns the compmeter subprocess, reads GR telemetry from SHM."""
-
 from __future__ import annotations
 
-import ctypes
-
-from pistomp.compmeter.engine import GrReading
+from pistomp.compmeter.engine import GrMeter, GrReading
+from pistomp.compmeter.ring import TapFrame
 from pistomp.process_client import AudioProcessClient
 
 
-class _GrFrame(ctypes.Structure):
-    _fields_ = [
-        ("seq", ctypes.c_uint32),
-        ("valid", ctypes.c_uint32),
-        ("in_db", ctypes.c_float),
-        ("out_db", ctypes.c_float),
-        ("gr_db", ctypes.c_float),
-        ("_pad", ctypes.c_uint32),
-        ("ts", ctypes.c_double),
-    ]
-
-
 class GrMeterClient(AudioProcessClient):
-    """Subprocess-backed compressor GR meter. ``get_reading`` mirrors ``GrEngine``."""
+    """A JACK tap subprocess copies the compressor's audio; ``get_reading`` derives GR here."""
 
     _module = "pistomp.compmeter"
-    _frame_type = _GrFrame
+    _frame_type = TapFrame
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._meter: GrMeter | None = None
 
     def start(self, in_port: str, out_port: str, makeup_db: float, source_spec: str = "jack") -> None:
-        self._spawn(in_port, out_port, source_spec, f"{makeup_db}")
+        self._spawn(in_port, out_port, source_spec)
+        assert isinstance(self._frame, TapFrame)
+        self._meter = GrMeter(self._frame, makeup_db)
 
     def stop(self) -> None:
+        # The segment can't close while the meter still views it.
+        if self._meter is not None:
+            self._meter.close()
+            self._meter = None
         self._terminate()
 
     def set_makeup(self, makeup_db: float) -> None:
-        """Tell the subprocess the current makeup gain so its GR stays accurate."""
-        proc = self._proc
-        if proc is None or proc.stdin is None:
-            return
-        try:
-            proc.stdin.write(f"makeup {makeup_db}\n".encode())
-            proc.stdin.flush()
-        except OSError:
-            pass
+        if self._meter is not None:
+            self._meter.set_makeup(makeup_db)
 
     def get_reading(self) -> GrReading | None:
-        frame = self._frame
-        if not isinstance(frame, _GrFrame):
-            return None
-        # Seqlock: retry if writer is mid-update (odd seq) or seq changed under us.
-        for _ in range(8):
-            s1 = frame.seq
-            if s1 & 1:
-                continue
-            valid = bool(frame.valid)
-            in_db = frame.in_db
-            out_db = frame.out_db
-            gr_db = frame.gr_db
-            ts = frame.ts
-            if frame.seq != s1:
-                continue
-            return GrReading(in_db=in_db, out_db=out_db, gr_db=gr_db, valid=valid, ts=ts)
-        return None
+        return self._meter.get_reading() if self._meter is not None else None
