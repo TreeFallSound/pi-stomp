@@ -21,9 +21,10 @@ from common.parameter import Symbol
 from plugins.compressor_base import CompressorPanel
 from plugins.layouts.compressor_spec import (
     CompressorSpec,
+    adaptive_ms_format,
     db_format,
+    mda_gate_thr_format,
     mda_ratio_format,
-    ms_format,
 )
 from plugins.layouts.compressor_laws import MdaDynamicsLaw
 
@@ -52,7 +53,10 @@ class MdaDynamicsPanel(CompressorPanel):
             (_THR, db_format()),
             (_RAT, mda_ratio_format()),
             (_MAK, db_format(plus_strip=True)),
-            (_ATT, ms_format()),
-            (_REL, ms_format()),
+            (_ATT, adaptive_ms_format()),
+            (_REL, adaptive_ms_format()),
+            (Symbol("gate_thr"), mda_gate_thr_format()),
+            (Symbol("gate_att"), adaptive_ms_format()),
+            (Symbol("gate_rel"), adaptive_ms_format()),
         ),
     )

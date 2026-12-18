@@ -108,6 +108,13 @@ def ms_format(places: int = 1) -> FormatFn:
     return fmt
 
 
+def adaptive_ms_format() -> FormatFn:
+    def fmt(ms: float, strip: bool) -> str:
+        places = 1 if abs(ms) < 10.0 else 0
+        return _trim(ms, places) + (" ms" if strip else "ms")
+    return fmt
+
+
 def seconds_ms_format() -> FormatFn:
     def fmt(seconds: float, strip: bool) -> str:
         return _trim(seconds * 1000.0, 2) + (" ms" if strip else "ms")
@@ -117,6 +124,33 @@ def seconds_ms_format() -> FormatFn:
 def mda_ratio_format() -> FormatFn:
     def fmt(value: float, _strip: bool) -> str:
         return mda_ratio_label(value)
+    return fmt
+
+
+def _choice_format(choices: tuple[tuple[float, str], ...]) -> FormatFn:
+    def fmt(value: float, strip: bool) -> str:
+        for choice, text in choices:
+            if abs(value - choice) < 1e-6:
+                return text
+        return _trim(value, 0)
+
+    return fmt
+
+
+def caps_mode_format() -> FormatFn:
+    return _choice_format(((0.0, "No lim"), (1.0, "Sat 2x"), (2.0, "Sat 4x")))
+
+
+def calf_stereo_link_format() -> FormatFn:
+    return _choice_format(((0.0, "Avg"), (1.0, "Max")))
+
+
+def mda_gate_thr_format() -> FormatFn:
+    def fmt(value: float, strip: bool) -> str:
+        if value <= -60.0:
+            return "OFF"
+        return _db_text(value, strip, 1)
+
     return fmt
 
 
@@ -186,18 +220,6 @@ class CompressorSpec:
             return param.name
         return str(symbol)
 
-    def color_for(self, symbol: Symbol) -> tuple[int, int, int] | None:
-        """Handle colour for symbols drawn on the transfer graph; None otherwise."""
-        if symbol == self.thr_sym:
-            return THRESH_COLOR
-        if self.kn_sym is not None and symbol == self.kn_sym:
-            return KNEE_COLOR
-        if symbol == self.rat_sym:
-            return RATIO_COLOR
-        if symbol == self.mak_sym:
-            return MAKEUP_COLOR
-        return None
-
     def _formatter_for(self, symbol: Symbol) -> FormatFn | None:
         for sym, fn in self.formatters:
             if sym == symbol:
@@ -234,6 +256,10 @@ __all__ = [
     "ratio_format",
     "unitless_format",
     "ms_format",
+    "adaptive_ms_format",
     "seconds_ms_format",
     "mda_ratio_format",
+    "mda_gate_thr_format",
+    "caps_mode_format",
+    "calf_stereo_link_format",
 ]

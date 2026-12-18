@@ -22,6 +22,7 @@ from plugins.compressor_base import CompressorPanel
 from plugins.layouts.compressor_spec import (
     CompressorSpec,
     calf_mono_knee_format,
+    calf_stereo_link_format,
     linear_db_format,
     ms_format,
     ratio_format,
@@ -80,5 +81,6 @@ class CalfCompressorPanel(CompressorPanel):
             (_KN, linear_db_format()),
             (_ATT, ms_format()),
             (_REL, ms_format()),
+            (Symbol("stereo_link"), calf_stereo_link_format()),
         ),
     )

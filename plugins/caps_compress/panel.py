@@ -21,6 +21,7 @@ from common.parameter import Symbol
 from plugins.compressor_base import CompressorPanel
 from plugins.layouts.compressor_spec import (
     CompressorSpec,
+    caps_mode_format,
     caps_threshold_format,
     db_format,
     unitless_format,
@@ -53,6 +54,7 @@ def _caps_spec(in_sym: str, out_sym: str) -> CompressorSpec:
             (_MAK, db_format(plus_strip=True)),
             (_ATT, unitless_format()),
             (_REL, unitless_format()),
+            (Symbol("mode"), caps_mode_format()),
         ),
     )
 
