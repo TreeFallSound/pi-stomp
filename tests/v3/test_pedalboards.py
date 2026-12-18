@@ -3,8 +3,10 @@
 import json
 import os
 from pathlib import Path
+from typing import cast
 from unittest.mock import MagicMock
 
+from tests.conftest import FakeWebSocketBridge
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
 
@@ -267,3 +269,20 @@ def test_v3_set_current_pedalboard_clears_suppression(v3_system: SystemFixture, 
     handler.set_current_pedalboard(pb)
 
     assert handler._is_pedalboard_loading is False
+
+
+def test_v3_revert_rebuilds_the_model_from_the_file(v3_system: SystemFixture, make_plugin, get_urls):
+    """A revert reloads the same bundle; a plugin added since the last save must not stay on screen."""
+    handler = v3_system.handler
+    saved = [p.instance_id for p in handler.current.pedalboard.plugins]
+    handler.current.pedalboard.plugins.append(make_plugin("added"))
+
+    handler.revert_edits()
+
+    assert any(u.endswith("reset") for u in get_urls(v3_system.mock_get))
+    assert any("pedalboard/load_bundle" in u for u in get_urls(v3_system.mock_post))
+
+    cast(FakeWebSocketBridge, handler.ws_bridge).inject("loading_end 0 Rig")
+    handler.poll_ws_messages()
+
+    assert [p.instance_id for p in handler.current.pedalboard.plugins] == saved

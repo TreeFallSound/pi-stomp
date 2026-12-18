@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The audio card tile opens Audio Interface, which shows the card and has Restart sound.
 - Saving a pedalboard from the LCD now also saves the current snapshot, and keeps MOD-UI's title for a board renamed in the browser.
 - A blend-mode pedal sweep no longer counts as an edit.
+- Choosing another pedalboard from the menu while it has unsaved edits asks to Save, Discard or Cancel. Choosing another snapshot asks only when that snapshot's knob values were changed. A footswitch never asks: it switches and shows a short notice that the edits were discarded.
 
 ### Fixed
 - Restarting the sound engine within a second or so of pi-Stomp starting no longer drops into Recovery. pi-Stomp ignored the stop request while it started up, so systemd killed it after 5 s and counted it a failure.
