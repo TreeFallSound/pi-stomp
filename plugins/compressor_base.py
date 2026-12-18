@@ -86,8 +86,6 @@ _GR_ATTACK_S = 0.010
 _GR_RELEASE_S = 0.300
 _GR_PEAK_HOLD_S = 1.5
 _GR_PEAK_FALL_DB_S = 20.0
-_GR_IDLE_DB = 0.05
-_GR_IDLE_S = 1.5
 
 
 class CompressorPanel(FullscreenPluginPanel[CompressorState]):
@@ -157,7 +155,6 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
         self._peak_db: float | None = None
         self._peak_ts: float = 0.0
         self._last_tick_ts: float | None = None
-        self._idle_since: float | None = None
 
         self._curve: TransferCurve = self.SPEC.law.curve(self.snapshot_state())
         self._graph.set_curve(self._curve)
@@ -320,24 +317,18 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
             return
         reading = self._meter.get_reading()
         if reading is None or not reading.valid:
-            self._clear_gr()
+            self._gr_db = None
+            self._peak_db = None
+            self._last_tick_ts = None
             if full:
                 self._graph.set_gr(None, -60.0, False)
                 self._gr_readout.set_gr(None, None)
             return
         self._advance_gr(reading.gr_db)
-        idle = self._is_gr_idle()
-        if idle:
-            self._peak_db = None
         if full:
-            if idle:
-                # Keep the live input dot while the numeric readout idles.
-                self._graph.set_gr(0.0, reading.in_db, True)
-                self._gr_readout.set_gr(None, None)
-            else:
-                assert self._gr_db is not None
-                self._graph.set_gr(self._gr_db, reading.in_db, True)
-                self._gr_readout.set_gr(self._gr_db, self._peak_db)
+            assert self._gr_db is not None
+            self._graph.set_gr(self._gr_db, reading.in_db, True)
+            self._gr_readout.set_gr(self._gr_db, self._peak_db)
 
     def _sync_curve(self, state: CompressorState) -> TransferCurve:
         curve = self.SPEC.law.curve(state)
@@ -364,24 +355,6 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
             elif now - self._peak_ts > _GR_PEAK_HOLD_S:
                 self._peak_db = max(self._gr_db, self._peak_db - _GR_PEAK_FALL_DB_S * dt)
         self._last_tick_ts = now
-        if gr_db < _GR_IDLE_DB and self._gr_db < _GR_IDLE_DB:
-            self._idle_since = now if self._idle_since is None else self._idle_since
-        else:
-            self._idle_since = None
-
-    def _is_gr_idle(self) -> bool:
-        return (
-            self._idle_since is not None
-            and self._gr_db is not None
-            and self._gr_db < _GR_IDLE_DB
-            and time.monotonic() - self._idle_since >= _GR_IDLE_S
-        )
-
-    def _clear_gr(self) -> None:
-        self._gr_db = None
-        self._peak_db = None
-        self._last_tick_ts = None
-        self._idle_since = None
 
     def _refresh_bypass_style(self) -> None:
         super()._refresh_bypass_style()

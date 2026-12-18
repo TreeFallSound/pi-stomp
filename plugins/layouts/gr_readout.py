@@ -44,6 +44,8 @@ class GrReadoutWidget(Widget):
 
     def set_gr(self, gr_db: float | None, peak_db: float | None) -> None:
         gr = None if gr_db is None else round(max(0.0, min(_GR_MAX_DB, gr_db)), 1)
+        if gr == 0.0:
+            gr = None
         peak = None if peak_db is None else round(max(0.0, min(_GR_MAX_DB, peak_db)), 1)
         if gr == self._gr_db and peak == self._peak_db:
             return
