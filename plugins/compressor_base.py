@@ -101,14 +101,18 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
         return CompressorState(tuple(items))
 
     def apply_state(self, state: CompressorState) -> None:
-        curve = self.SPEC.law.curve(state)
-        self._curve = curve
+        curve = self._sync_curve(state)
         self._graph.set_curve(curve)
         self._rows.sync()
+        self._update_readout()
+
+    def _sync_curve(self, state: CompressorState) -> TransferCurve:
+        curve = self.SPEC.law.curve(state)
+        self._curve = curve
         if self._meter is not None and curve.makeup_db != self._last_makeup:
             self._meter.set_makeup(curve.makeup_db)
             self._last_makeup = curve.makeup_db
-        self._update_readout()
+        return curve
 
     def build_widgets(self) -> None:
         cfg = Config()
@@ -307,22 +311,33 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
             self._strip.set_message("")
 
     def tick(self) -> None:
-        super().tick()
+        visible = self.is_top_panel()
+        if visible:
+            super().tick()
+        else:
+            self._flush_param_queue()
+            if self._model_dirty:
+                self._sync_curve(self.snapshot_state())
         if self._meter is None and not self._meter_attempted:
             self._start_meter()
         if self._meter is None:
             return
         reading = self._meter.get_reading()
         if reading is None or not reading.valid:
-            self._graph.set_gr(None, -60.0, False)
-            self._gr_readout.set_gr(None, None)
             self._gr_db = None
             self._peak_db = None
             self._last_tick_ts = None
+            if visible:
+                self._graph.set_gr(None, -60.0, False)
+                self._gr_readout.set_gr(None, None)
             return
-        self._update_gr(reading.gr_db, reading.in_db)
+        self._advance_gr(reading.gr_db)
+        if visible:
+            assert self._gr_db is not None
+            self._graph.set_gr(self._gr_db, reading.in_db, True)
+            self._gr_readout.set_gr(self._gr_db, self._peak_db)
 
-    def _update_gr(self, gr_db: float, in_db: float) -> None:
+    def _advance_gr(self, gr_db: float) -> None:
         now = time.monotonic()
         if self._gr_db is None:
             self._gr_db = gr_db
@@ -339,8 +354,6 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
             elif now - self._peak_ts > _GR_PEAK_HOLD_S:
                 self._peak_db = max(self._gr_db, self._peak_db - _GR_PEAK_FALL_DB_S * dt)
         self._last_tick_ts = now
-        self._graph.set_gr(self._gr_db, in_db, True)
-        self._gr_readout.set_gr(self._gr_db, self._peak_db)
 
     def _refresh_bypass_style(self) -> None:
         super()._refresh_bypass_style()

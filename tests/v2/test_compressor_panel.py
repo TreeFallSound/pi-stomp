@@ -6,11 +6,16 @@ the formatted Parameterdialog and LONG_CLICK resets the selected row.
 
 from __future__ import annotations
 
+from typing import cast
+
+from pistomp.compmeter.client import GrMeterClient
+from pistomp.compmeter.engine import GrReading
 from uilib.parameterdialog import Parameterdialog
+from common.parameter import Symbol
 
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
-from tests.v3.test_acomp_panel import open_panel
+from tests.v3.test_acomp_panel import _FakeMeter, current_panel, open_panel
 
 
 def current_dialog(v2_system: SystemFixture) -> Parameterdialog | None:
@@ -68,3 +73,70 @@ def test_acomp_nav_only_longpress_resets(v2_system: SystemFixture, nav_handler, 
 
     sent = v2_system.ws_bridge.sent_values_for(plugin.instance_id, "thr")
     assert sent[-1] == -18.0
+
+
+def test_acomp_parameter_dialog_pauses_redraws_but_meter_keeps_running(
+    v2_system: SystemFixture, monkeypatch
+):
+    """A dialog above the compressor freezes widget repaints; the meter keeps sampling and renders on return."""
+    handler = v2_system.handler
+    open_panel(v2_system)
+    panel = current_panel(v2_system)
+    reading = GrReading(in_db=-18.0, out_db=-25.4, gr_db=7.4, gr_max_db=7.4, valid=True, ts=1000.0)
+    panel._meter = cast(GrMeterClient, _FakeMeter(reading))
+
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert current_dialog(v2_system) is not None
+
+    calls = 0
+    original = panel._graph.set_gr
+
+    def counting(gr_db, in_db, valid):
+        nonlocal calls
+        calls += 1
+        original(gr_db, in_db, valid)
+
+    monkeypatch.setattr(panel._graph, "set_gr", counting)
+    handler.poll_lcd_updates()
+    handler.poll_lcd_updates()
+    assert calls == 0
+
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert current_dialog(v2_system) is None
+    assert calls >= 1
+
+
+def test_acomp_parameter_dialog_defers_curve_but_updates_makeup(v2_system: SystemFixture):
+    """While covered, an edited parameter updates the meter makeup but does not touch graph widgets."""
+    handler = v2_system.handler
+    open_panel(v2_system)
+    panel = current_panel(v2_system)
+    makeup: list[float] = []
+
+    class FakeMeter:
+        def get_reading(self):
+            return None
+
+        def set_makeup(self, value: float) -> None:
+            makeup.append(value)
+
+        def stop(self) -> None:
+            pass
+
+    panel._meter = cast(GrMeterClient, FakeMeter())
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert current_dialog(v2_system) is not None
+
+    curve_before = panel._curve
+    param = panel.plugin.parameters[Symbol("thr")]
+    param.preview(-24.0)
+    handler.poll_lcd_updates()
+    assert panel._curve is not curve_before
+    assert makeup
+
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert current_dialog(v2_system) is None

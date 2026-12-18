@@ -337,7 +337,7 @@ class MdaDynamicsLaw:
     mix_sym: Symbol | None
     inverted: frozenset[Symbol] = frozenset()
 
-    def _internal_ratio(self, port_ratio: float, thr_lin: float) -> tuple[float, float]:
+    def _internal_ratio(self, port_ratio: float, thr_lin: float) -> float:
         f = 1.0 - (port_ratio + 17.0) / 17.5
         f = max(0.0, min(1.0, f))
         ra = 2.5 * f - 0.5
@@ -347,13 +347,13 @@ class MdaDynamicsLaw:
             ra = 0.6 * ra
             if thr_lin < 0.1:
                 ra *= 15.0 * thr_lin
-        return f, ra
+        return ra
 
     def curve(self, values: Mapping[Symbol, float]) -> TransferCurve:
         thr_db = values.get(self.thr_sym, -16.0)
         thr_lin = 10.0 ** (thr_db / 20.0)
         port_ratio = values.get(self.rat_sym, -10.0)
-        _f, ra = self._internal_ratio(port_ratio, thr_lin)
+        ra = self._internal_ratio(port_ratio, thr_lin)
         output_db = values.get(self.mak_sym, 4.0)
         mix_pct = (values.get(self.mix_sym, 100.0) if self.mix_sym is not None else 100.0) / 100.0
         mix = max(0.0, min(1.0, mix_pct))
@@ -368,11 +368,11 @@ class MdaDynamicsLaw:
 
         def out(arr: Array) -> Array:
             e = _db_amp(arr)
-            below = (e > thr_lin)
+            above = e > thr_lin
             denom = 1.0 + ra * (e / max(thr_lin, 1e-12) - 1.0)
-            g = np.where(below, trim / np.where(denom > 1e-12, denom, 1e-12), trim)
-            g = np.where(denom <= 0.0, 0.0, g)
-            g = np.maximum(g, 0.0)
+            g_above = trim / np.where(denom > 1e-12, denom, 1e-12)
+            g_above = np.where(denom <= 0.0, 0.0, g_above)
+            g = np.where(above, np.maximum(g_above, 0.0), trim)
             if lthr > 0.0:
                 g = np.where(g * e > lthr, lthr / np.maximum(e, 1e-12), g)
             return _amp_db(e * (g + dry))
@@ -387,7 +387,7 @@ class MdaDynamicsLaw:
 
 
 def mda_ratio_label(port_ratio: float) -> str:
-    """MDA's own ratio display table, with negative values shown positively."""
+    """MDA's own ratio display table."""
     f = 1.0 - (port_ratio + 17.0) / 17.5
     f = max(0.0, min(1.0, f))
     if f > 0.58:
@@ -396,10 +396,8 @@ def mda_ratio_label(port_ratio: float) -> str:
         ra = 2.5 * f - 0.5
         if ra > 1.0:
             ra = 1.0 + 16.0 * (ra - 1.0) ** 2
-        return f"{abs(ra):.1f}:1"
+        return f"-{ra:.1f}:1"
     ra = 2.5 * f - 0.5
     if f < 0.2:
         return f"{0.5 + 2.5 * f:.1f}:1"
-    if ra >= 1.0:
-        return "Limit"
     return f"{1.0 / (1.0 - ra):.1f}:1"

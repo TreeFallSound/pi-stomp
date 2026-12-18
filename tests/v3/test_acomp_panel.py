@@ -24,6 +24,8 @@ from pistomp.input.event import EncoderEvent
 from plugins.acomp import ACOMP_URI
 from plugins.compressor_base import CompressorPanel
 from plugins.customization import lookup
+from plugins.mda_dynamics import MDA_DYNAMICS_URI
+from plugins.mda_dynamics.panel import MdaDynamicsPanel
 from plugins.zamcomp import ZAMCOMP_URI
 from plugins.zamcomp.panel import ZamCompPanel
 from tests.types import SystemFixture
@@ -103,6 +105,45 @@ def make_zamcomp_plugin(instance_id: str = "Zam") -> Plugin:
         Symbol("sidech"): _param(Symbol("sidech"), 0.0, 0.0, 1.0, instance_id, name="Sidechain"),
     }
     plugin = Plugin(instance_id, params, {}, "Dynamics", uri=ZAMCOMP_URI, customization=lookup(ZAMCOMP_URI))
+    plugin.pedalboard_snapshot = {
+        sym: float(p.value) if p.value is not None else 0.0 for sym, p in params.items()
+    }
+    return plugin
+
+
+def _mda_param(
+    symbol: Symbol,
+    value: float,
+    minimum: float,
+    maximum: float,
+    unit: str,
+    instance_id: str = "Mda",
+    name: str | None = None,
+) -> Parameter:
+    info: PortInfo = {
+        "shortName": name or symbol,
+        "symbol": symbol,
+        "ranges": {"minimum": minimum, "maximum": maximum},
+        "units": {"symbol": unit},
+    }
+    return Parameter(info, value, None, instance_id)
+
+
+def make_mda_plugin(ratio: float = -12.0, instance_id: str = "Mda") -> Plugin:
+    params: dict[Symbol, Parameter] = {
+        BYPASS_SYMBOL: _bypass_param(instance_id),
+        Symbol("thresh"): _mda_param(Symbol("thresh"), -16.0, -40.0, 0.0, "dB", instance_id, "Thresh"),
+        Symbol("ratio"): _mda_param(Symbol("ratio"), ratio, -17.0, 0.5, ":1", instance_id, "Ratio"),
+        Symbol("output"): _mda_param(Symbol("output"), 4.0, 0.0, 40.0, "dB", instance_id, "Output"),
+        Symbol("attack"): _mda_param(Symbol("attack"), 283.14, 2.0, 1571.0, "ms", instance_id, "Attack"),
+        Symbol("release"): _mda_param(Symbol("release"), 864.6, 1.0, 1571.0, "ms", instance_id, "Release"),
+        Symbol("limiter"): _mda_param(Symbol("limiter"), 10.0, -20.0, 10.0, "dB", instance_id, "Limiter"),
+        Symbol("gate_thr"): _mda_param(Symbol("gate_thr"), -60.0, -60.0, 0.0, "dB", instance_id, "Gate Thr"),
+        Symbol("gate_att"): _mda_param(Symbol("gate_att"), 5.0, 5.0, 15782.0, "ms", instance_id, "Gate Att"),
+        Symbol("gate_rel"): _mda_param(Symbol("gate_rel"), 173.93, 9.0, 17384.0, "ms", instance_id, "Gate Rel"),
+        Symbol("mix"): _mda_param(Symbol("mix"), 100.0, 0.0, 100.0, "%", instance_id, "Mix"),
+    }
+    plugin = Plugin(instance_id, params, {}, "Dynamics", uri=MDA_DYNAMICS_URI, customization=lookup(MDA_DYNAMICS_URI))
     plugin.pedalboard_snapshot = {
         sym: float(p.value) if p.value is not None else 0.0 for sym, p in params.items()
     }
@@ -274,3 +315,12 @@ def test_zamcomp_extras_scroll(v3_system: SystemFixture, nav_handler, snapshot):
     nav_handler(1)  # Sidech
     handler.poll_lcd_updates()
     snapshot("sidech_focused")
+
+
+def test_mda_overcompression_ratio_snapshot(v3_system: SystemFixture, nav_handler, snapshot):
+    """Overcompression region: signed ratio label and a downward transfer curve."""
+    plugin = make_mda_plugin(ratio=-12.0)
+    _install_and_open(v3_system, plugin, MdaDynamicsPanel)
+    nav_handler(1)  # Thresh -> Ratio
+    v3_system.handler.poll_lcd_updates()
+    snapshot()
