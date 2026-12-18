@@ -80,8 +80,9 @@ ssh pistomp@pistomp.local "journalctl -u mod-ala-pi-stomp -f"   # live logs
 Deploy by `scp` + `ps-restart` on the device or by `./deploy.sh`; source lives at
 `/home/pistomp/pi-stomp/`. This repo owns its Debian packaging (`debian/`, `build.sh`);
 `pi-gen-pistomp` pins it as the `debpkgs/pi-stomp` submodule. Cut a release with
-`tools/release.py` — see `docs/architecture.md`. Never edit `debian/changelog` by hand:
-it is generated from `CHANGELOG.md`, and CI's `release.py check` fails on drift.
+`tools/release.py` — see `docs/architecture.md`. A user-visible change adds its bullet
+under `## [Unreleased]` in `CHANGELOG.md`. Never edit `debian/changelog` by hand: it is
+generated from `CHANGELOG.md`, and CI's `release.py check` fails on drift.
 
 The system python provides base packages (`python3-lilv`); PyPI deps live in a
 uv-managed venv. Don't try to pip-install the system ones.

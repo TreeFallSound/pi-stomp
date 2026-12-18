@@ -531,6 +531,11 @@ pins a commit whose `debian/changelog` version has not been released yet.
 5. Devices pick it up on their next `apt upgrade` (or via the `pistomp-recovery`
    Update-packages menu).
 
+A pre-release runs the same steps: `cut --pre`, CI tags `v3.4.3-pre.1`, pin that tag, and
+test devices on `trixie-testing` get it. The later `cut 3.4.3` releases `main` as it is then,
+so anything merged after the pre-release ships untested; cut another `--pre` first if it
+should not.
+
 Between releases, the daily `chore/update-submodules` PR advances the pin to `main`'s tip;
 merging it publishes a `trixie-unstable` snapshot. If that pin crosses an unreleased version,
 the PR title starts with `Release pi-stomp <ver>`: merging it is the release.
