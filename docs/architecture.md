@@ -496,21 +496,53 @@ The service runs as the `pistomp` user (not root). On first boot, `firstboot.sh`
 
 ### Shipping a new version
 
-OTA updates flow through the `pi-gen-pistomp` repo's apt repo. Two pushes required:
+This repo owns the `pi-stomp` Debian package: `debian/` and `build.sh` live at its root, and
+`pi-gen-pistomp` checks it out as the `debpkgs/pi-stomp` submodule, which tracks `main`.
+`CHANGELOG.md` is the source of truth; `tools/release.py` writes the version into
+`pyproject.toml`, `uv.lock` and `debian/changelog` from it.
 
-1. Land code changes on `pi-stomp#main`.
-2. In `pi-gen-pistomp`, bump the package version so `build-deb.yml` builds a fresh `.deb`:
+Merging to `main` never publishes anything: a package is released only when `pi-gen-pistomp`
+pins a commit whose `debian/changelog` version has not been released yet.
+
+1. Land code changes on `pi-stomp#main`, with their notes under `## [Unreleased]`.
+2. Cut the release on a branch and merge it (any merge style):
    ```bash
-   cd ../pi-gen-pistomp
-   ./scripts/bump-version.sh pi-stomp "Description of change."
+   uv run --no-project tools/release.py cut 3.4.3
    ```
-   This edits `debpkgs/pi-stomp/debian/changelog` — the version is the gate that
-   triggers a rebuild; no other files need editing.
-3. Push `pi-gen-pistomp#main`. `build-deb.yml` builds the `.deb`, publishes a GitHub
-   Release tagged `debpkg/pi-stomp/<ver>`, and `publish-apt-repo.yml` updates the
-   `gh-pages` apt index.
-4. Devices pick it up on their next `apt upgrade` (or via the `pistomp-recovery`
+   This renames `[Unreleased]` to `[v3.4.3] - <date>`, bumps `pyproject.toml` and `uv.lock`,
+   and prepends a `3.4.3-0` entry to `debian/changelog` carrying every bullet of the section.
+   `cut --pre 3.4.3` writes `3.4.3-0~preN` instead (published to `trixie-testing`) and leaves
+   `CHANGELOG.md` and the version alone. `revision "Message."` writes `3.4.3-1` for a
+   packaging-only change, such as a Depends bump. After editing a released section's notes,
+   `sync` rewrites its Debian entry.
+3. CI's **Tag release** job tags `v3.4.3` (`v3.4.3-pre.1` for a pre-release) on the first
+   `main` commit whose `debian/changelog` carries the version, even if the job runs late.
+   A revision gets no tag: `v*` tags name app versions, which `git describe` reports on an
+   expanded device. Tagging happens on `main`, not at `cut`, so a squash or rebase merge
+   cannot leave the tag on a commit `main` never contains.
+4. Release it from `pi-gen-pistomp` with a PR of its own that pins the tag (or, for a
+   revision, the merged commit):
+   ```bash
+   ./scripts/update-submodules.sh debpkgs/pi-stomp v3.4.3
+   ```
+   The PR's `plan` check shows `release 3.4.3-0`; merging it publishes the GitHub Release
+   `debpkg/pi-stomp/3.4.3-0` and the `gh-pages` apt index. Pinning the tag, not `main`'s tip,
+   keeps commits that landed after the cut out of 3.4.3.
+5. Devices pick it up on their next `apt upgrade` (or via the `pistomp-recovery`
    Update-packages menu).
+
+A pre-release runs the same steps: `cut --pre`, CI tags `v3.4.3-pre.1`, pin that tag, and
+test devices on `trixie-testing` get it. The later `cut 3.4.3` releases `main` as it is then,
+so anything merged after the pre-release ships untested; cut another `--pre` first if it
+should not.
+
+Between releases, the daily `chore/update-submodules` PR advances the pin to `main`'s tip;
+merging it publishes a `trixie-unstable` snapshot. If that pin crosses an unreleased version,
+the PR title starts with `Release pi-stomp <ver>`: merging it is the release.
+
+CI runs `tools/release.py check`: `pyproject.toml`, `uv.lock`, the newest released
+`CHANGELOG.md` heading and the top `debian/changelog` version must agree (a `~pre` may run
+ahead), and the release's `X.Y.Z-0` entry must be exactly what `cut` would write.
 
 ## Finding LV2 Plugin Port Symbols
 

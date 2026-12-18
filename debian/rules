@@ -1,0 +1,59 @@
+#!/usr/bin/make -f
+export DH_VERBOSE=1
+
+PKG=pi-stomp
+VENV_DIR=$(CURDIR)/debian/$(PKG)/opt/pistomp/venvs/pi-stomp
+SRC_INSTALL_DIR=$(CURDIR)/debian/$(PKG)/opt/pistomp/pi-stomp
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+	# pi-stomp has pyproject.toml which can trigger python-distutils
+	# detection in compat 12+. We don't need to clean anything.
+	true
+
+override_dh_auto_test:
+	# No tests to run in the build environment.
+	true
+
+override_dh_auto_configure:
+	true
+
+override_dh_auto_build:
+	true
+
+override_dh_auto_install:
+	# Install source tree (including .git-meta/ dotdir for on-device git init).
+	# debian/ holds this package's own staging dir, so it can't be copied in.
+	mkdir -p "$(SRC_INSTALL_DIR)"
+	find "$(CURDIR)" -mindepth 1 -maxdepth 1 \
+		! -name debian ! -name build.sh ! -name .git ! -name tests \
+		-exec cp -a {} "$(SRC_INSTALL_DIR)/" \;
+	# Build venv here (not in dh_auto_build) so dh_prep doesn't wipe it before packaging
+	uv venv --python /usr/bin/python3 --system-site-packages "$(VENV_DIR)"
+	# --locked, not --frozen: --frozen installs whatever uv.lock says without
+	# checking it against pyproject.toml, so a dependency added upstream but
+	# never re-locked is silently omitted from the .deb and the build still
+	# goes green. --locked makes that mismatch a hard build failure.
+	UV_PROJECT_ENVIRONMENT="$(VENV_DIR)" \
+		uv sync --locked --no-dev --no-editable --extra hardware \
+		--project "$(CURDIR)"
+	# Install systemd service file
+	install -Dm 644 debian/pi-stomp.mod-ala-pi-stomp.service \
+		$(CURDIR)/debian/pi-stomp/lib/systemd/system/mod-ala-pi-stomp.service
+
+override_dh_dwz:
+	# Skip DWARF compression — PyPI wheel .so files don't have valid DWARF
+
+override_dh_shlibdeps:
+	# Skip — all .so dependencies are private libs bundled inside PyPI wheels
+
+override_dh_makeshlibs:
+	# Skip — otherwise it scrapes the wheels' bundled private libs and declares
+	# this package *provides* SONAMEs like libjpeg-6d4ad459 and
+	# libscipy_openblas64_, plus a pointless ldconfig trigger.
+
+override_dh_installsystemd:
+	# Service enablement is handled by stage2/05-pistomp/01-run.sh ln -sf,
+	# not by deb-systemd-helper. The unit file is installed manually above.

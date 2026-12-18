@@ -1,0 +1,458 @@
+pi-stomp (3.4.2-0) trixie; urgency=medium
+
+  [ Changed ]
+  * The System menu is a grid of tiles: Tuner, Banks, Boards, Backup, the audio
+    card, Capture (NAM Capture), Recovery and About, over Reboot · Shut down ·
+    Close. It opens on Close; one detent back is Shut down, one forward is
+    Tuner. Backup dims with no USB stick, and says so when opened. When updates
+    are waiting, Recovery shows the updates icon in blue, and its label
+    alternates between Recovery and Updates while it is selected. Recovery is
+    absent when pistomp-recovery is not installed.
+  * Boards holds Save, Reload and Update sample pedalboards; Backup holds Backup
+    and Restore. System info is now About.
+  * The audio card tile opens Audio Interface, which shows the card and has
+    Restart sound.
+
+  [ Fixed ]
+  * Restarting the sound engine within a second or so of pi-Stomp starting no
+    longer drops into Recovery. pi-Stomp ignored the stop request while it
+    started up, so systemd killed it after 5 s and counted it a failure.
+  * On a Pi 5, first boot now sets the bootloader to power off fully on halt
+    (POWER_OFF_ON_HALT=1). The script that does it was not executable, so first
+    boot skipped it and a halted pi-Stomp stayed in standby.
+  * The metronome no longer crashes with free(): invalid pointer when pi-Stomp
+    stops while the click is on.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 17 Dec 2026 04:50:08 +0000
+
+pi-stomp (3.4.1-0) trixie; urgency=medium
+
+  * 3.4.1: pi-Stomp retries a busy LCD pin claim, which the unit below needs now that it posts no handoff. Depend on lcd-splash (>= 1.0-23~pre5), whose daemon gives the pins up when pi-Stomp claims them.
+  * Boot splash: post the app stage and hand the panel over instead of painting an image.
+  * Boot splash: no handoff before the app starts; the splash animates until the app claims the panel's pins.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Mon, 14 Dec 2026 02:45:44 +0000
+
+pi-stomp (3.4.0-0) trixie; urgency=medium
+
+  * 3.4.0: the metronome and the Bluetooth menu.
+  * Depend on pistomp-bluetooth (>= 1.0.0-3) so existing devices receive the Bluetooth capability over OTA, not only fresh images. 1.0.0-2 excludes bluetoothd's policy plugin, so the daemon no longer powers the radio and connects devices before pi-Stomp has registered its pairing agent. 1.0.0-3 removes the /etc drop-in that 1.0.0-1~pre2 left behind: /etc shadows /usr/lib for the same unit name, so without it an upgraded device keeps the stale ExecStart and the app reports the package as unusable.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sun, 13 Dec 2026 20:49:10 +0000
+
+pi-stomp (3.3.3-0) trixie; urgency=medium
+
+  * Stop seeding ALSA card state at startup: firstboot, the recovery
+    Audio Card menu, and Factory Reset now seed the known-good state via
+    pistomp-audio's seed.sh before JACK starts. The app keeps runtime
+    mixer control and debounced state persistence only.
+  * util/change-audio-card.sh forwards to seed.sh after flipping the
+    dtoverlay; the documented manual card-switch path keeps working.
+  * Depends: pistomp-audio (>= 1.1.0-1), which ships seed.sh.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Wed, 16 Sep 2026 03:54:22 +0000
+
+pi-stomp (3.3.2-0) trixie; urgency=medium
+
+  * Removed the tap tempo REST fallback; the WebSocket bridge is now
+    expected to always be available.
+  * Fix a race with MOD-UI's last.json that could leave the LCD parameter
+    dialog unable to change values: parameter changes were not sent to
+    MOD-UI until a different pedalboard was selected. Knob and encoder
+    parameters kept working because they send MIDI CC.
+  * Fix the LCD showing a bypass MOD-UI never received when tapped during a
+    pedalboard load; the LCD now keeps the last value MOD-UI confirmed.
+  * Fix a parameter change from a plugin menu being lost while the
+    connection to MOD-UI was busy; the value is now sent again on the next
+    cycle.
+  * Fix the bypass button in a plugin menu disagreeing with the footswitch
+    LED when the plugin had a footswitch. Every bypass is now one action and
+    the LED follows it.
+  * Turning an encoder or expression pedal bound to a parameter during a
+    pedalboard load no longer leaves the LCD on a value the audio never
+    took: MIDI-CC sends are held back during the load, as parameter sends
+    over the WebSocket already were, and the edit reverts on screen.
+  * An edit MOD-UI cannot take -- the connection is down, or a pedalboard
+    load is in progress -- now reverts on the LCD immediately instead of
+    being shown as applied and retried later. A retried edit could otherwise
+    deliver the old value onto the newly loaded pedalboard.
+  * An expression pedal or knob bound to a parameter now behaves like a
+    bound encoder: the value is confirmed only when the send leaves, and the
+    LCD bar shows the parameter's value rather than the raw pedal position,
+    which could disagree with the audio on a logarithmic or stepped
+    parameter.
+  * Turning a knob quickly no longer repaints the LCD once per echoed value:
+    the parameter echoes of one poll cycle collapse to the last value per
+    parameter, so a fast tweak paints once.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Tue, 08 Sep 2026 22:00:00 -0400
+
+pi-stomp (3.3.1-0) trixie; urgency=medium
+
+  * Restore the per-card ALSA fallback state files (IQaudIO, HiFiBerry,
+    AudioInjector). They were missing from 3.3.0-0, so a fresh install came
+    up with no mixer settings to restore on its first boot.
+  * Config parsing rewritten on msgspec. A malformed default_config.yml now
+    fails startup instead of being logged and used anyway; a malformed
+    pedalboard config.yml is ignored and that pedalboard runs on the global
+    defaults. jsonschema drops to a dev-only dependency and is no longer
+    installed into the venv.
+  * The NAV encoder can no longer be bound to a parameter or a MIDI CC.
+  * Fix external MIDI messages leaking from one pedalboard into the next.
+  * Fix a MIDI-unlearned footswitch being left with no press action and a
+    lit keycap.
+  * Fix a crash on longpress of an Audio & MIDI knob, and a crash on Backup
+    or Restore to a read-only USB drive.
+  * Shutdown, reboot and sound-engine restart black the screen at once and
+    show a "Please wait" dialog. The in-app fallback splash panel is gone;
+    the boot splash still comes from lcd-splash.
+  * Pedalboard and snapshot titles scroll only while NAV-selected, keeping
+    LCD SPI traffic (audible on the DAC at high gain) off the play path.
+  * postinst now prunes venv package directories that hold nothing but
+    runtime bytecode. dpkg cannot rmdir them because it does not own the
+    __pycache__ files, and an empty directory on sys.path still imports as a
+    PEP 420 namespace package — upgrading off jsonschema left six such
+    directories behind.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Tue, 01 Sep 2026 15:56:47 -0400
+
+pi-stomp (3.3.0-0) trixie; urgency=medium
+
+  * Backup/restore progress UI: reusable progress bar, restore offered from
+    the welcome flow, and a cleaner restart after restoring
+  * Footswitch UI: selectable footswitch widget with a longpress bindings
+    dialog (including pedalboard chord rows), more visible snapshot binding
+    colours, and better pedalboard scrolling
+  * Unmapping a MIDI binding learned over a sub-range now restores the
+    parameter's full declared range (thanks jpremill)
+  * Fix transport source name ("none", as MOD-UI defines it, instead of
+    "internal") — removes protocol log spam
+  * Relicense under AGPL and ship THIRD_PARTY_LICENSES.md covering bundled
+    plugins, including new plugins from four new contributors
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Fri, 14 Aug 2026 04:17:29 +0000
+
+pi-stomp (3.2.1-0~pre10) trixie; urgency=medium
+
+  * Fix Calf EQ-5 Q parameters + shelves
+  * Change manual QR code to point to treefallsound
+  * Transport (tempo) parameters can be bound to controls, with high-precision BPM over WebSocket
+  * Fix tap tempo when bound to a footswitch
+  * Fixed: Params could be MIDI-learned while the external MIDI port was unavailable
+  * Global EQ now accounts for the current sample rate
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Mon, 10 Aug 2026 17:57:00 -0400
+
+pi-stomp (3.2.1-0~pre9) trixie; urgency=medium
+
+  * Build the venv with 'uv sync --locked' so a dependency added to pyproject.toml without re-locking fails the build instead of being silently omitted from the package.
+  * Drop the python3-lilv dependency. Nothing imports the Python binding, and
+    it cannot be imported with only python3-lilv installed: it dlopens the
+    unversioned liblilv-0.so, which ships in liblilv-dev. lilv is used solely
+    by C code (mod-host, mod-ui's libmod_utils.so), which depends on
+    liblilv-0-0 directly.
+  * Skip dh_makeshlibs, which was scraping the venv's wheel-bundled private
+    libraries and declaring that this package provides SONAMEs such as
+    libjpeg-6d4ad459 and libscipy_openblas64_, plus an ldconfig trigger.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sun, 09 Aug 2026 02:02:40 +0000
+
+pi-stomp (3.2.1-0~pre8) trixie; urgency=medium
+
+  * Honour the MIDI-learn sub-range MOD-UI stores with a binding: a control
+    learned over part of a port's range now sweeps only that part, and the
+    dialog shows the bound minimum and maximum.
+  * Logarithmic ports now use the same geometric taper as MOD-UI, on the
+    encoder step grid, in the parameter dialog, and on the CC we emit — a
+    log control no longer lands on a different value than the web UI.
+  * Nicer value display for logarithmic parameters.
+  * Transport bindings: high-precision BPM over the WebSocket, and bound
+    transport parameters emit bypass MIDI CC.
+  * Fix parameters being learnable while the external MIDI port was
+    unavailable.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 06 Aug 2026 23:00:00 -0400
+
+pi-stomp (3.2.1-0~pre7) trixie; urgency=medium
+
+  * Honour the MIDI-learn sub-range MOD-UI stores with a binding: a control
+    learned over part of a port's range now sweeps only that part, and the
+    dialog shows the bound minimum and maximum.
+  * Logarithmic ports now use the same geometric taper as MOD-UI, on the
+    encoder step grid, in the parameter dialog, and on the CC we emit — a
+    log control no longer lands on a different value than the web UI.
+  * Nicer value display for logarithmic parameters.
+  * Transport bindings: high-precision BPM over the WebSocket, and bound
+    transport parameters emit bypass MIDI CC.
+  * Fix parameters being learnable while the external MIDI port was
+    unavailable.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 06 Aug 2026 22:43:00 -0400
+
+pi-stomp (3.2.1-0~pre6) trixie; urgency=medium
+
+  * Implement Calf EQ5 panel
+  * Re-try MOD-UI connection sooner on startup
+  * Synthetic parameters for pedalboard transport bindings
+  * Fix tap tempo when shortpress is set on same footswitch
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Tue, 21 Jul 2026 05:15:00 +0000
+
+pi-stomp (3.2.1-0~pre5) trixie; urgency=medium
+
+  * Lots of new functionality. Proper changelog will come when out of
+    pre-release in the 3.2.1-0 version
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sun, 19 Jul 2026 2:44:00 -0400
+
+pi-stomp (3.2.1-0~pre4) trixie; urgency=medium
+
+  * Lots of new functionality. Proper changelog will come when out of
+    pre-release in the 3.2.1-0 version
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sat, 18 Jul 2026 14:59:44 -0400
+
+pi-stomp (3.2.0-7~pre3) trixie; urgency=medium
+
+  * Properly reactive parameters
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Tue, 14 Jul 2026 21:48:41 +0000
+
+pi-stomp (3.2.0-7~pre2) trixie; urgency=medium
+
+  * Prerelease from the feat/parameter-menu branch — pi-Stomp v2 hardware
+    support plus badges + one-nav-rules-them-all support.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Mon, 13 Jul 2026 18:00:00 -0400
+
+pi-stomp (3.2.0-7~pre1) trixie; urgency=medium
+
+  * Prerelease from the prerelease-for-v2 branch — pi-Stomp v2 hardware
+    support plus the UI performance work.
+
+  [ v2 hardware ]
+  * Derive the real SPI clock from the SoC instead of assuming a Pi 4/5:
+    spi_timing now reads /proc/device-tree/compatible and models each
+    controller's divisor rounding, so the Pi 3 (v2) gets correct transfer-time
+    estimates rather than the Pi 5's. Drives the LCD inline-push gate, the
+    emulator, and lcd320x240's poll_divisor.
+  * Parameterdialog now edits parameters on the same quantized step grid as
+    the v3 tweak encoders (common/parameter_steps.py), so one detent of the
+    nav encoder — the only encoder on v2 — moves a value by the same amount.
+  * Skip the aggressive LCD reset path on v2; it is no longer needed.
+
+  [ Performance ]
+  * Rewrite the pedalboard render loop: cached glyphs/tints, fewer full
+    repaints, and cheaper text and panel painting.
+  * WebSocket send loop parks on a wakeup event instead of a 1 ms poll, and
+    the send/receive tasks now race FIRST_COMPLETED so a closed socket is
+    noticed immediately and reconnects cleanly.
+  * Run the dpkg version check on a background thread (modalapi/version_check)
+    so it no longer stalls startup or the UI.
+  * Coalesce MIDI/control updates with max_drain=1, matching pistomptre.
+
+  [ Analog inputs ]
+  * Detect a disconnected/floating ADC pin (e.g. an expression-pedal jack with
+    nothing plugged in) and suppress the 60 Hz mains-hum noise it aliases into
+    the poll stream, sleeping the input until a real pedal wakes it.
+
+  [ WiFi ]
+  * Support WPA3 networks.
+  * Optimistic WiFi menu: acts on the selection immediately instead of waiting
+    for NetworkManager to settle.
+  * Fix stale scan results lingering in the network list.
+  * Simplify the WiFi command/ops layer.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sat, 11 Jul 2026 12:00:00 -0400
+
+pi-stomp (3.2.0-6) trixie; urgency=medium
+
+  * Point mod-ala-pi-stomp.service splash at the per-stage image.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Tue, 14 Jul 2026 03:42:40 +0000
+
+pi-stomp (3.2.0-5) trixie; urgency=medium
+
+  * Call pistomp-stamp in the background
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Tue, 14 Jul 2026 00:34:08 +0000
+
+pi-stomp (3.2.0-4) trixie; urgency=medium
+
+  * Fix USB backup on trixie.
+  * Fix a crash on startup.
+  * Don't double-read last.json.
+  * Gate aggressive LCD reset/clear on v2 (flip=True) hardware only;
+    v3 was unaffected by the init-stamp bug that motivated it.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sat, 11 Jul 2026 00:16:20 -0400
+
+pi-stomp (3.2.0-3) trixie; urgency=medium
+
+  * Encoder: initialise decoder state before wiring GPIO callbacks. On a
+    recovery->pi-stomp handoff, recovery releasing its pull-up on a shared
+    encoder pin (nav 17/4, tweak1 12/25) glitches the line just as pi-stomp
+    constructs its Encoder; gpiozero's initial event could fire the callback
+    before prevNextCode existed, raising AttributeError in the lgpio callback
+    thread and killing every rotary encoder (switches, being ADC-polled,
+    still worked).
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Fri, 10 Jul 2026 18:05:44 -0400
+
+pi-stomp (3.2.0-2) trixie; urgency=medium
+
+  * Gate NAM capture panel on reamp WAV presence instead of crashing.
+
+ -- pi-gen-pistomp <noreply@github.com>  Mon, 06 Jul 2026 01:56:29 +0000
+
+pi-stomp (3.2.0-1) trixie; urgency=medium
+
+  * Official v3.2.0 release: migrate the pi-Stomp ecosystem back to the
+    TreeFallSound org. Source repos and the OTA apt repo now live under
+    github.com/TreeFallSound.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sun, 05 Jul 2026 12:00:00 -0400
+
+pi-stomp (3.0-18) trixie; urgency=medium
+
+  * Ship .git-meta instead of a synthetic git repo; util/expand-git.sh now
+    seeds the repo and util/contract-git.sh just removes it.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sat, 04 Jul 2026 04:34:07 +0000
+
+pi-stomp (3.0-17) trixie; urgency=medium
+
+  * Re-build.
+ 
+ -- Cam Gorrie <sastraxi@gmail.com>  Fri, 03 Jul 2026 22:30:00 -0400
+
+pi-stomp (3.0-16) trixie; urgency=medium
+
+  * Re-ordered system menu; most useful things up top.
+ 
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 02 Jul 2026 22:30:00 -0400
+
+pi-stomp (3.0-15) trixie; urgency=medium
+
+  * Footswitch preset switches: show the snapshot name on the label and light
+    the LCD indicator for the active snapshot.
+  * Footswitch preset bindings no longer leak across pedalboard loads.
+  * Plugin panels can now render as non-fullscreen dialogs.
+  * New plugin panels: CAPS Noisegate, DISTRHO Compressor, Reverb (with mode
+    selector), GX Cabinet.
+  * More EQ plugin types (parametric, graphic, custom).
+  * Window decorations use analytic curves for consistent visuals.
+  * Analytic rounded edges for dialogs.
+  * Plugin windows match the visual style of regular windows.
+  * Plugin window UI consistent with menus; vertical centering for large dialogs.
+  * Analog controls aligned to pedal columns.
+  * (v3) Fix plugin panels not refreshing bypass on main screen.
+  * Quicker, less aggressive subtitle.
+  * Fix non-idempotent plugin tile renders.
+  * Fix dirty corner invalidation.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 02 Jul 2026 22:30:00 -0400
+
+pi-stomp (3.0-14) trixie; urgency=medium
+
+  * Ethernet Audio Interface dialog: stop rebuilding every 2s and on every
+    button press. Fixes unresponsive buttons and SPI-blit visual glitches.
+  * Analytic rounded rects for plugins and selection reticule
+  * NAM plugins get their own distinct "T3K" visual style / subtitle / label.
+  * X42 EQ Panel: Fixed inverted "Q" factor (thanks @maarthome!)
+  * New plugin customization scheme and custom subtitles
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sun, 28 Jun 2026 19:11:48 -0400
+
+pi-stomp (3.0-13) trixie; urgency=medium
+
+  * NAM capture: fix silence expiration decay and add hardware analog clipping detection.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sun, 28 Jun 2026 16:05:00 -0400
+
+pi-stomp (3.0-12) trixie; urgency=medium
+
+  * Fix inverted Q value visualization in x42 eq panel
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sat, 28 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-11) trixie; urgency=medium
+
+  * Prefix notes plugins with ✎ on the pedalboard grid.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Fri, 27 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-10) trixie; urgency=medium
+
+  * NAM capture: fix silence detection and capture exit codes.
+  * NAM capture: 2s of silence; show a status message.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Sat, 27 Jun 2026 05:34:36 +0000
+
+pi-stomp (3.0-9) trixie; urgency=medium
+
+  * Bump to track upstream branch HEAD.
+
+ -- pi-gen-pistomp <noreply@github.com>  Sat, 27 Jun 2026 04:19:45 +0000
+
+pi-stomp (3.0-8) trixie; urgency=medium
+
+  * Notes panel and better shroud gradient.
+  * Ensure that parameter menus never crash.
+  * Better analog assignments visualization.
+  * Fix pedal layout overlapping; bar_height=3; add 1px between pedals.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 26 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-7) trixie; urgency=medium
+
+  * Brighten disabled footswitch label text for legibility.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 26 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-6) trixie; urgency=medium
+
+  * NAM training: subprocess split, silence detection, lower CPU usage.
+  * NAM panel: cheaper rendering, pending-path display, level meters.
+  * Fix CI test failures: patch wav_duration in panel tests.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 26 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-5) trixie; urgency=medium
+
+  * Add pkg-config, jack2-pistomp, libasound2-dev to Build-Depends:
+    python-rtmidi needs pkg-config + JACK; pyalsaaudio needs ALSA headers.
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Thu, 25 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-4) trixie; urgency=medium
+
+  * Many improvements to NAM capture
+
+ -- Cam Gorrie <sastraxi@gmail.com>  Tue, 25 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-3) trixie; urgency=medium
+
+  * Move venv build to dh_auto_install so dh_prep does not wipe it.
+  * Skip dh_dwz and dh_shlibdeps for PyPI wheel binaries.
+  * Strip tests/ from installed source tree.
+  * Fix WorkingDirectory to /opt/pistomp/pi-stomp/fonts so bare font names resolve.
+  * Pull from fix/font-dir branch (fonts-dejavu bundling fix).
+
+ -- pistomp <pistomp@example.com>  Tue, 23 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-2) trixie; urgency=medium
+
+  * Add lg, swig, python3-dev to Build-Depends so the lgpio Python wheel
+    can link against liblgpio during the build.
+  * Install the cached lg .deb in build.sh before invoking dpkg-buildpackage.
+  * Build in a separate pi-stomp-build directory so debian/ is not copied into
+    the installed source tree.
+
+ -- pistomp <pistomp@example.com>  Mon, 22 Jun 2026 00:00:00 +0000
+
+pi-stomp (3.0-1) trixie; urgency=medium
+
+  * Initial package. Ships source tree, uv venv, and systemd service.
+
+ -- pistomp <pistomp@example.com>  Mon, 22 Jun 2026 00:00:00 +0000

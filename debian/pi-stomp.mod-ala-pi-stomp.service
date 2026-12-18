@@ -1,0 +1,26 @@
+[Unit]
+Description=MOD-ALA-PI-STOMP
+After=jack.service mod-host.service mod-ui.service
+Requires=jack.service mod-host.service
+BindsTo=mod-ui.service
+OnFailure=pistomp-recovery.service
+StartLimitBurst=3
+StartLimitIntervalSec=60
+
+[Service]
+User=pistomp
+WorkingDirectory=/home/pistomp
+Environment="JACK_PROMISCUOUS_SERVER=jack"
+# The splash keeps animating while the app loads, and stops when the app claims
+# the panel's pins.
+ExecStartPre=-/usr/bin/lcd-splash stage app
+ExecStart=/opt/pistomp/venvs/pi-stomp/bin/python /opt/pistomp/pi-stomp/modalapistomp.py
+AmbientCapabilities=CAP_SYS_NICE CAP_IPC_LOCK
+Restart=always
+RestartSec=5
+TimeoutStopSec=5
+LimitMEMLOCK=infinity
+LimitRTPRIO=70
+
+[Install]
+WantedBy=multi-user.target
