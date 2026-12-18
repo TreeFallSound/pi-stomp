@@ -314,6 +314,14 @@ def test_add_plugin_nonzero_bypass_is_true():
     assert msg == AddPluginMessage(instance="Reverb", uri="http://uri", x=0.0, y=0.0, bypassed=True)
 
 
+def test_add_plugin_live_instance_number_with_empty_label():
+    # Current mod-ui format: label is empty (double space) before perf fields and live id.
+    msg = parse_message("add /graph/Comp http://uri 1.0 2.0 0 0_0_0 1  perfindex 1 7")
+    assert msg == AddPluginMessage(
+        instance="Comp", uri="http://uri", x=1.0, y=2.0, bypassed=False, instance_number=7
+    )
+
+
 def test_add_plugin_missing_bypass_field_is_unknown():
     # Fewer than 4 trailing fields → cannot locate bypass → unknown, not a crash.
     msg = parse_message("add fuzz http://uri 0.0")

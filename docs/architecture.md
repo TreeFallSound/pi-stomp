@@ -182,7 +182,7 @@ meter/scope messages are dropped at reception.
 |---------|---------------|--------|
 | `param_set …/:bypass v` | `PluginBypassMessage` | Set bypass, redraw |
 | `param_set …/{sym} v` | `ParamSetMessage` | `Plugin.set_param_value`: cache value + mirror onto any bound control |
-| `add {inst} … {bypassed} …` | `AddPluginMessage` | Connect/reconnect dump only; bypass in field 4 |
+| `add {inst} … {bypassed} …` | `AddPluginMessage` | Connect/reconnect dump and live add; bypass in field 4, optional final live instance id |
 | `loading_end {snapshot}` | `LoadingEndMessage` | Stash snapshot index for file-watch path |
 | `pedal_snapshot {id} {name}` | `PedalSnapshotMessage` | In-board snapshot change |
 
