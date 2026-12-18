@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - On a Pi 5, first boot now sets the bootloader to power off fully on halt (`POWER_OFF_ON_HALT=1`). The script that does it was not executable, so first boot skipped it and a halted pi-Stomp stayed in standby.
 - The metronome no longer crashes with `free(): invalid pointer` when pi-Stomp stops while the click is on.
 - On a HiFiBerry, NAM Capture no longer tries to set a master volume the card does not have.
+- Settings saved at the same moment from two places no longer corrupt `settings.yml`.
 
 ## [v3.4.1] - 2026-12-16
 ### Changed
