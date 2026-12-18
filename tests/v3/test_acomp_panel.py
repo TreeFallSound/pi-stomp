@@ -262,6 +262,46 @@ def test_acomp_gr_meter_renders(v3_system: SystemFixture, snapshot):
     snapshot("gr_7_4db")
 
 
+def test_acomp_gr_readout_returns_to_dashes_when_idle(v3_system: SystemFixture, monkeypatch):
+    """A valid reading that decays to zero eventually idles the numeric GR readout."""
+    handler = v3_system.handler
+    open_panel(v3_system)
+    panel = current_panel(v3_system)
+    clock = [100.0]
+    monkeypatch.setattr("plugins.compressor_base.time.monotonic", lambda: clock[0])
+
+    class MutableMeter:
+        reading = GrReading(in_db=-18.0, out_db=-25.4, gr_db=7.4, gr_max_db=7.4, valid=True, ts=1000.0)
+
+        def get_reading(self) -> GrReading | None:
+            return self.reading
+
+        def set_makeup(self, _makeup_db: float) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+    meter = MutableMeter()
+    panel._meter = cast(GrMeterClient, meter)
+    handler.poll_lcd_updates()
+    assert panel._gr_readout._gr_db == 7.4
+
+    meter.reading = GrReading(in_db=-18.0, out_db=-24.0, gr_db=0.0, gr_max_db=0.0, valid=True, ts=1001.0)
+    for _ in range(80):
+        clock[0] += 0.05
+        handler.poll_lcd_updates()
+
+    assert panel._gr_readout._gr_db is None
+    assert panel._peak_db is None
+
+    meter.reading = GrReading(in_db=-18.0, out_db=-24.0, gr_db=2.0, gr_max_db=2.0, valid=True, ts=1002.0)
+    clock[0] += 0.05
+    handler.poll_lcd_updates()
+    assert panel._gr_readout._gr_db is not None
+    assert panel._gr_readout._gr_db > 1.5
+
+
 def test_acomp_external_bypass_dims_visuals(v3_system: SystemFixture, snapshot):
     """An external bypass (footswitch / mod-UI echo) must dim the panel visuals."""
     plugin = open_panel(v3_system)
