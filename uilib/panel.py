@@ -254,6 +254,11 @@ class Panel(ContainerWidget, InputSink):
         """Returns True iff this panel renders at a high refresh rate."""
         return False
 
+    def is_top_panel(self) -> bool:
+        """True iff this panel is the top-most panel on its stack."""
+        parent = self.parent
+        return isinstance(parent, PanelStack) and bool(parent.stack) and parent.stack[-1] is self
+
     def should_persist_on_board_change(self) -> bool:
         return self._persist_on_board_change
 

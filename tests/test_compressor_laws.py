@@ -125,14 +125,35 @@ def test_caps_conversions_and_saturation():
     assert mid.gr_db(0.0) == pytest.approx(24.082 * s, abs=0.01)
 
 
-def test_mda_ratio_display_table_and_no_negatives():
+def test_mda_ratio_display_table():
     assert mda_ratio_label(-10.0) == "Limit"
     assert mda_ratio_label(0.5) == "0.5:1"
-    assert mda_ratio_label(-17.0) == "17.0:1"
-    assert mda_ratio_label(-6.0) == "1.8:1" or mda_ratio_label(-6.0).endswith(":1")
-    for port in np.linspace(-17.0, 0.5, 80):
-        label = mda_ratio_label(float(port))
-        assert label == "Limit" or not label.startswith("-")
+    assert mda_ratio_label(-17.0) == "-17.0:1"
+    assert mda_ratio_label(-12.0).startswith("-") and mda_ratio_label(-12.0).endswith(":1")
+    assert mda_ratio_label(-6.0).endswith(":1")
+    assert not mda_ratio_label(-6.0).startswith("-")
+
+
+def test_mda_overcompression_keeps_unity_below_threshold():
+    law = MdaDynamicsLaw(
+        Symbol("thresh"), Symbol("ratio"), Symbol("output"), Symbol("limiter"), Symbol("mix")
+    )
+    # Port -12 is in the overcompression region (internal ra > 1): above the
+    # threshold output falls as input rises, but below it the plugin still
+    # applies only makeup.
+    curve = law.curve(
+        {
+            Symbol("thresh"): -16.0,
+            Symbol("ratio"): -12.0,
+            Symbol("output"): 4.0,
+            Symbol("limiter"): 10.0,
+            Symbol("mix"): 100.0,
+        }
+    )
+    for in_db in (-40.0, -30.0, -25.0, -20.0):
+        assert curve.out_db(in_db) == pytest.approx(in_db + 4.0, abs=1e-6)
+        assert curve.gr_db(in_db) == pytest.approx(0.0, abs=1e-6)
+    assert curve.out_db(-10.0) < curve.out_db(-14.0)
 
 
 def test_mda_law_threshold_and_mix():
