@@ -269,6 +269,7 @@ class TransferGraphWidget(Widget):
         self._draw_curve(ctx, rx0, ry0, rx1, ry1, shade)
         self._draw_gr(ctx, shade)
         self._draw_handles(ctx, shade)
+        self._draw_frame(ctx, shade)
 
     def _draw_grid(self, ctx, shade: float) -> None:
         s = _S
@@ -285,12 +286,15 @@ class TransferGraphWidget(Widget):
             gx = int(round(_x_px(xd)))
             txt = f"{xd:.0f}"
             tw, _th = get_text_size(txt, self._font)
-            ctx.draw_text((gx - tw // 2, s - 12), txt, fill=label, font=self._font)
+            ctx.draw_text((gx - tw // 2 - 1, s - 13), txt, fill=label, font=self._font)
         for yd in _GRID_12:
             gy = int(round(_y_px(yd)))
-            ctx.draw_text((2, gy - 6), f"{yd:.0f}", fill=label, font=self._font)
-        ctx.draw_line([(0, 0), (s, 0), (s, s), (0, s), (0, 0)], fill=shade_color(_FRAME, shade), width=1)
+            ctx.draw_text((3, gy - 7), f"{yd:.0f}", fill=label, font=self._font)
+
+    def _draw_frame(self, ctx, shade: float) -> None:
+        s = _S
         corner = shade_color(_FRAME, shade)
+        ctx.draw_line([(0, 0), (s, 0), (s, s), (0, s), (0, 0)], fill=corner, width=1)
         for cx, cy, dx, dy in ((0, 0, 1, 1), (s, 0, -1, 1), (0, s, 1, -1), (s, s, -1, -1)):
             ctx.draw_line([(cx, cy), (cx + dx * 8, cy)], fill=corner, width=1)
             ctx.draw_line([(cx, cy), (cx, cy + dy * 8)], fill=corner, width=1)
@@ -317,7 +321,7 @@ class TransferGraphWidget(Widget):
             return
         col = shade_color(_THRESH_GUIDE, shade)
         for y in range(0, GRAPH_SIDE, 5):
-            ye = min(GRAPH_SIDE, y + 3)
+            ye = min(GRAPH_SIDE, y + 2)
             ctx.draw_line([(gx, y), (gx, ye)], fill=col, width=1)
 
     def _draw_bracket(self, ctx, shade: float) -> None:
