@@ -19,12 +19,15 @@
 
 Usage: python -m pistomp.compmeter <shm_name> <in_port> <out_port> <jack|tone[:gain_db]>
   shm_name     : POSIX SHM name created by the parent, laid out as ``TapFrame``
-  in_port      : JACK port carrying the compressor input, e.g. "effect_3:in_1"
-  out_port     : JACK port carrying the compressor output, e.g. "effect_3:out_1"
-  source_spec  : "jack" (tap the ports) or "tone[:gain_db]" (synthesised, for tests)
+  in_port      : compressor JACK input port, e.g. "effect_3:lv2_audio_in_1"; the tap
+                 connects to whatever feeds it, since JACK links output→input only
+  out_port     : compressor JACK output port, e.g. "effect_3:lv2_audio_out_1"
+  source_spec  : "jack" (tap the ports) or "tone[:gain_db]" (synthesised, for tests;
+                 gain defaults to -6 dB)
 
 Copies every period into the SHM ring and nothing else; the parent derives GR.
-Reads "stop" on stdin to exit. Exits 0 on clean stop, 3 on bad arguments.
+Exits on a "stop" line on stdin or EOF; clean stop and SIGTERM exit 0, bad
+arguments exit 3.
 """
 
 from __future__ import annotations
