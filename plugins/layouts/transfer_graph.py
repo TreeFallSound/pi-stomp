@@ -94,6 +94,8 @@ class TransferGraphWidget(Widget):
         self._dot_x: int | None = None
         self._dot_y: int | None = None
         self._red_top: int | None = None
+        self._red_top_left: int | None = None
+        self._red_top_right: int | None = None
         self._last_gr: float | None = None
         self._last_in: float = -60.0
         self._last_valid = False
@@ -139,6 +141,8 @@ class TransferGraphWidget(Widget):
         self._dot_x = None
         self._dot_y = None
         self._red_top = None
+        self._red_top_left = None
+        self._red_top_right = None
         self._update_dot(self._last_gr, self._last_in, self._last_valid)
         self.refresh()
 
@@ -169,12 +173,12 @@ class TransferGraphWidget(Widget):
         self._last_gr = gr_db
         self._last_in = in_db
         self._last_valid = valid
-        old_x, old_y = self._dot_x, self._dot_y
+        old = (self._dot_x, self._dot_y, self._red_top, self._red_top_left, self._red_top_right)
         self._update_dot(gr_db, in_db, valid)
-        new_x, new_y = self._dot_x, self._dot_y
-        if old_x == new_x and old_y == new_y:
+        new = (self._dot_x, self._dot_y, self._red_top, self._red_top_left, self._red_top_right)
+        if old == new:
             return
-        for x in (old_x, new_x):
+        for x in {old[0], new[0]}:
             if x is not None:
                 self._refresh_strip(x)
 
@@ -198,6 +202,8 @@ class TransferGraphWidget(Widget):
             self._dot_x = None
             self._dot_y = None
             self._red_top = None
+            self._red_top_left = None
+            self._red_top_right = None
             return
         if gr_db < 0.1:
             lo = curve.knee_span[0] if curve.knee_span is not None else curve.threshold_db
@@ -206,6 +212,8 @@ class TransferGraphWidget(Widget):
             x = int(round(max(0.0, min(float(_S), _x_px(dot_in)))))
             y = int(round(_y_px(float(curve.out_db(dot_in)))))
             self._dot_x, self._dot_y, self._red_top = x, y, None
+            self._red_top_left = None
+            self._red_top_right = None
             return
         dot_in = curve.inverse_gr(gr_db, in_db)
         dot_in = max(_A_MIN - 20.0, min(_A_MAX, dot_in))
@@ -216,7 +224,21 @@ class TransferGraphWidget(Widget):
         if top_db > _A_MAX:
             top_y = 0
         self._dot_x, self._dot_y = x, y
-        self._red_top = top_y if top_y < y else None
+        if top_y < y:
+            self._red_top = top_y
+            self._red_top_left = self._unity_y_for_x(x - 1, curve)
+            self._red_top_right = self._unity_y_for_x(x + 1, curve)
+        else:
+            self._red_top = None
+            self._red_top_left = None
+            self._red_top_right = None
+
+    @staticmethod
+    def _unity_y_for_x(x: int, curve: TransferCurve) -> int | None:
+        if not 0 <= x <= _S:
+            return None
+        db = _A_MIN + x / _S * _SPAN
+        return int(round(_y_px(db + curve.makeup_db)))
 
     def _refresh_strip(self, x: int) -> None:
         bx = self.box
@@ -375,11 +397,10 @@ class TransferGraphWidget(Widget):
             return
         x, y = self._dot_x, self._dot_y
         if self._red_top is not None:
-            ctx.draw_line(
-                [(x, self._red_top), (x, y)],
-                fill=shade_color(_GR, shade),
-                width=3,
-            )
+            color = shade_color(_GR, shade)
+            for col, top in ((x - 1, self._red_top_left), (x, self._red_top), (x + 1, self._red_top_right)):
+                if top is not None and top < y:
+                    ctx.draw_line([(col, top), (col, y)], fill=color, width=1)
         dot = CircleGlyph(3)
         ctx.paste(tint_mask(dot.render(), shade_color(_DOT, shade)), (x - 3, y - 3))
 
