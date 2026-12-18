@@ -21,6 +21,9 @@ import pistomp.audiocard as audiocard
 class Audioinjector(audiocard.Audiocard):
     NAME = "AudioInjector"
     SHORT_NAME = "Injector"
+    MASTER_RANGE = audiocard.HAT_MASTER_RANGE
+    CAPTURE_RANGE = audiocard.HAT_CAPTURE_RANGE
+    HAS_INPUT_METER = True
 
     def __init__(self, cwd):
         super(Audioinjector, self).__init__(cwd)

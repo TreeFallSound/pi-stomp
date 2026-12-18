@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased]
 ### Added
 - An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
+- A USB audio interface works when jack is set to it by hand. The System menu's audio tile shows its name, and Audio & MIDI and NAM Capture dim the IN and OUT dials it has no control for.
 
 ### Changed
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
@@ -24,6 +25,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Restarting the sound engine within a second or so of pi-Stomp starting no longer drops into Recovery. pi-Stomp ignored the stop request while it started up, so systemd killed it after 5 s and counted it a failure.
 - On a Pi 5, first boot now sets the bootloader to power off fully on halt (`POWER_OFF_ON_HALT=1`). The script that does it was not executable, so first boot skipped it and a halted pi-Stomp stayed in standby.
 - The metronome no longer crashes with `free(): invalid pointer` when pi-Stomp stops while the click is on.
+- On a HiFiBerry, NAM Capture no longer tries to set a master volume the card does not have.
 
 ## [v3.4.1] - 2026-12-16
 ### Changed
