@@ -32,6 +32,11 @@ class AudioBackend:
     playback: int | None = None
     reason: str | None = None
 
+    @property
+    def runs_configured_card(self) -> bool:
+        """jackd opened the card JACK_DEVICE names: no loopback stands in for it."""
+        return self.backend == "alsa" and self.reason is None
+
     @staticmethod
     def read(path: str = BACKEND_FILE) -> "AudioBackend":
         """A missing or unreadable file means the HAT."""
