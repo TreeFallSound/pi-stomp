@@ -855,6 +855,8 @@ class Modhandler(Handler):
                     None,
                 )
                 if known:
+                    if msg.instance_number is not None:
+                        known.instance_number = msg.instance_number
                     logging.debug(f"WebSocket: Plugin {msg.instance} bypass -> {msg.bypassed}")
                     known.set_bypass(msg.bypassed)
                 elif not self._is_pedalboard_loading:
@@ -988,7 +990,9 @@ class Modhandler(Handler):
         """Handle an `add` WS message for a plugin not yet in the pedalboard model."""
         assert self._current is not None
         info = self.current.pedalboard.get_plugin_data(msg.uri)
-        plugin = self.current.pedalboard._build_plugin(msg.instance, msg.uri, msg.x, msg.y, info)
+        plugin = self.current.pedalboard._build_plugin(
+            msg.instance, msg.uri, msg.x, msg.y, info, msg.instance_number
+        )
         if plugin is None:
             logging.warning(f"Dynamic plugin add: no metadata for URI {msg.uri}, skipping")
             return

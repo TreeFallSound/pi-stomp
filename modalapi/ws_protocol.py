@@ -130,6 +130,7 @@ class AddPluginMessage:
     x: float  # mod-ui canvas X
     y: float  # mod-ui canvas Y
     bypassed: bool
+    instance_number: int | None = None  # mod-host's live id, appended by recent mod-ui
 
 
 @dataclass
@@ -286,14 +287,17 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                 return AddHwPortMessage(port_name=port_name, port_type="", is_output=False, title="", index=0)
 
             # Format: add {instance} {uri} {x} {y} {bypassed} {sversion} {buildEnv}
+            #              {label} {perfIndex} {perfVisible} [{instanceNumber}]
             case ["add", instance_path, rest]:
-                parts = rest.split()
+                # Keep the empty label field (mod-ui writes two spaces for an empty label).
+                parts = rest.split(" ", 9)
                 return AddPluginMessage(
                     instance=_bare_instance(instance_path),
                     uri=parts[0],
                     x=float(parts[1]),
                     y=float(parts[2]),
                     bypassed=int(parts[3]) != 0,
+                    instance_number=int(parts[9]) if len(parts) == 10 else None,
                 )
 
             # Format: patch_set {instance} {writable} {paramUri} {valueType} {value}
