@@ -44,6 +44,7 @@ REFERENCE_FAST_MULTIPLIER = 4.0
 
 
 EditCommit = Callable[[Parameter, float], None]
+EditFormat = Callable[[float], str]
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,13 @@ class EditContext:
     parameter: Parameter
     commit: EditCommit
     grid_range: tuple[float, float] | None = None
+    format_value: EditFormat | None = None
+    inverted: bool = False
+
+    def display(self, value: float) -> str:
+        if self.format_value is not None:
+            return self.format_value(value)
+        return self.parameter.format(value)
 
     @property
     def cache_key(self) -> tuple[str | None, Symbol]:

@@ -43,6 +43,8 @@ def make_acomp_plugin(instance_id: str = "Comp") -> Plugin:
         Symbol("rat"): _param(Symbol("rat"), 4.0, 1.0, 20.0, instance_id),
         Symbol("kn"): _param(Symbol("kn"), 2.0, 0.0, 8.0, instance_id),
         Symbol("mak"): _param(Symbol("mak"), 6.0, 0.0, 30.0, instance_id),
+        Symbol("att"): _param(Symbol("att"), 10.0, 0.1, 100.0, instance_id),
+        Symbol("rel"): _param(Symbol("rel"), 120.0, 1.0, 2000.0, instance_id),
     }
     plugin = Plugin(instance_id, params, {}, "Dynamics", uri=ACOMP_URI, customization=lookup(ACOMP_URI))
     plugin.pedalboard_snapshot = {

@@ -190,10 +190,10 @@ class Parameterdialog(Dialog):
         self._draw_graph()
 
     def _update_text_widget(self):
-        val_text = self.parameter.format(self.parameter.value)
+        val_text = self.edit_context.display(self.parameter.value)
         y0 = 80
-        min_text = self.parameter.format(self.minimum)
-        max_text = self.parameter.format(self.maximum)
+        min_text = self.edit_context.display(self.minimum)
+        max_text = self.edit_context.display(self.maximum)
 
         # Calculate centered position
         font = Config().get_font("default")
@@ -325,6 +325,8 @@ class Parameterdialog(Dialog):
         delta = int(
             round(effective_multiplier(multiplier, self.parameter, self.minimum, self.maximum) * direction * count)
         )
+        if self.edit_context.inverted:
+            delta = -delta
         if delta == 0:
             return
         new_value = self.steps.move(delta)
