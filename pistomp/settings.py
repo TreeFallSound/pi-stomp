@@ -52,7 +52,7 @@ class Settings:
             return Util.DICT_GET(self.data, name)
         return None
 
-    def set_setting(self, name, value):
+    def set_setting(self, name, value, flush=False):
         if self.data is None:
             self.load_settings()
         assert self.data is not None
@@ -60,6 +60,9 @@ class Settings:
         # Each set results in a file dump
         with open(self.file, 'w') as ymlfile:
             yaml.dump(self.data, ymlfile)
+            if flush:
+                ymlfile.flush()
+                os.fsync(ymlfile.fileno())
         try:
             shutil.chown(self.file, user=USER, group=USER)
         except LookupError:
