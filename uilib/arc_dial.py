@@ -54,6 +54,11 @@ LabelPos = Literal["top", "bottom"]
 DialFormatter = Callable[[float], tuple[str, str]]
 
 
+def fmt_unavailable(value: float) -> tuple[str, str]:
+    """A dial whose control the hardware lacks; pair with ``set_bypassed(True)``."""
+    return "N/A", ""
+
+
 class DialVariant(Enum):
     """Text size preset. The value/unit share one font; the label is the bold
     counterpart one notch smaller."""
