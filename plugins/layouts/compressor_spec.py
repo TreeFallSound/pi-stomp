@@ -41,7 +41,6 @@ THRESH_COLOR = (255, 180, 80)
 RATIO_COLOR = (130, 220, 110)
 MAKEUP_COLOR = (210, 130, 230)
 KNEE_COLOR = (110, 200, 230)
-EXTRA_COLOR = (160, 160, 160)
 
 
 def _trim(value: float, places: int) -> str:
@@ -187,7 +186,8 @@ class CompressorSpec:
             return param.name
         return str(symbol)
 
-    def color_for(self, symbol: Symbol) -> tuple[int, int, int]:
+    def color_for(self, symbol: Symbol) -> tuple[int, int, int] | None:
+        """Handle colour for symbols drawn on the transfer graph; None otherwise."""
         if symbol == self.thr_sym:
             return THRESH_COLOR
         if self.kn_sym is not None and symbol == self.kn_sym:
@@ -196,9 +196,7 @@ class CompressorSpec:
             return RATIO_COLOR
         if symbol == self.mak_sym:
             return MAKEUP_COLOR
-        if symbol in (self.att_sym, self.rel_sym):
-            return RATIO_COLOR
-        return EXTRA_COLOR
+        return None
 
     def _formatter_for(self, symbol: Symbol) -> FormatFn | None:
         for sym, fn in self.formatters:

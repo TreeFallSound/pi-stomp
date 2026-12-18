@@ -10,7 +10,7 @@ Every plugin customization is a point in a small space:
 | Dimension | What it controls | Values |
 |---|---|---|
 | **Presentation** | Fullscreen vs compact card vs cosmetic-only | `FullscreenPluginPanel`, `PluginWindow`, or neither |
-| **Visualization** | How the plugin's state is drawn | Curve (parametric EQ), bars (graphic EQ), arc column + GR graph (compressors), pinned arc rings (`ParameterWindow`), custom (Notes, NAM) |
+| **Visualization** | How the plugin's state is drawn | Curve (parametric EQ), bars (graphic EQ), transfer graph + parameter rows (compressors), pinned arc rings (`ParameterWindow`), custom (Notes, NAM) |
 | **Encoder routing** | Which tweak encoder does what | Per-panel-family convention, see below |
 | **Tile chrome** | How the tile looks in the main grid | `tile_active_color`, `tile_border`, `display_name_fn`, `subtitle_fn` |
 | **Extra data** | Per-instance state from `effect-N/` TTL | `extra_data_fn` → `PluginExtraData` subclass |
@@ -173,19 +173,44 @@ Hidden is a *display* exclusion. MIDI bindings, `pedalboard_snapshot`/Reset and
 
 ### `CompressorPanel` — shared compressor family (`plugins/compressor_base.py`)
 
-Fullscreen: an arc column (Threshold/Ratio/Knee/Makeup) on the left, a
-gain-reduction reticule graph + GR bar on the right, live-fed by
-`GrMeterClient` (JACK ports `effect_{n}:{in,out}_audio_sym`). A concrete panel
-is one line:
+Fullscreen: a readout strip across the top (shared `ReadoutBar`,
+`plugins/layouts/readout_bar.py`, also used by the mixer), a square transfer
+graph on the left, a scrolling parameter-row list on the right, and a pinned GR
+readout below the rows. The graph draws the plugin's transfer curve plus
+handles, a 1:1+makeup guide, a threshold guide, a knee bracket, and the live
+gain-reduction dot/segment; `GrMeterClient` feeds it from JACK ports
+`effect_{n}:{in,out}_audio_sym`. A concrete panel supplies only a `SPEC`:
 
 ```python
+from common.parameter import Symbol
+from plugins.compressor_base import CompressorPanel
+from plugins.layouts.compressor_laws import DecibelKneeLaw
+from plugins.layouts.compressor_spec import CompressorSpec
+
 class AcompPanel(CompressorPanel):
-    SPEC = CompressorSpec(thr_sym="thr", rat_sym="rat", mak_sym="mak", kn_sym="kn")
+    SPEC = CompressorSpec(
+        thr_sym=Symbol("thr"),
+        rat_sym=Symbol("rat"),
+        mak_sym=Symbol("mak"),
+        kn_sym=Symbol("kn"),
+        att_sym=Symbol("att"),
+        rel_sym=Symbol("rel"),
+        law=DecibelKneeLaw(Symbol("thr"), Symbol("rat"), Symbol("mak"), Symbol("kn")),
+        extras=(Symbol("sidech"),),
+        formatters=(...),
+    )
 ```
 
-`CompressorSpec(thr_sym, rat_sym, mak_sym, kn_sym=None, in_audio_sym=..., out_audio_sym=...)` —
-`kn_sym=None` drops the Knee arc for plugins without one. Encoder routing:
-Tweak2=Threshold, Tweak3=Ratio, Tweak1=whichever arc is Nav-selected.
+`CompressorSpec(thr_sym, rat_sym, mak_sym, kn_sym, att_sym, rel_sym, law, ...)` —
+`kn_sym=None` drops the Knee row for plugins without one; `in_audio_sym`,
+`out_audio_sym`, `extras`, `labels`, and `formatters` adapt per-plugin ports
+and display units. The law owns the transfer curve (including Calf/CAPS/MDA
+non-dB ports and inverted rotations), so the graph, dot inversion, and row
+formatting all read the same domain values. Parameters beyond the six core rows
+are appended as extras in the scrolling list. Row and readout badges come from
+the resolved binding table, never hard-coded. Encoder routing: Tweak1 edits the
+Nav-selected row, Tweak2 is always Threshold, and Tweak3/Volume is always
+Ratio (the explicit `override_volume=True` declaration).
 
 Used by: `acomp`, `advanced_compressor`, `calf_monocompressor`,
 `caps_compress`, `invadacompressor`, `mda_dynamics`, `zamcomp`.
@@ -194,10 +219,10 @@ Used by: `acomp`, `advanced_compressor`, `calf_monocompressor`,
 
 | Encoder | Parametric/Graphic EQ | Compressor | ParameterWindow | Notes |
 |---|---|---|---|---|
-| Tweak1 (id=1) | Gain (parametric) | Nav-selected arc | Selected ring | — |
+| Tweak1 (id=1) | Gain (parametric) | Nav-selected row | Selected ring | — |
 | Tweak2 (id=2) | Frequency | Threshold | — | — |
 | Tweak3 (id=3) | Q | Ratio | — | — |
-| Nav | Band select | Arc select | Ring select | Scroll |
+| Nav | Band select | Row select | Ring select | Compressor extras scroll |
 
 ---
 
@@ -210,7 +235,7 @@ alpha) tinted at blit time via `BLEND_RGBA_MULT`; a few bake color into
 
 | Glyph | File | What it draws | Used by |
 |---|---|---|---|
-| `ArcRingGlyph` | `arc_ring.py` | 300° arc ring from 7-o'clock, split at value t | `ParameterWindow` pinned rings, `CompressorPanel` arc column, NAM knob widget |
+| `ArcRingGlyph` | `arc_ring.py` | 300° arc ring from 7-o'clock, split at value t | `ParameterWindow` pinned rings, NAM knob widget |
 | `CircleGlyph` | `circle.py` | Filled circle, AA edges | Parametric EQ band nodes, footswitch dots |
 | `RingGlyph` | `circle.py` | Centered-stroke ring (hollow circle) | Parametric EQ selection halo |
 | `KnobGlyph` | `knob.py` | Hollow ring + pointer line (potentiometer) | Analog control strip icons |

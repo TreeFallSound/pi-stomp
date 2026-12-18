@@ -43,7 +43,7 @@ _VALUE_Y = 3
 _RIGHT_MARGIN = 4
 _BADGE_GAP = 2
 _SWATCH_CX = 7
-_SWATCH_CY = 12
+_SWATCH_CY = 11
 _SWATCH_R = 3
 
 
@@ -55,7 +55,7 @@ class CompressorRow(Widget):
         panel,
         symbol: Symbol,
         label: str,
-        color: tuple[int, int, int],
+        color: tuple[int, int, int] | None,
         name_font,
         value_font,
         parent: Widget,
@@ -109,9 +109,13 @@ class CompressorRow(Widget):
     def _draw(self, ctx) -> None:
         shade = INACTIVE_SHADE if self._bypassed else 1.0
         selected = self.selected
-        swatch_shade = shade if selected else min(shade, 0.55)
-        swatch = CircleGlyph(_SWATCH_R)
-        ctx.paste(tint_mask(swatch.render(), shade_color(self._color, swatch_shade)), (_SWATCH_CX - _SWATCH_R, _SWATCH_CY - _SWATCH_R))
+        if self._color is not None:
+            swatch_shade = shade if selected else min(shade, 0.55)
+            swatch = CircleGlyph(_SWATCH_R)
+            ctx.paste(
+                tint_mask(swatch.render(), shade_color(self._color, swatch_shade)),
+                (_SWATCH_CX - _SWATCH_R, _SWATCH_CY - _SWATCH_R),
+            )
         ctx.draw_text(
             (_NAME_X, _NAME_Y),
             self._label,

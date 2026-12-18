@@ -1,7 +1,7 @@
 """NAV-only (v2, no Tweak encoders) coverage for the a-comp compressor panel.
 
-The arc column's proxy widgets (ArcSelectable) previously swallowed CLICK as a
-no-op — this proves NAV can now reach the dialog for each selectable control.
+The parameter rows are Nav selectables with their own symbol_for; CLICK opens
+the formatted Parameterdialog and LONG_CLICK resets the selected row.
 """
 
 from __future__ import annotations
