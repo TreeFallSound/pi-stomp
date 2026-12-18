@@ -23,6 +23,7 @@ debian/changelog follow it.
     uv run --no-project tools/release.py revision "Message."  # packaging-only Debian revision
     uv run --no-project tools/release.py sync                 # after editing released notes
     uv run --no-project tools/release.py check                # CI: everything agrees
+    uv run --no-project tools/release.py tag                  # CI on main: tag the new version
 
 `cut` turns [Unreleased] into [vX.Y.Z] and writes a debian/changelog entry X.Y.Z-0
 carrying every bullet of that section. `cut --pre` writes X.Y.Z-0~preN from
@@ -31,8 +32,11 @@ Debian revision (X.Y.Z-1, -2, ...) for a change with no user-visible notes, such
 as a Depends bump. `sync` rewrites the newest release's X.Y.Z-0 entry from its
 CHANGELOG.md section, in place.
 
-Commit the result, then advance debpkgs/pi-stomp in pi-gen-pistomp: a new
-debian/changelog version is what releases the package.
+Merging to main publishes nothing. CI on main tags each new release vX.Y.Z and
+each pre-release vX.Y.Z-pre.N; a revision gets no tag, since v* tags name app
+versions for `git describe`. The release happens when pi-gen-pistomp pins it:
+
+    ./scripts/update-submodules.sh debpkgs/pi-stomp v3.4.3
 """
 
 from __future__ import annotations
@@ -57,6 +61,7 @@ UV_LOCK = ROOT / "uv.lock"
 
 PACKAGE = "pi-stomp"
 UNRELEASED = "Unreleased"
+PIN = "./scripts/update-submodules.sh debpkgs/pi-stomp {ref}"
 WIDTH = 80
 
 _SECTION = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$")
@@ -188,6 +193,12 @@ class DebVersion:
     def __str__(self) -> str:
         pre = f"~pre{self.pre}" if self.pre is not None else ""
         return f"{self.upstream}-{self.revision}{pre}"
+
+    @property
+    def tag(self) -> str | None:
+        if self.revision != 0:
+            return None
+        return f"v{self.upstream}" if self.pre is None else f"v{self.upstream}-pre.{self.pre}"
 
 
 @dataclass(frozen=True)
@@ -353,6 +364,33 @@ def revision(message: str) -> str:
     return str(new)
 
 
+def tag() -> str | None:
+    top_entry = parse_debian_changelog(DEBIAN_CHANGELOG.read_text())[0]
+    name = DebVersion.parse(top_entry.version).tag
+    if name is None:
+        return None
+
+    def git(*argv: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", "-C", str(ROOT), *argv], capture_output=True, text=True, check=False)
+
+    if git("rev-parse", "-q", "--verify", f"refs/tags/{name}").returncode == 0:
+        return None
+    made = git("tag", "-a", name, "-m", f"{PACKAGE} {top_entry.version}\n\n{top_entry.body}")
+    if made.returncode != 0:
+        raise ReleaseError(f"git tag {name}: {made.stderr.strip()}")
+    return name
+
+
+def _next_steps(version: str) -> str:
+    name = DebVersion.parse(version).tag
+    if name is None:
+        return (
+            "Merge this. A revision gets no tag; to release it, pin the main commit it lands as:\n"
+            f"    {PIN.format(ref='<sha>')}"
+        )
+    return f"Merge this; CI on main tags {name}. Then release it from pi-gen-pistomp:\n    {PIN.format(ref=name)}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -363,6 +401,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rev.add_argument("message")
     sub.add_parser("sync", help="rewrite the newest release's Debian entry from CHANGELOG.md")
     sub.add_parser("check", help="fail unless every version source agrees")
+    sub.add_parser("tag", help="CI on main: tag HEAD with the new version; prints the tag it made")
     args = parser.parse_args(argv)
 
     try:
@@ -371,12 +410,18 @@ def main(argv: list[str] | None = None) -> int:
             for e in errors:
                 print(f"error: {e}", file=sys.stderr)
             return 1 if errors else 0
-        if args.command == "cut":
-            print(f"debian/changelog: {cut(args.version, args.pre)}")
+        if args.command == "tag":
+            made = tag()
+            if made is not None:
+                print(made)
+        elif args.command == "cut":
+            version = cut(args.version, args.pre)
+            print(f"debian/changelog: {version}\n{_next_steps(version)}")
         elif args.command == "sync":
             print(f"debian/changelog: {sync()}")
         else:
-            print(f"debian/changelog: {revision(args.message)}")
+            version = revision(args.message)
+            print(f"debian/changelog: {version}\n{_next_steps(version)}")
     except ReleaseError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
