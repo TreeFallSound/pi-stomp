@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Synthetic paired source for headless GR-meter tests."""
-
 from __future__ import annotations
 
 import threading
@@ -28,11 +26,7 @@ from pistomp.compmeter.source import PeriodCallback
 
 
 class PairedToneSource:
-    """Synthesises an in/out pair: a sine input and an attenuated output.
-
-    ``out_gain_db`` is the fixed gain the fake "compressor" applies, so tests can
-    assert the meter recovers a known gain reduction.
-    """
+    """A sine input and the same sine at ``out_gain_db``: a compressor with known GR."""
 
     BLOCK_SIZE = 256
 

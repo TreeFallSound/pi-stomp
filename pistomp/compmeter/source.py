@@ -15,21 +15,12 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Audio sources for the compressor GR-meter tap.
-
-A source hands each period's paired (input, output) buffers — the compressor's
-dry input and processed output — to a callback, normally ``TapWriter.write``.
-``DualJackSource`` taps two JACK ports; ``pistomp.compmeter.tone`` synthesises a
-known pair for headless tests.
-"""
-
 from __future__ import annotations
 
 from typing import Any, Callable, Protocol
 
 from pistomp.compmeter.ring import AudioBuffer
 
-# on_period(in_buf, out_buf, frames): raw float32 bytes of equal length.
 PeriodCallback = Callable[[AudioBuffer, AudioBuffer, int], Any]
 
 
@@ -39,8 +30,6 @@ class PairedAudioSource(Protocol):
 
 
 class DualJackSource:
-    """Taps the compressor's input and output audio from two JACK ports."""
-
     def __init__(
         self,
         in_port: str,
@@ -82,15 +71,13 @@ class DualJackSource:
             except Exception:
                 pass
             self._client = None
+
     def _resolve_source(self, port_name: str) -> str:
-        """JACK connections only run output→input. ``port_name`` (e.g. a plugin's
-        own audio-in port) may itself be an input, so tap whatever feeds it instead.
-        """
+        """JACK connects output→input only; for an input port, tap whatever feeds it."""
         assert self._client is not None
         port = self._client.get_port_by_name(port_name)
         if port.is_input:
-            # Not our own port, so OwnPort.connections isn't available —
-            # get_all_connections works for any port, foreign or not.
+            # A foreign port has no .connections; get_all_connections reads any port.
             upstream = self._client.get_all_connections(port)
             if upstream:
                 return upstream[0].name
@@ -108,7 +95,7 @@ def build_source(
     if spec == "jack":
         return DualJackSource(in_port, out_port, name=name)
     if spec.startswith("tone"):
-        # Deferred: the tone source needs numpy, which the JACK tap must not load.
+        # The tone source needs numpy; the JACK tap must not load it.
         from pistomp.compmeter.tone import PairedToneSource
 
         _, _, rest = spec.partition(":")

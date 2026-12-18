@@ -14,16 +14,3 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
-
-"""Live compressor gain-reduction meter, backed by a JACK subprocess.
-
-A ``GrMeterClient`` spawns ``python -m pistomp.compmeter``, which opens a JACK
-client, taps the compressor instance's input and output audio ports, and copies
-every period into a shared-memory ring (``pistomp.compmeter.ring``). The panel
-derives levels from the new periods on its LCD tick, in its own process, so
-the JACK callback does no math and the tap needs no numpy.
-
-Gain reduction is derived from the audio, not the plugin's ``gr`` output port:
-``GR ≈ in_db + makeup_db − out_db`` (clamped ≥ 0), since the compressor's output
-is ``input · comp_gain · makeup``. It is a metering approximation, not exact.
-"""

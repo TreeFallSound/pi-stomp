@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""GrMeterClient: spawns the compmeter tap, derives GR from its SHM ring."""
-
 from __future__ import annotations
 
 from pistomp.compmeter.engine import GrMeter, GrReading
@@ -25,11 +23,7 @@ from pistomp.process_client import AudioProcessClient
 
 
 class GrMeterClient(AudioProcessClient):
-    """Subprocess-backed compressor GR meter.
-
-    The subprocess only copies periods into shared memory; levels and GR are
-    computed here, in ``get_reading``, at the caller's rate.
-    """
+    """A JACK tap subprocess copies the compressor's audio; ``get_reading`` derives GR here."""
 
     _module = "pistomp.compmeter"
     _frame_type = TapFrame
@@ -40,17 +34,17 @@ class GrMeterClient(AudioProcessClient):
 
     def start(self, in_port: str, out_port: str, makeup_db: float, source_spec: str = "jack") -> None:
         self._spawn(in_port, out_port, source_spec)
-        frame = self._frame
-        assert isinstance(frame, TapFrame)
-        self._meter = GrMeter(frame, makeup_db)
+        assert isinstance(self._frame, TapFrame)
+        self._meter = GrMeter(self._frame, makeup_db)
 
     def stop(self) -> None:
-        # The meter's views into the segment must go before _terminate closes it.
-        self._meter = None
+        # The segment can't close while the meter still views it.
+        if self._meter is not None:
+            self._meter.close()
+            self._meter = None
         self._terminate()
 
     def set_makeup(self, makeup_db: float) -> None:
-        """The current makeup gain, so GR stays accurate."""
         if self._meter is not None:
             self._meter.set_makeup(makeup_db)
 

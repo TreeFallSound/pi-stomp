@@ -1,9 +1,3 @@
-"""Compressor GR meter: the SHM tap ring and the reader-side GR derivation.
-
-The ring is exercised in-process with a plain ``TapFrame`` (no SHM, no JACK).
-The end-to-end test spawns the real tap subprocess with the synthetic tone source.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -15,8 +9,8 @@ import numpy as np
 import pytest
 
 from pistomp.compmeter.client import GrMeterClient
-from pistomp.compmeter.engine import GrMeter, TapReader
-from pistomp.compmeter.ring import INDEX_MASK, MAX_FRAMES, SLOTS, TapFrame, TapWriter, slot_intact
+from pistomp.compmeter.engine import GrMeter
+from pistomp.compmeter.ring import INDEX_MASK, MAX_FRAMES, SLOTS, TapFrame, TapReader, TapWriter
 
 
 def _sine(frames: int, amp: float, phase: float = 0.0) -> np.ndarray:
@@ -30,6 +24,10 @@ def _write(writer: TapWriter, in_block: np.ndarray, out_block: np.ndarray) -> No
 def _ring() -> tuple[TapFrame, TapWriter]:
     frame = TapFrame()
     return frame, TapWriter(frame)
+
+
+def _floats(samples: bytes) -> np.ndarray:
+    return np.frombuffer(samples, dtype=np.float32)
 
 
 def _db(gain_db: float) -> float:
@@ -90,19 +88,17 @@ def test_gr_max_keeps_a_transient_between_reads():
     _write(writer, s, s * _db(-12.0))
     for _ in range(4):
         _write(writer, s, s * _db(-1.0))
-    meter.get_reading()  # first read sees only the newest period
-    _write(writer, s, s * _db(-12.0))
-    for _ in range(4):
-        _write(writer, s, s * _db(-1.0))
     r = meter.get_reading()
     assert r is not None
     assert r.gr_db == pytest.approx(1.0, abs=0.05)
     assert r.gr_max_db == pytest.approx(12.0, abs=0.05)
+    _write(writer, s, s * _db(-1.0))
+    r = meter.get_reading()
+    assert r is not None and r.gr_max_db == pytest.approx(1.0, abs=0.05)
 
 
 @pytest.mark.parametrize("frames", [64, 128, 256, 1024])
 def test_any_period_size_reads_whole_periods(frames: int):
-    # Periods smaller than a fixed read window used to straddle the ring's end.
     frame, writer = _ring()
     reader = TapReader(frame)
     for k in range(3 * SLOTS + 1):
@@ -110,7 +106,7 @@ def test_any_period_size_reads_whole_periods(frames: int):
         _write(writer, np.full(frames, amp, np.float32), np.full(frames, amp / 2, np.float32))
         periods = reader.read_new()
         assert len(periods) == 1
-        in_block, out_block = periods[0]
+        in_block, out_block = (_floats(b) for b in periods[0])
         assert len(in_block) == frames
         assert np.all(in_block == np.float32(amp))
         assert np.all(out_block == np.float32(amp / 2))
@@ -123,7 +119,7 @@ def test_period_size_change_mid_stream():
     reader.read_new()
     _write(writer, np.ones(256, np.float32), np.ones(256, np.float32))
     _write(writer, np.ones(128, np.float32), np.ones(128, np.float32))
-    assert [len(i) for i, _ in reader.read_new()] == [256, 128]
+    assert [len(_floats(i)) for i, _ in reader.read_new()] == [256, 128]
 
 
 def test_overflow_between_reads_keeps_newest_slots_minus_one():
@@ -134,7 +130,7 @@ def test_overflow_between_reads_keeps_newest_slots_minus_one():
     for k in range(1, 41):
         _write(writer, np.full(128, k, np.float32), np.zeros(128, np.float32))
     periods = reader.read_new()
-    assert [int(i[0]) for i, _ in periods] == list(range(41 - (SLOTS - 1), 41))
+    assert [int(_floats(i)[0]) for i, _ in periods] == list(range(41 - (SLOTS - 1), 41))
 
 
 def test_write_index_wraps():
@@ -146,14 +142,30 @@ def test_write_index_wraps():
     for k in range(2, 9):
         _write(writer, np.full(128, k, np.float32), np.zeros(128, np.float32))
     assert frame.write_index < 8
-    assert [int(i[0]) for i, _ in reader.read_new()] == list(range(2, 9))
+    assert [int(_floats(i)[0]) for i, _ in reader.read_new()] == list(range(2, 9))
 
 
-def test_slot_intact_boundary():
-    assert slot_intact(10, 10 + SLOTS - 1)
-    assert not slot_intact(10, 10 + SLOTS)
-    assert slot_intact(INDEX_MASK, SLOTS - 2)
-    assert not slot_intact(INDEX_MASK, SLOTS - 1)
+class _LappedFrame(TapFrame):
+    """A reader's view that sees the writer ``lap`` periods on when re-checking after its copy."""
+
+    lap = 0
+    looks = 0
+
+    @property
+    def write_index(self) -> int:  # pyright: ignore[reportIncompatibleVariableOverride]
+        self.looks += 1  # 1: TapReader init, 2: read_new, 3: read_new's re-check
+        index = TapFrame.write_index.__get__(self)
+        return index + self.lap if self.looks == 3 else index
+
+
+def test_slots_the_writer_reached_during_the_copy_are_dropped():
+    frame, writer = _ring()
+    view = _LappedFrame.from_buffer(frame)
+    reader = TapReader(view)
+    for k in range(3):
+        _write(writer, np.full(128, k, np.float32), np.zeros(128, np.float32))
+    view.lap = SLOTS - 2
+    assert [int(_floats(i)[0]) for i, _ in reader.read_new()] == [2]
 
 
 def test_oversized_period_is_clamped():
@@ -161,7 +173,8 @@ def test_oversized_period_is_clamped():
     reader = TapReader(frame)
     big = np.arange(MAX_FRAMES + 100, dtype=np.float32)
     _write(writer, big, big)
-    (in_block, _out), = reader.read_new()
+    ((in_samples, _out),) = reader.read_new()
+    in_block = _floats(in_samples)
     assert len(in_block) == MAX_FRAMES
     assert in_block[-1] == MAX_FRAMES - 1
 
