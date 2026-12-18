@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - On a HiFiBerry, NAM Capture no longer tries to set a master volume the card does not have.
+- Settings saved at the same moment from two places no longer corrupt `settings.yml`.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed
