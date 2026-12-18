@@ -101,18 +101,14 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
         return CompressorState(tuple(items))
 
     def apply_state(self, state: CompressorState) -> None:
-        curve = self._sync_curve(state)
-        self._graph.set_curve(curve)
-        self._rows.sync()
-        self._update_readout()
-
-    def _sync_curve(self, state: CompressorState) -> TransferCurve:
         curve = self.SPEC.law.curve(state)
         self._curve = curve
+        self._graph.set_curve(curve)
+        self._rows.sync()
         if self._meter is not None and curve.makeup_db != self._last_makeup:
             self._meter.set_makeup(curve.makeup_db)
             self._last_makeup = curve.makeup_db
-        return curve
+        self._update_readout()
 
     def build_widgets(self) -> None:
         cfg = Config()
@@ -311,18 +307,13 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
             self._strip.set_message("")
 
     def tick(self) -> None:
-        visible = self.is_top_panel()
-        if visible:
-            super().tick()
-        else:
-            self._flush_param_queue()
-            if self._model_dirty:
-                self._sync_curve(self.snapshot_state())
+        super().tick()
         if self._meter is None and not self._meter_attempted:
             self._start_meter()
         if self._meter is None:
             return
         reading = self._meter.get_reading()
+        visible = self.is_top_panel()
         if reading is None or not reading.valid:
             self._gr_db = None
             self._peak_db = None

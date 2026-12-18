@@ -75,10 +75,10 @@ def test_acomp_nav_only_longpress_resets(v2_system: SystemFixture, nav_handler, 
     assert sent[-1] == -18.0
 
 
-def test_acomp_parameter_dialog_pauses_redraws_but_meter_keeps_running(
+def test_acomp_parameter_dialog_freezes_gr_painting_but_meter_keeps_running(
     v2_system: SystemFixture, monkeypatch
 ):
-    """A dialog above the compressor freezes widget repaints; the meter keeps sampling and renders on return."""
+    """A dialog above the compressor freezes GR painting; the meter keeps sampling and renders on return."""
     handler = v2_system.handler
     open_panel(v2_system)
     panel = current_panel(v2_system)
@@ -108,8 +108,8 @@ def test_acomp_parameter_dialog_pauses_redraws_but_meter_keeps_running(
     assert calls >= 1
 
 
-def test_acomp_parameter_dialog_defers_curve_but_updates_makeup(v2_system: SystemFixture):
-    """While covered, an edited parameter updates the meter makeup but does not touch graph widgets."""
+def test_acomp_parameter_dialog_updates_curve_but_not_gr_visuals(v2_system: SystemFixture, monkeypatch):
+    """While covered, an edited parameter updates curve/readout immediately but freezes GR painting."""
     handler = v2_system.handler
     open_panel(v2_system)
     panel = current_panel(v2_system)
@@ -130,11 +130,21 @@ def test_acomp_parameter_dialog_defers_curve_but_updates_makeup(v2_system: Syste
     handler.poll_lcd_updates()
     assert current_dialog(v2_system) is not None
 
+    graph_calls = 0
+    original_curve = panel._graph.set_curve
+
+    def counting_curve(curve):
+        nonlocal graph_calls
+        graph_calls += 1
+        original_curve(curve)
+
+    monkeypatch.setattr(panel._graph, "set_curve", counting_curve)
     curve_before = panel._curve
     param = panel.plugin.parameters[Symbol("thr")]
     param.preview(-24.0)
     handler.poll_lcd_updates()
     assert panel._curve is not curve_before
+    assert graph_calls == 1
     assert makeup
 
     nav_click(handler)
