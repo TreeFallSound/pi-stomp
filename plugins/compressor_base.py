@@ -76,6 +76,8 @@ _GRAPH_SIDE = 172
 _COL_X = 178
 _COL_Y = 26
 _COL_W = 142
+_ROW_X = 180
+_ROW_W = 138
 _COL_H = 144
 _GR_Y = 170
 _GR_H = 28
@@ -139,7 +141,7 @@ class CompressorPanel(FullscreenPluginPanel[CompressorState]):
             parent=self,
         )
         self._rows = CompressorRowsWidget(
-            box=Box.xywh(_COL_X, _COL_Y, _COL_W, _COL_H),
+            box=Box.xywh(_ROW_X, _COL_Y, _ROW_W, _COL_H),
             panel=self,
             spec=self.SPEC,
             symbols=self._symbols,

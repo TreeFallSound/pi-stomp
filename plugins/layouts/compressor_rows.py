@@ -28,23 +28,18 @@ from uilib.box import Box
 from uilib.container import ContainerWidget
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR
-from uilib.glyphs.circle import CircleGlyph
-from uilib.glyphs.tint import tint_mask
 from uilib.misc import INACTIVE_SHADE, InputEvent, get_text_size, shade_color
 from uilib.widget import Widget
 
 ROW_H = 24
-ROW_W = 140
+ROW_W = 138
 _BG = (0, 0, 0)
 _NAME_COLOR = (255, 255, 255)
-_NAME_X = 14
+_NAME_X = 2
 _NAME_Y = 2
 _VALUE_Y = 3
 _RIGHT_MARGIN = 4
 _BADGE_GAP = 2
-_SWATCH_CX = 7
-_SWATCH_CY = 11
-_SWATCH_R = 3
 
 
 class CompressorRow(Widget):
@@ -55,7 +50,6 @@ class CompressorRow(Widget):
         panel,
         symbol: Symbol,
         label: str,
-        color: tuple[int, int, int] | None,
         name_font,
         value_font,
         parent: Widget,
@@ -64,7 +58,6 @@ class CompressorRow(Widget):
         self.symbol = symbol
         self._panel = panel
         self._label = label
-        self._color = color
         self._name_font = name_font
         self._value_font = value_font
         self._value_text = ""
@@ -108,14 +101,6 @@ class CompressorRow(Widget):
 
     def _draw(self, ctx) -> None:
         shade = INACTIVE_SHADE if self._bypassed else 1.0
-        selected = self.selected
-        if self._color is not None:
-            swatch_shade = shade if selected else min(shade, 0.55)
-            swatch = CircleGlyph(_SWATCH_R)
-            ctx.paste(
-                tint_mask(swatch.render(), shade_color(self._color, swatch_shade)),
-                (_SWATCH_CX - _SWATCH_R, _SWATCH_CY - _SWATCH_R),
-            )
         ctx.draw_text(
             (_NAME_X, _NAME_Y),
             self._label,
@@ -179,7 +164,6 @@ class CompressorRowsWidget(_ScrollContainer):
                 panel=panel,
                 symbol=sym,
                 label=label,
-                color=spec.color_for(sym),
                 name_font=name_font,
                 value_font=value_font,
                 parent=self,
