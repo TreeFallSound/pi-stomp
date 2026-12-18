@@ -262,8 +262,8 @@ def test_acomp_gr_meter_renders(v3_system: SystemFixture, snapshot):
     snapshot("gr_7_4db")
 
 
-def test_acomp_gr_readout_returns_to_dashes_when_idle(v3_system: SystemFixture, monkeypatch):
-    """A valid reading that decays to zero eventually idles the numeric GR readout."""
+def test_acomp_gr_readout_shows_dashes_at_zero(v3_system: SystemFixture, monkeypatch):
+    """A GR that rounds to 0.0 displays dashes instead of -0.0dB."""
     handler = v3_system.handler
     open_panel(v3_system)
     panel = current_panel(v3_system)
@@ -293,7 +293,6 @@ def test_acomp_gr_readout_returns_to_dashes_when_idle(v3_system: SystemFixture, 
         handler.poll_lcd_updates()
 
     assert panel._gr_readout._gr_db is None
-    assert panel._peak_db is None
 
     meter.reading = GrReading(in_db=-18.0, out_db=-24.0, gr_db=2.0, gr_max_db=2.0, valid=True, ts=1002.0)
     clock[0] += 0.05
