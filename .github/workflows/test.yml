@@ -90,7 +90,7 @@ jobs:
           fi
           git push origin "refs/tags/${tag}"
           {
-            echo "Tagged \`${tag}\` at \`${GITHUB_SHA::12}\`. Release it from pi-gen-pistomp:"
+            echo "Tagged \`${tag}\` at \`$(git rev-parse --short=12 "${tag}^{commit}")\`. Release it from pi-gen-pistomp:"
             echo
             echo "    ./scripts/update-submodules.sh debpkgs/pi-stomp ${tag}"
           } >> "$GITHUB_STEP_SUMMARY"

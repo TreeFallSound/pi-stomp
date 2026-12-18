@@ -515,7 +515,8 @@ pins a commit whose `debian/changelog` version has not been released yet.
    `CHANGELOG.md` and the version alone. `revision "Message."` writes `3.4.3-1` for a
    packaging-only change, such as a Depends bump. After editing a released section's notes,
    `sync` rewrites its Debian entry.
-3. CI's **Tag release** job tags the `main` commit `v3.4.3` (`v3.4.3-pre.1` for a pre-release).
+3. CI's **Tag release** job tags `v3.4.3` (`v3.4.3-pre.1` for a pre-release) on the first
+   `main` commit whose `debian/changelog` carries the version, even if the job runs late.
    A revision gets no tag: `v*` tags name app versions, which `git describe` reports on an
    expanded device. Tagging happens on `main`, not at `cut`, so a squash or rebase merge
    cannot leave the tag on a commit `main` never contains.

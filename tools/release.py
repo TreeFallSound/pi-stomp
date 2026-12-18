@@ -33,8 +33,9 @@ as a Depends bump. `sync` rewrites the newest release's X.Y.Z-0 entry from its
 CHANGELOG.md section, in place.
 
 Merging to main publishes nothing. CI on main tags each new release vX.Y.Z and
-each pre-release vX.Y.Z-pre.N; a revision gets no tag, since v* tags name app
-versions for `git describe`. The release happens when pi-gen-pistomp pins it:
+each pre-release vX.Y.Z-pre.N, on the main commit that added its version; a
+revision gets no tag, since v* tags name app versions for `git describe`. The
+release happens when pi-gen-pistomp pins it:
 
     ./scripts/update-submodules.sh debpkgs/pi-stomp v3.4.3
 """
@@ -375,7 +376,20 @@ def tag() -> str | None:
 
     if git("rev-parse", "-q", "--verify", f"refs/tags/{name}").returncode == 0:
         return None
-    made = git("tag", "-a", name, "-m", f"{PACKAGE} {top_entry.version}\n\n{top_entry.body}")
+    # A shallow clone's root commit appears to add every line.
+    if git("rev-parse", "--is-shallow-repository").stdout.strip() != "false":
+        raise ReleaseError("tag needs full history; fetch with fetch-depth: 0")
+    # The first main commit carrying the header, not HEAD: a run that comes late
+    # (failed tests, a cancelled run) must not tag commits merged after the cut.
+    header = f"{PACKAGE} ({top_entry.version}) {top_entry.dist};"
+    found = git(
+        "log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--format=%H",
+        "-S", header, "HEAD", "--", str(DEBIAN_CHANGELOG.relative_to(ROOT)),
+    )  # fmt: skip
+    commits = found.stdout.split()
+    if found.returncode != 0 or not commits:
+        raise ReleaseError(f"no commit on HEAD's first-parent history adds {header!r}")
+    made = git("tag", "-a", name, commits[0], "-m", f"{PACKAGE} {top_entry.version}\n\n{top_entry.body}")
     if made.returncode != 0:
         raise ReleaseError(f"git tag {name}: {made.stderr.strip()}")
     return name
@@ -401,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rev.add_argument("message")
     sub.add_parser("sync", help="rewrite the newest release's Debian entry from CHANGELOG.md")
     sub.add_parser("check", help="fail unless every version source agrees")
-    sub.add_parser("tag", help="CI on main: tag HEAD with the new version; prints the tag it made")
+    sub.add_parser("tag", help="CI on main: tag the commit that added the new version; prints the tag")
     args = parser.parse_args(argv)
 
     try:
