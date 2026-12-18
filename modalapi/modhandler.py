@@ -1967,7 +1967,9 @@ class Modhandler(Handler):
         param = self._create_audio_parameter("High Band Gain", self.audiocard.EQ_5, self.audiocard.EQ_RANGE)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
-    def audio_parameter_commit(self, symbol, value):
+    def audio_parameter_commit(self, symbol: str | None, value: float) -> None:
+        if symbol is None:
+            return
         self.audiocard.set_volume_parameter(symbol, value)
 
         # special case since VU meters need to recalibrate based on the input gain setting
