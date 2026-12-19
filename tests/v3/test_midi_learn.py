@@ -286,6 +286,44 @@ def test_v3_midi_learn_external_controller_is_refused(v3_system: SystemFixture, 
     assert not any(r.control.id == key and isinstance(r.effects[0], ParamEffect) for r in rows)
 
 
+def test_v3_midi_learn_external_expression_cc_shows_tile(
+    v3_system: SystemFixture, make_plugin, make_parameter, snapshot
+):
+    """CC 11 learned onto a parameter with no control of ours is an external pedal.
+    Its tile survives the connect-dump replay and clears when the map is removed."""
+    handler = v3_system.handler
+    ws_bridge = v3_system.ws_bridge
+    assert handler.current
+
+    gain = make_parameter("Gain", "noise", value=0.5)
+    plugin = make_plugin("noise", bypassed=False, parameters={"gain": gain})
+    handler.current.pedalboard.plugins = [plugin]
+    handler.lcd.link_data(handler.pedalboard_list, handler.current, v3_system.hw.footswitches)
+    handler.lcd.draw_main_panel()
+    snapshot("unmapped")
+
+    ws_bridge.inject("midi_map /graph/noise gain 0 11 0.0 1.0")
+    handler.poll_ws_messages()
+    key = f"noise:{gain.name}"
+    assert handler.current.analog_controllers[key].get("id") == 0
+    assert gain.binding is None
+    snapshot("mapped")
+
+    ws_bridge.inject("midi_map /graph/noise gain 0 11 0.0 1.0")
+    handler.poll_ws_messages()
+    assert key in handler.current.analog_controllers
+    snapshot("mapped")
+
+    ws_bridge.inject("param_set /graph/noise gain 0.800000")
+    handler.poll_ws_messages()
+    snapshot("pedal_moved")
+
+    ws_bridge.inject("midi_map /graph/noise gain -1 -1 0.0 1.0")
+    handler.poll_ws_messages()
+    assert key not in handler.current.analog_controllers
+    snapshot("unmapped")
+
+
 def test_v3_midi_learn_unknown_instance_is_ignored(v3_system: SystemFixture, make_plugin):
     """A midi_map for an instance we don't have is a safe no-op."""
     handler = v3_system.handler

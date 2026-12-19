@@ -253,7 +253,12 @@ class Handler(InputSink):
         # A CC with no physical control is a real external device's mapping: keep
         # its range, but adopt no binding — there is nothing here to wire.
         new_binding = binding if controller is not None else None
+        address = None if is_unmapped else binding
+        address_changed = param.midi_address != address
+        param.midi_address = address
         if param.binding == new_binding:
+            if address_changed:
+                self._rebind_pedalboard()
             return
 
         # Externally-routed controls aren't bound to plugin parameters; board
