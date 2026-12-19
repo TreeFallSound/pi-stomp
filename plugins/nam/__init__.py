@@ -97,7 +97,7 @@ def _nam_subtitle(plugin: Plugin) -> str | None:
 register(
     *NAM_URIS,
     customization=PluginCustomization(
-        tile_active_color=_NAM_YELLOW,
+        category="NAM",
         tile_border=RectBorder(
             top=_NAM_RED,
             right=_NAM_YELLOW,

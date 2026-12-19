@@ -48,3 +48,49 @@ jobs:
 
       - name: Run pyright
         run: uv run --python 3.11 pyright --warnings
+
+  release-metadata:
+    name: Release metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.1.0
+
+      - name: CHANGELOG.md, pyproject.toml, uv.lock and debian/changelog agree
+        run: uv run --no-project --python 3.11 tools/release.py check
+
+  tag-release:
+    name: Tag release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, lint, release-metadata]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: tag-release
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.1.0
+
+      - name: Tag a new release or pre-release
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tag="$(uv run --no-project --python 3.11 tools/release.py tag)"
+          if [ -z "${tag}" ]; then
+            echo "No new release version on main."
+            exit 0
+          fi
+          git push origin "refs/tags/${tag}"
+          {
+            echo "Tagged \`${tag}\` at \`$(git rev-parse --short=12 "${tag}^{commit}")\`. Release it from pi-gen-pistomp:"
+            echo
+            echo "    ./scripts/update-submodules.sh debpkgs/pi-stomp ${tag}"
+          } >> "$GITHUB_STEP_SUMMARY"

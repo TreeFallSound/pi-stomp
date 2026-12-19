@@ -34,6 +34,7 @@ rsync -az --delete \
     --exclude='.DS_Store' --exclude='.claude' --exclude='.github' \
     --exclude='typings' \
     --exclude='.git' --exclude='.gitignore' --exclude='tests' \
+    --exclude='debian' --exclude='build.sh' \
     --exclude='setup' --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' \
     --exclude='*.json' --exclude='*.toml' --exclude='*.lock' \
     --filter='protect .git-meta' \
