@@ -146,7 +146,7 @@ def _external_midi(section: v1.ExternalMidiSection) -> ExternalMidiConfig:
 def adapt(document: v1.MergedDocument) -> PedalboardConfig:
     """Apply the built-in defaults and normalise the file vocabulary."""
     file_channel = _value(document.midi_channel, 1)
-    # mod reads a channel one higher than sent, so the file value is 1-based.
+    # hardware.midi.channel shipped as 1-based; adapt it to the 0-based wire value.
     midi_channel = file_channel - 1 if file_channel > 0 else 0
     return PedalboardConfig(
         version=_value(document.version, 0.0),
