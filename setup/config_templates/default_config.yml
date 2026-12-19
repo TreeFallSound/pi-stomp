@@ -14,7 +14,6 @@ hardware:
   # midi:
   # channel: <integer>            The MIDI channel used for MIDI messages (required)
   #                               1 thru 16, matching the channel number shown by MIDI devices
-  #                               (stored internally as 0-15, so 1 sends on wire channel 0)
   midi:
    channel: 14
 
