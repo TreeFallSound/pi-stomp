@@ -1,6 +1,8 @@
 """MIDI learn in mod-ui (midi_map WS broadcast) binds a hardware control to a
 plugin parameter live, so the LCD reflects it without a pedalboard reload."""
 
+import pytest
+
 import common.util as util
 from common.contexts import ControlClass, EventKind, MidiCcEffect, ParamEffect
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
@@ -322,6 +324,25 @@ def test_v3_midi_learn_external_expression_cc_shows_tile(
     handler.poll_ws_messages()
     assert key not in handler.current.analog_controllers
     snapshot("unmapped")
+
+
+def test_v3_midi_learn_external_expression_log_bar(v3_system: SystemFixture, make_plugin):
+    """The expression tile's bar projects a logarithmic port geometrically,
+    the same way a bound analog control's or encoder's bar does."""
+    handler = v3_system.handler
+    ws_bridge = v3_system.ws_bridge
+    param = Parameter(LOG_PORT, 30.0, None, "noise")
+    plugin = make_plugin("noise", bypassed=False, parameters={"hpfreq": param})
+    handler.current.pedalboard.plugins = [plugin]
+    handler.lcd.link_data(handler.pedalboard_list, handler.current, v3_system.hw.footswitches)
+    handler.lcd.draw_main_panel()
+    ws_bridge.inject("midi_map /graph/noise hpfreq 0 11 30.0 800.0")
+    handler.poll_ws_messages()
+    assert param.binding is None
+
+    icon = next(w for w in handler.lcd.w_controls if w.object is None and w.progress is not None)
+    param.reconcile(util.from_normalized(0.5, 30.0, 800.0, True))
+    assert icon.progress == pytest.approx(0.5)
 
 
 def test_v3_midi_learn_unknown_instance_is_ignored(v3_system: SystemFixture, make_plugin):
