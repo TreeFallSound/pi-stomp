@@ -1437,6 +1437,13 @@ class Lcd:
             if control_label_fn is not None and control_param is not None and w is not None:
                 w.bind_label(control_param, control_label_fn)
 
+            # No control of ours backs this tile (an external pedal): follow the
+            # parameter mod-host echoes instead.
+            if k is not None and analog_control is None and w is not None:
+                display_param = util.DICT_GET(v, Token.PARAMETER)
+                if display_param is not None:
+                    w.bind_progress(display_param)
+
         # Rebuild path: widget create/destroy above marks regions dirty, but
         # the LCD push only fires on a refresh. Called standalone from
         # _rebind_pedalboard (midi-learn of an encoder), where there's no

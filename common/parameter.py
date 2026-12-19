@@ -156,6 +156,9 @@ class Parameter:
         self._value: float = float(value)
         self._confirmed: float = float(value)
         self.binding: str | None = binding
+        # mod-ui's "channel:controller" mapping, whether or not a control of ours
+        # owns it; binding is only the owned subset.
+        self.midi_address: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
         self.type = Type.DEFAULT
         self.enum_values: list[ScalePoint] = []
