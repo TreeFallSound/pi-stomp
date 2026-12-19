@@ -205,7 +205,7 @@ class AnalogEntry(Struct, frozen=True, forbid_unknown_fields=True):
 class MidiSection(Struct, frozen=True, forbid_unknown_fields=True):
     channel: Annotated[
         FileMidiChannel,
-        Meta(description="Global MIDI channel, 1-16; converted to the 0-based wire value"),
+        Meta(description="Global MIDI channel, 1-16"),
     ]
 
 
