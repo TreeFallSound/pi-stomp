@@ -20,6 +20,7 @@ import pygame
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+import common.util as util
 from uilib.box import Box
 from uilib.glyphs import ExpressionPedalGlyph, KnobGlyph
 from uilib.glyphs.tint import tint_mask
@@ -62,8 +63,9 @@ class Icon(TextWidget):
         Unsubscribed in destroy()."""
 
         def follow(p: "Parameter") -> None:
-            span = p.maximum - p.minimum
-            self.set_progress((p.value - p.minimum) / span if span > 0 else None)
+            self.set_progress(
+                util.to_normalized(p.value, p.minimum, p.maximum, p.is_logarithmic)
+            )
 
         follow(param)
         self._progress_unsub = param.subscribe(follow)
