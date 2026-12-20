@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - Turning a MIDI-bound encoder quickly no longer loses movement to late MIDI feedback. An older echo no longer rewinds the parameter or hides a different MOD-UI edit that arrives in the same update batch.
+- Reversing NAV while it is still catching up no longer cancels queued turns.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed

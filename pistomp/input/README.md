@@ -164,4 +164,4 @@ So `PanelStack.propagate_dirty` always composes the change to its in-memory surf
 
 Each LCD driver answers `transfer_ms` from its own SPI clock (`LcdIli9341` from `baudrate`, the emulator's `LcdPygame` from `spi_hz`); the `LcdBase` default is 0 (stub LCDs are free → always inline). **A faster SPI clock means cheaper transfers, so more interstitial frames clear the budget and get drawn** — exactly the "draw more when we can afford it" goal.
 
-The nav encoder is capped at one detent per tick (`max_drain=1` in `pistomptre.init_encoders`); tweak encoders keep the default 8. So `enc_step` applies one selector step per detent and the small-clip gate paces the scan naturally — no separate queue or divisor override. Fullscreen plugin panels still drop `lcd_poll_divisor` to 1 so their coalesced redraws flush promptly.
+NAV queues detents in order and drains one per tick (`max_drain=1` in `pistomptre.init_encoders`), so reversing does not cancel queued selector steps. Tweak encoders still batch up to eight net detents per tick. Fullscreen plugin panels drop `lcd_poll_divisor` to 1 so their coalesced redraws flush promptly.

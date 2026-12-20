@@ -75,6 +75,26 @@ def test_v3_encoder_id_type_mapping(v3_system: SystemFixture):
 
 
 # ---------------------------------------------------------------------------
+# NAV detents are applied in order, even if the player reverses before a drain.
+# ---------------------------------------------------------------------------
+
+
+def test_nav_drain_keeps_queued_reversals_in_order(v3_system: SystemFixture, monkeypatch):
+    nav = next(e for e in v3_system.hw.encoders if e.type == ControlType.NAV)
+    encoder = nav._hw_encoder
+    detents = iter((1, 1, -1, -1, 1))
+    monkeypatch.setattr(encoder, "_process_gpios", lambda: next(detents))
+
+    encoder._gpio_callback(None)
+    encoder._gpio_callback(None)
+    assert encoder.read_rotary() == 1
+
+    for _ in range(3):
+        encoder._gpio_callback(None)
+    assert [encoder.read_rotary() for _ in range(5)] == [1, -1, -1, 1, 0]
+
+
+# ---------------------------------------------------------------------------
 # Gap 1 — main-panel tweak encoders emit an absolute MIDI CC
 # ---------------------------------------------------------------------------
 

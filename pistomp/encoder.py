@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 import threading
 from typing import Any
 
@@ -25,7 +26,7 @@ class Encoder:
     """Pure hardware quadrature decoder. Owns GPIO pins and direction state.
     No controller concerns (no sink, no quantizer, no parameter).
 
-    Public API: read_rotary() -> int (returns accumulated direction, clears accumulator).
+    Public API: read_rotary() -> int (drains signed detents).
     """
 
     # Default per-tick detent cap. Tweak encoders coalesce fast spins (8);
@@ -43,6 +44,7 @@ class Encoder:
         self.prevNextCode = 0
         self.store = 0
         self.direction = 0
+        self._ordered_detents: deque[int] | None = deque() if max_drain == 1 else None
         # 16 grey codes; 1 = valid transition, 0 = bounce.
         self.rot_enc_table = [0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0]
 
@@ -87,15 +89,16 @@ class Encoder:
         d = self._process_gpios()
         if d != 0:
             with self._lock:
-                self.direction += d
+                if self._ordered_detents is None:
+                    self.direction += d
+                else:
+                    self._ordered_detents.append(d)
 
     def read_rotary(self) -> int:
-        """Return accumulated direction since the last call, capped to ±max_drain.
-
-        Drains the accumulator (up to max_drain) so that fast spins deliver a
-        batched count in one EncoderEvent rather than ±1 per tick.
-        Returns 0 when no ISR edges have fired since the last call.
-        """
+        """Drain one ordered detent, or batch the net rotation up to max_drain."""
+        if self._ordered_detents is not None:
+            with self._lock:
+                return self._ordered_detents.popleft() if self._ordered_detents else 0
         if self.direction != 0:
             with self._lock:
                 if self.direction > 0:
