@@ -23,6 +23,7 @@ from enum import Enum
 from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING
 import json
 import math
+import time
 import common.util as util
 
 if TYPE_CHECKING:
@@ -161,7 +162,7 @@ class Parameter:
         # record the value they sent; an echo of an older generation is an
         # acknowledgement of work already superseded, not a new state.
         self._generation: int = 0
-        self._pending_echoes: deque[tuple[int, float]] = deque(maxlen=128)
+        self._pending_echoes: deque[tuple[float, int, float]] = deque(maxlen=128)
         self.binding: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
         self.type = Type.DEFAULT
@@ -239,12 +240,22 @@ class Parameter:
         self._notify_committed()
         return True
 
+    @property
+    def has_pending_echoes(self) -> bool:
+        return bool(self._pending_echoes)
+
     def expect_echo(self, value: float) -> None:
         """Record a value an echo-producing transport just sent for this edit."""
-        self._pending_echoes.append((self._generation, float(value)))
+        # Value-only matching must not reserve a CC value indefinitely.
+        self._pending_echoes.append((time.monotonic() + 0.25, self._generation, value))
 
     def _consume_own_echo(self, value: float) -> int | None:
-        for i, (generation, expected) in enumerate(self._pending_echoes):
+        if not self._pending_echoes:
+            return None
+        now = time.monotonic()
+        while self._pending_echoes and self._pending_echoes[0][0] <= now:
+            self._pending_echoes.popleft()
+        for i, (_, generation, expected) in enumerate(self._pending_echoes):
             if math.isclose(expected, value, rel_tol=1e-5, abs_tol=1e-4):
                 for _ in range(i + 1):
                     self._pending_echoes.popleft()
