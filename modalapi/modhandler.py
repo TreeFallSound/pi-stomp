@@ -1001,11 +1001,15 @@ class Modhandler(Handler):
         self.bind_current_pedalboard()
         self.lcd.draw_main_panel()
 
+    def _has_pending_echoes(self, msg: ParamSetMessage) -> bool:
+        if self._current is None:
+            return False
+        plugin = self._current.pedalboard.find_plugin(msg.instance)
+        param = plugin.parameters.get(msg.symbol) if plugin is not None else None
+        return param is not None and param.has_pending_echoes
+
     def poll_ws_messages(self):
-        """Drain inbound WS messages (fast ~10ms cadence). Main-thread only.
-        Must not touch next_pedalboard_preset_index (owned by the file-watch path).
-        A drain's param_set burst collapses to the last per (instance, symbol)
-        before dispatch, so a fast scrub repaints once, not once per echo."""
+        """Drain inbound WS messages on the main thread without advancing file watches."""
         raw = self.ws_bridge.get_received_messages()
         parsed: list[WebSocketMessage] = []
         for msg in raw:
@@ -1013,7 +1017,7 @@ class Modhandler(Handler):
                 parsed.append(parse_message(msg))
             except Exception as e:
                 logging.error(f"Error parsing WebSocket message '{msg}': {e}")
-        for msg in coalesce_param_sets(parsed):
+        for msg in coalesce_param_sets(parsed, self._has_pending_echoes):
             try:
                 self._handle_ws_message(msg)
             except Exception as e:
