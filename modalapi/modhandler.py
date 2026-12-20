@@ -58,7 +58,7 @@ from common.contexts import (
     RelayEffect,
     TapTempoEffect,
 )
-from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
+from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
 from common.param_source import ParamSink
 from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
 from modalapi.plugin import Plugin
@@ -1306,8 +1306,18 @@ class Modhandler(Handler):
         """Publish the parameter (to MOD-UI or anything else) via MIDI CC."""
         if self._is_pedalboard_loading:
             return False
-        self._emit_midi(controller, controller.to_midi(param.value))
+        cc = controller.to_midi(param.value)
+        self._emit_midi(controller, cc)
+        param.expect_echo(self._echoed_value(param, cc))
         return True
+
+    @staticmethod
+    def _echoed_value(param: Parameter, cc: int) -> float:
+        """The value mod-host maps this CC back onto (effects.c ComputeValueFromMidi)."""
+        value = util.from_normalized(cc / 127.0, param.minimum, param.maximum, param.is_logarithmic)
+        if param.type == Type.INTEGER:
+            value = round(value)
+        return float(value)
 
     def _publish_switch_cc(self, fs: Footswitch, param: Parameter) -> bool:
         """A switch's CC has two codes, so it carries only the two ends of the

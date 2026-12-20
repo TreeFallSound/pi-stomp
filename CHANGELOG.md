@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
 
+### Fixed
+- Turning a MIDI-bound encoder quickly no longer loses movement: an echo of an earlier turn no longer rewinds the LCD, the parameter dialog, or the value the next turn starts from. External edits still apply.
+
 ## [v3.4.2] - 2026-12-18
 ### Changed
 - The System menu is a grid of tiles: Tuner, Banks, Boards, Backup, the audio card, Capture (NAM Capture), Recovery and About, over Reboot · Shut down · Close. It opens on Close; one detent back is Shut down, one forward is Tuner. Backup dims with no USB stick, and says so when opened. When updates are waiting, Recovery shows the updates icon in blue, and its label alternates between Recovery and Updates while it is selected. Recovery is absent when pistomp-recovery is not installed.
