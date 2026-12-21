@@ -453,17 +453,17 @@ def test_v3_midi_unlearn_updates_open_parameter_dialog_badge(v3_system: SystemFi
 
     dialog = lcd.open_parameter_editor(EditContext(gain, handler.parameter_ui_value_commit))
     assert isinstance(dialog, Parameterdialog)
-    assert dialog._tweak_id == 1
+    assert dialog._badge is not None and dialog._badge.char == "1"
 
     ws_bridge.inject("midi_map /graph/noise gain -1 -1 0.0 1.0")
     handler.poll_ws_messages()
     handler.poll_lcd_updates()
-    assert dialog._tweak_id is None
+    assert dialog._badge is None
 
     ws_bridge.inject(learn)
     handler.poll_ws_messages()
     handler.poll_lcd_updates()
-    assert dialog._tweak_id == 1
+    assert dialog._badge is not None and dialog._badge.char == "1"
 
 
 def test_v3_midi_learn_reroutes_an_already_bound_pedalboard(v3_system: SystemFixture, make_plugin, make_parameter):

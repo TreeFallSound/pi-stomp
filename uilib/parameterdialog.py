@@ -25,20 +25,10 @@ from uilib.image import ImageWidget
 from uilib.misc import InputEvent, WidgetAlign, get_text_size
 from uilib.text import TextWidget
 from uilib.widget import Widget
-from common.contexts import (
-    BindingDecl,
-    ContextKind,
-    ContextRef,
-    ControlClass,
-    ControlRef,
-    EventKind,
-    ParamEffect,
-)
 import common.util as util
-from common.parameter import Parameter, Symbol
+from common.parameter import Parameter
 from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
-from pistomp.input.dispatch import resolve_local, fire
-from pistomp.input.event import ControllerEvent, EncoderEvent
+from uilib.panel import Panel
 
 from collections.abc import Callable
 from functools import lru_cache
@@ -122,6 +112,7 @@ class Parameterdialog(Dialog):
         title: str | None = None,
         title_font=None,
         timeout=None,
+        inherit_panel: Panel | None = None,
         **kwargs,
     ):
         self._init_attrs(Widget.INH_ATTRS, kwargs)
@@ -130,7 +121,7 @@ class Parameterdialog(Dialog):
         self.edit_context = edit_context
         self.parameter = edit_context.parameter
         self.minimum, self.maximum = edit_context.extents
-        self._tweak_id: int | None = None
+        self.inherit_panel = inherit_panel
         self.steps = ParameterSteps.for_parameter(self.parameter, (self.minimum, self.maximum))
 
         self.timeout = timeout
@@ -301,9 +292,7 @@ class Parameterdialog(Dialog):
         ctx.paste(self._badge.render(), (4, 4))
 
     def set_tweak_badge(self, tweak_id: int | None, badge: BadgeGlyph | None) -> None:
-        """Record the badged tweak encoder id and paint its glyph. `tweak_id`
-        is the 1/2/3 the binding table keys on; the glyph is purely visual."""
-        self._tweak_id = tweak_id
+        """Paint the effective tweak encoder's glyph."""
         self.set_badge(badge)
 
     def reset_timeout(self):
@@ -352,44 +341,6 @@ class Parameterdialog(Dialog):
         # cost one render + LCD push per detent. `multiplier` is the encoder's
         # speed factor, which the nav path otherwise discards.
         self.parameter_value_change(1 if direction > 0 else -1, count, multiplier)
-        return True
-
-    # ── table-driven tweak routing ────────────────────────────────────────
-    # A tweak turn while this dialog is the top of the stack must edit the
-    # dialog's parameter, not the tweak's pedalboard-bound parameter beneath
-    # (the leak via Modhandler._handle_encoder — see input/README.md). We
-    # declare a PANEL row for the badged tweak so the binding table resolves
-    # it here, same shape as PluginPanel/ParameterWindow.
-
-    def declare_bindings(self) -> tuple[BindingDecl, ...]:
-        if self._tweak_id is None:
-            return ()
-        return (
-            BindingDecl(
-                control=ControlRef(cls=ControlClass.TWEAK, id=self._tweak_id),
-                event_kind=EventKind.ROTATE,
-                effects=(ParamEffect(plugin=None, symbol=self.parameter.symbol, commit=False),),
-                context=ContextRef(kind=ContextKind.PANEL, name="parameter_dialog"),
-            ),
-        )
-
-    def on_event(self, event: ControllerEvent) -> bool:
-        if not isinstance(event, EncoderEvent):
-            return False
-        rows = self.declare_bindings()
-        control_id = event.controller.id
-        for cls in (ControlClass.TWEAK, ControlClass.VOLUME):
-            decl = resolve_local(rows, ControlRef(cls=cls, id=control_id), EventKind.ROTATE)
-            if decl is not None:
-                return fire(decl, self, event)
-        return False
-
-    def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
-        # The dialog edits a single parameter; the ParamEffect carries its
-        # symbol. Forward to the same step+commit path NAV uses.
-        if symbol != self.parameter.symbol:
-            return False
-        self.parameter_value_change(1 if rotations > 0 else -1, abs(rotations), multiplier)
         return True
 
     def pop(self):

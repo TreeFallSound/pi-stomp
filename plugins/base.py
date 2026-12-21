@@ -57,14 +57,13 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Generic, TypeVar
 
-from common.contexts import ControlClass, ControlRef, EventKind
 from common.param_roles import ParamRole
 from common.param_source import ParamSource
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from common.parameter_editing import ParameterSteps, effective_multiplier
 from modalapi.plugin import Plugin
 from pistomp.controller import ControlType
-from pistomp.input.dispatch import MultiSelectable, Selectable, fire, resolve_local
+from pistomp.input.dispatch import MultiSelectable, Selectable, fire, resolve_encoder
 from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent, SwitchEventKind
 from pistomp.handler import Handler
 from uilib.glyphs.badge import BadgeGlyph
@@ -205,13 +204,11 @@ class PluginPanel(Panel, Generic[TState], ABC):
             return True
         if not isinstance(event, EncoderEvent):
             return False
-        rows = self.declare_bindings()
-        control_id = event.controller.id
-        for cls in (ControlClass.TWEAK, ControlClass.VOLUME):
-            decl = resolve_local(rows, ControlRef(cls=cls, id=control_id), EventKind.ROTATE)
-            if decl is not None:
-                return fire(decl, self, event)
-        return False
+        decl = resolve_encoder(self.declare_bindings(), event.controller)
+        return fire(decl, self, event) if decl is not None else False
+
+    def parameter_for_symbol(self, symbol: Symbol) -> Parameter | None:
+        return self.plugin.parameters.get(symbol)
 
     def _open_editor_for_selection(self) -> bool:
         """NAV CLICK on the current selection: open whatever editor the

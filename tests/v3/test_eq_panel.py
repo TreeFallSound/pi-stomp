@@ -20,6 +20,7 @@ from pistomp.input.event import EncoderEvent
 from plugins.fil4 import FIL4_MONO_URI
 from plugins.fil4.band_spec import BAND_SPECS, PLUGIN_ENABLE_SYM
 from plugins.fil4.panel import Fil4Panel
+from rtmidi.midiconstants import CONTROL_CHANGE
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
 from common.parameter import BYPASS_SYMBOL, PortInfo, Symbol
@@ -136,6 +137,54 @@ def long_press(handler) -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_eq_submenu_blocks_underlying_band_tweaks(v3_system: SystemFixture, nav_handler):
+    from uilib.parameterdialog import Parameterdialog
+
+    handler = v3_system.handler
+    plugin = open_eq(v3_system)
+    eq = handler.lcd.pstack.current
+    nav(nav_handler, 2)
+    gain = plugin.parameters[Symbol("gain1")]
+    freq = plugin.parameters[Symbol("freq1")]
+    initial_gain, initial_freq = gain.value, freq.value
+    enc1 = next(enc for enc in v3_system.hw.encoders if enc.id == 1)
+    enc2 = next(enc for enc in v3_system.hw.encoders if enc.id == 2)
+
+    nav_click(handler, long=True)
+    submenu = handler.lcd.pstack.current
+    handler.handle(EncoderEvent(controller=enc1, rotations=1))
+    assert gain.value > initial_gain
+    v3_system.hw.midiout.send_message.reset_mock()
+    enc2.refresh(1)
+    v3_system.hw.midiout.send_message.assert_called_once()
+    assert v3_system.hw.midiout.send_message.call_args[0][0][:2] == [enc2.midi_channel | CONTROL_CHANGE, enc2.midi_CC]
+    assert freq.value == initial_freq
+    assert handler.lcd.pstack.current is submenu
+
+    short_press(handler)
+    gain_dialog = handler.lcd.pstack.current
+    assert isinstance(gain_dialog, Parameterdialog)
+    gain_before = gain.value
+    handler.handle(EncoderEvent(controller=enc1, rotations=1))
+    assert gain.value > gain_before
+    v3_system.hw.midiout.send_message.reset_mock()
+    enc2.refresh(1)
+    v3_system.hw.midiout.send_message.assert_called_once()
+    assert v3_system.hw.midiout.send_message.call_args[0][0][:2] == [enc2.midi_channel | CONTROL_CHANGE, enc2.midi_CC]
+    assert freq.value == initial_freq
+    assert handler.lcd.pstack.current is gain_dialog
+
+    short_press(handler)
+    assert handler.lcd.pstack.current is submenu
+    nav(nav_handler, 3)
+    short_press(handler)
+    assert handler.lcd.pstack.current is eq
+    v3_system.hw.midiout.send_message.reset_mock()
+    enc2.refresh(1)
+    assert freq.value > initial_freq
+    v3_system.hw.midiout.send_message.assert_not_called()
+ 
+ 
 def test_eq_initial_render(v3_system: SystemFixture, snapshot):
     """Panel opens with HP selected, neutral curve, no chrome highlighted."""
     open_eq(v3_system)

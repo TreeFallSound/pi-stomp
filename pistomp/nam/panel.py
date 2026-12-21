@@ -345,8 +345,28 @@ class NamCapturePanel(Panel):
         self._duration = wav_duration(reamp_wav)
         self._max_out_db: float = 0  # works for the sweep file we have
         self._muted: bool = False
-        self._gain_val: float = -10.0
-        self._vol_val: float = -3.0
+        self._audio_parameters = {
+            Symbol("CAPTURE_VOLUME"): Parameter(
+                PortInfo(
+                    name="Input Gain",
+                    symbol="CAPTURE_VOLUME",
+                    ranges={"minimum": -19.75, "maximum": 12.0},
+                    units={"symbol": "dB"},
+                ),
+                -10.0,
+                None,
+            ),
+            Symbol("MASTER"): Parameter(
+                PortInfo(
+                    name="Output Volume",
+                    symbol="MASTER",
+                    ranges={"minimum": -25.75, "maximum": self._max_out_db},
+                    units={"symbol": "dB"},
+                ),
+                -3.0,
+                None,
+            ),
+        }
         self._saved_gain: float | None = None
         self._saved_vol: float | None = None
 
@@ -543,8 +563,10 @@ class NamCapturePanel(Panel):
 
     def destroy(self) -> None:
         if self._handler is not None:
-            self._handler.settings.set_setting(Token.NAM_CAPTURE_GAIN, self._gain_val)
-            self._handler.settings.set_setting(Token.NAM_OUTPUT_VOL, self._vol_val)
+            self._handler.settings.set_setting(
+                Token.NAM_CAPTURE_GAIN, self._audio_parameters[Symbol("CAPTURE_VOLUME")].value
+            )
+            self._handler.settings.set_setting(Token.NAM_OUTPUT_VOL, self._audio_parameters[Symbol("MASTER")].value)
             if self._saved_gain is not None:
                 self._handler.audio_parameter_commit(self._handler.audiocard.CAPTURE_VOLUME, self._saved_gain)
             if self._saved_vol is not None:
@@ -628,37 +650,30 @@ class NamCapturePanel(Panel):
         self._nudge_audio(symbol == "CAPTURE_VOLUME", int(round(rotations * multiplier)))
         return True
 
+    def audio_parameter(self, symbol: Symbol) -> Parameter | None:
+        return self._audio_parameters.get(symbol)
+
     def _open_editor_for_selection(self) -> bool:
-        """NAV CLICK on the gain/vol knob: not a PluginPanel, so open a
-        synthetic-Parameter audio dialog instead of an LV2 one. Only
-        meaningful in IDLE — same gate declare_bindings() applies to the
-        Tweak encoders for these same two symbols."""
+        """Open the selected audio parameter in IDLE."""
         if self._handler is None or self._engine.state != CaptureState.IDLE:
             return False
         sel = self.sel_ref
         symbol = sel.symbol_for(ParamRole.GENERIC) if isinstance(sel, Selectable) else None
-        if symbol not in ("CAPTURE_VOLUME", "MASTER"):
+        param = self.audio_parameter(symbol) if symbol is not None else None
+        if param is None:
             return False
-        is_gain = symbol == "CAPTURE_VOLUME"
-        name = "Input Gain" if is_gain else "Output Volume"
-        value = self._gain_val if is_gain else self._vol_val
-        minimum = -19.75 if is_gain else -25.75
-        maximum = 12.0 if is_gain else self._max_out_db
-        info = PortInfo(name=name, symbol=symbol, ranges={"minimum": minimum, "maximum": maximum})
-        param = Parameter(info, value, None)
-        param.unit_symbol = "dB"
-        self._handler.open_audio_parameter_dialog(param, self._commit_audio_dialog_value)
+        self._handler.open_audio_parameter_dialog(param, self._commit_audio_value)
         return True
 
-    def _commit_audio_dialog_value(self, symbol: str, value: float) -> None:
-        if self._handler is None or symbol not in ("CAPTURE_VOLUME", "MASTER"):
+    def _commit_audio_value(self, symbol: str, value: float) -> None:
+        param = self.audio_parameter(Symbol(symbol))
+        if self._handler is None or param is None:
             return
+        param.commit(value, None)
         if symbol == "CAPTURE_VOLUME":
-            self._gain_val = value
             self._handler.audio_parameter_commit(self._handler.audiocard.CAPTURE_VOLUME, value)
             self._knob_gain.set_value(value)
         else:
-            self._vol_val = value
             self._handler.audio_parameter_commit(self._handler.audiocard.MASTER, value)
             self._knob_vol.set_value(value)
 
@@ -928,15 +943,10 @@ class NamCapturePanel(Panel):
         """
         if self._handler is None:
             return
-        step_size = 31.75 / 256.0
-        if is_gain:
-            self._gain_val = max(-19.75, min(12.0, self._gain_val + steps * step_size))
-            self._handler.audio_parameter_commit(self._handler.audiocard.CAPTURE_VOLUME, self._gain_val)
-            self._knob_gain.set_value(self._gain_val)
-        else:
-            self._vol_val = max(-25.75, min(self._max_out_db, self._vol_val + steps * step_size))
-            self._handler.audio_parameter_commit(self._handler.audiocard.MASTER, self._vol_val)
-            self._knob_vol.set_value(self._vol_val)
+        symbol = Symbol("CAPTURE_VOLUME" if is_gain else "MASTER")
+        param = self._audio_parameters[symbol]
+        value = max(param.minimum, min(param.maximum, param.value + steps * (31.75 / 256.0)))
+        self._commit_audio_value(symbol, value)
 
     def _init_knob_values(self) -> None:
         """Snapshot HW levels, then apply persisted NAM levels (defaults -10 dB)."""
@@ -946,16 +956,18 @@ class NamCapturePanel(Panel):
             hw_vol = ac.get_volume_parameter(ac.MASTER)
             self._saved_gain = hw_gain if hw_gain != 0.0 else -10.0
             self._saved_vol = hw_vol if hw_vol != 0.0 else -10.0
-            self._gain_val = self._handler.settings.get_setting(Token.NAM_CAPTURE_GAIN) or -10.0
-            self._vol_val = min(
+            gain = self._handler.settings.get_setting(Token.NAM_CAPTURE_GAIN) or -10.0
+            vol = min(
                 self._max_out_db,
                 self._handler.settings.get_setting(Token.NAM_OUTPUT_VOL) or -3.0,
             )
-            self._handler.audio_parameter_commit(ac.CAPTURE_VOLUME, self._gain_val)
-            self._handler.audio_parameter_commit(ac.MASTER, self._vol_val)
+            self._audio_parameters[Symbol("CAPTURE_VOLUME")].reconcile(gain)
+            self._audio_parameters[Symbol("MASTER")].reconcile(vol)
+            self._handler.audio_parameter_commit(ac.CAPTURE_VOLUME, gain)
+            self._handler.audio_parameter_commit(ac.MASTER, vol)
         self._refresh_knob_values()
 
     def _refresh_knob_values(self) -> None:
         """Update knob display from tracked values (no hardware read)."""
-        self._knob_gain.set_value(self._gain_val)
-        self._knob_vol.set_value(self._vol_val)
+        self._knob_gain.set_value(self._audio_parameters[Symbol("CAPTURE_VOLUME")].value)
+        self._knob_vol.set_value(self._audio_parameters[Symbol("MASTER")].value)

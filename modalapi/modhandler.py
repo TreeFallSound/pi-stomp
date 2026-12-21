@@ -116,6 +116,8 @@ from pistomp.encoder_controller import (
 )
 from pistomp.footswitch import Footswitch
 from pistomp.footswitch_chords import FootswitchChords
+from pistomp.input.dispatch import resolve_encoder, target_symbols
+from uilib.panel import Panel
 from pistomp.input.event import (
     AnalogEvent,
     ControllerEvent,
@@ -344,7 +346,12 @@ class Modhandler(Handler):
         Returns True if handled."""
         if self._lcd is not None and self._lcd.handle(event):
             return True
-        if self._fire_blend_row(event):
+        if isinstance(event, EncoderEvent):
+            panel = self._lcd.rotation_panel() if self._lcd is not None else None
+            _, _, blend, _ = self.encoder_route(event.controller, panel)
+            if blend is not None and blend.handle_event(event):
+                return True
+        elif self._fire_blend_row(event):
             return True
         match event:
             case EncoderEvent():
@@ -354,6 +361,30 @@ class Modhandler(Handler):
             case SwitchEvent():
                 return self._handle_switch(event)
         return False
+
+    def encoder_route(
+        self, controller: Controller, panel: Panel | None
+    ) -> tuple[Panel | None, BindingDecl | None, InputController | None, tuple[Parameter, ...]]:
+        if controller.type == ControlType.NAV:
+            return None, None, None, ()
+        decl = resolve_encoder(panel.declare_bindings(), controller) if panel is not None else None
+        targets: list[Parameter] = []
+        if decl is not None and panel is not None:
+            for symbol, audio in target_symbols(decl, panel.sel_ref):
+                target = panel.audio_parameter(symbol) if audio else panel.parameter_for_symbol(symbol)
+                if target is not None:
+                    targets.append(target)
+        blend = None
+        if controller.midi_CC is not None:
+            control = ControlRef(cls=ControlClass.ANALOG, id=f"{controller.midi_channel}:{controller.midi_CC}")
+            stack = ContextStack(layers=[*self._controller_manager.effective_table.layers, self._blend_layer])
+            winner = stack.resolve(control, EventKind.ROTATE)
+            if winner is not None and winner.effects and isinstance(winner.effects[0], BlendEffect):
+                input_controller = winner.effects[0].input_controller
+                assert isinstance(input_controller, InputController)
+                if input_controller.controlled_input is controller:
+                    blend = input_controller
+        return panel, decl, blend, tuple(targets)
 
     def _fire_blend_row(self, event: ControllerEvent) -> bool:
         """Resolve the effective table (pedalboard + blend layers) for this
@@ -405,7 +436,7 @@ class Modhandler(Handler):
             new_value = ParameterSteps.for_parameter(c.parameter).move(delta)
             c.parameter.commit(new_value, self._sink_for(c.parameter))
             context = EditContext(c.parameter, lambda p, value: self.audio_parameter_commit(p.symbol, value))
-            d = self.lcd.open_audio_parameter_dialog(context)
+            d = self.lcd.open_audio_parameter_dialog(context, inherit=False)
             if d is not None:
                 d.update_value(c.parameter.value)
             return True
@@ -608,7 +639,7 @@ class Modhandler(Handler):
 
     def open_audio_parameter_dialog(self, parameter: Parameter, commit_callback: Callable[[str, float], None]) -> None:
         context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
-        self.lcd.open_audio_parameter_dialog(context)
+        self.lcd.open_audio_parameter_dialog(context, inherit=True)
 
     def poll_controls(self):
         if self.hardware:
@@ -1871,7 +1902,7 @@ class Modhandler(Handler):
         if parameter is None:
             return
         context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
-        d = self.lcd.open_audio_parameter_dialog(context)
+        d = self.lcd.open_audio_parameter_dialog(context, inherit=False)
         if d is None or direction is None:
             return
         step = (parameter.maximum - parameter.minimum) / 127.0

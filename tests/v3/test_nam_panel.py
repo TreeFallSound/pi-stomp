@@ -7,8 +7,13 @@ from unittest.mock import patch
 
 import pytest
 
+from common.parameter import Symbol
+from pistomp.input.event import EncoderEvent
 from pistomp.nam.engine import CaptureState
 from pistomp.nam.panel import NamCapturePanel
+from tests.v3.nav_helpers import nav_click, nav_step
+from uilib.dialog import ConfirmDialog
+from uilib.parameterdialog import Parameterdialog
 
 
 @pytest.fixture(autouse=True)
@@ -144,6 +149,122 @@ class TestNamPanelSnapshot:
         snapshot("aborted")
 
 
+@pytest.mark.parametrize(
+    ("symbol", "selection", "encoder_id", "other_symbol", "other_id"),
+    [
+        ("CAPTURE_VOLUME", 1, 2, "MASTER", 3),
+        ("MASTER", 2, 3, "CAPTURE_VOLUME", 2),
+    ],
+)
+def test_audio_dialog_tracks_tweaks_and_nav(
+    v3_system, symbol: str, selection: int, encoder_id: int, other_symbol: str, other_id: int
+):
+    handler = v3_system.handler
+    with (
+        patch.object(NamCapturePanel, "_create_engine", return_value=_FakeEngine()),
+        patch("pistomp.nam.panel.wav_duration", return_value=190.0),
+    ):
+        panel = NamCapturePanel(output_dir="/tmp", on_dismiss=lambda: None, handler=handler)
+    handler.lcd.pstack.push_panel(panel)
+    panel.tick()
+    param = panel.audio_parameter(Symbol(symbol))
+    other = panel.audio_parameter(Symbol(other_symbol))
+    assert param is not None and other is not None
+
+    nav_step(handler, selection)
+    nav_click(handler)
+    dialog = handler.lcd.pstack.current
+    assert isinstance(dialog, Parameterdialog)
+    assert dialog.parameter is param
+
+    encoder = next(enc for enc in handler.hardware.encoders if enc.id == encoder_id)
+    other_encoder = next(enc for enc in handler.hardware.encoders if enc.id == other_id)
+    initial = param.value
+    other_initial = other.value
+    with patch.object(handler, "audio_parameter_commit", wraps=handler.audio_parameter_commit) as commit:
+        handler.handle(EncoderEvent(controller=other_encoder, rotations=1))
+        assert other.value == pytest.approx(other_initial + 31.75 / 256.0)
+        assert param.value == initial
+        assert dialog.last_param_value == initial
+
+        handler.handle(EncoderEvent(controller=encoder, rotations=1))
+        assert param.value == pytest.approx(initial + 31.75 / 256.0)
+        assert dialog.last_param_value == param.value
+        assert dialog.w_value is not None
+        assert dialog.w_value.text == param.format(param.value)
+        card_symbol = handler.audiocard.CAPTURE_VOLUME if symbol == "CAPTURE_VOLUME" else handler.audiocard.MASTER
+        commit.assert_called_with(card_symbol, param.value)
+
+        expected = dialog.steps.values[min(dialog.steps.index + 1, len(dialog.steps.values) - 1)]
+        nav_step(handler, 1)
+        assert param.value == expected
+        assert dialog.last_param_value == expected
+        commit.assert_called_with(card_symbol, expected)
+
+    nav_click(handler)
+    assert handler.lcd.pstack.current is panel
+    knob = panel._knob_gain if symbol == "CAPTURE_VOLUME" else panel._knob_vol
+    assert knob.value == param.value
+    nav_click(handler)
+    reopened = handler.lcd.pstack.current
+    assert isinstance(reopened, Parameterdialog)
+    assert reopened.parameter is param
+    assert reopened.last_param_value == param.value
+
+
+def test_audio_parameters_initialize_persist_and_restore(v3_system):
+    import common.token as Token
+
+    handler = v3_system.handler
+    card = handler.audiocard
+    stored = {Token.NAM_CAPTURE_GAIN: -8.0, Token.NAM_OUTPUT_VOL: -5.0}
+    hardware = {card.CAPTURE_VOLUME: -12.0, card.MASTER: -15.0}
+    with (
+        patch.object(NamCapturePanel, "_create_engine", return_value=_FakeEngine()),
+        patch("pistomp.nam.panel.wav_duration", return_value=190.0),
+        patch.object(handler.settings, "get_setting", side_effect=stored.get),
+        patch.object(handler.settings, "set_setting") as save,
+        patch.object(card, "get_volume_parameter", side_effect=hardware.get),
+        patch.object(handler, "audio_parameter_commit") as commit,
+    ):
+        panel = NamCapturePanel(output_dir="/tmp", on_dismiss=lambda: None, handler=handler)
+        gain = panel.audio_parameter(Symbol("CAPTURE_VOLUME"))
+        volume = panel.audio_parameter(Symbol("MASTER"))
+        assert gain is not None and volume is not None
+        assert gain.value == -8.0
+        assert volume.value == -5.0
+        commit.assert_any_call(card.CAPTURE_VOLUME, -8.0)
+        commit.assert_any_call(card.MASTER, -5.0)
+
+        handler.lcd.pstack.push_panel(panel)
+        panel.edit_symbol(Symbol("CAPTURE_VOLUME"), 2)
+        panel._commit_audio_value("MASTER", -7.0)
+        handler.lcd.pstack.pop_panel(panel)
+
+        save.assert_any_call(Token.NAM_CAPTURE_GAIN, -8.0 + 2 * (31.75 / 256.0))
+        save.assert_any_call(Token.NAM_OUTPUT_VOL, -7.0)
+        commit.assert_any_call(card.CAPTURE_VOLUME, -12.0)
+        commit.assert_any_call(card.MASTER, -15.0)
+
+
+@pytest.mark.parametrize("state", [CaptureState.CAPTURING, CaptureState.DONE, CaptureState.ABORTED, CaptureState.FAILED])
+def test_audio_tweak_state_gates(v3_system, state: CaptureState):
+    handler = v3_system.handler
+    engine = _FakeEngine(state)
+    with (
+        patch.object(NamCapturePanel, "_create_engine", return_value=engine),
+        patch("pistomp.nam.panel.wav_duration", return_value=190.0),
+    ):
+        panel = NamCapturePanel(output_dir="/tmp", on_dismiss=lambda: None, handler=handler)
+    param = panel.audio_parameter(Symbol("CAPTURE_VOLUME"))
+    assert param is not None
+    value = param.value
+    encoder = next(enc for enc in handler.hardware.encoders if enc.id == 2)
+    handled = panel.on_event(EncoderEvent(controller=encoder, rotations=1))
+    assert handled is (state != CaptureState.FAILED)
+    assert param.value == value
+
+
 # ---------------------------------------------------------------------------
 # Lifecycle tests
 # ---------------------------------------------------------------------------
@@ -267,6 +388,33 @@ class TestCaptureSessionSilence:
         decay = int(frames * (96000 / 96000))
         session._silent_frames = max(0, session._silent_frames - decay)
         assert session._silent_frames == 23520
+
+
+def test_confirmation_routes_tweak_to_pedalboard_not_nam(v3_system):
+    handler = v3_system.handler
+    handler.bind_current_pedalboard()
+    engine = _FakeEngine(CaptureState.CAPTURING)
+    panel = _make_panel(engine)
+    handler.lcd.pstack.push_panel(panel)
+    panel.tick()
+    panel.sel_widget(panel._btn_capture_right)
+    nav_click(handler)
+    dialog = handler.lcd.pstack.current
+    assert isinstance(dialog, ConfirmDialog)
+
+    encoder = next(enc for enc in v3_system.hw.encoders if enc.id == 1)
+    v3_system.hw.midiout.send_message.reset_mock()
+    with patch.object(panel, "on_event", wraps=panel.on_event) as nam_event:
+        encoder.refresh(1)
+        nam_event.assert_not_called()
+    v3_system.hw.midiout.send_message.assert_called_once()
+    assert v3_system.hw.midiout.send_message.call_args[0][0][1] == encoder.midi_CC
+    assert handler.lcd.pstack.current is dialog
+    assert not engine.stopped
+
+    nav_click(handler)
+    assert handler.lcd.pstack.current is panel
+    assert not engine.stopped
 
 
 class TestNamHandlerIntegration:

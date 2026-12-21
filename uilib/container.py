@@ -229,7 +229,7 @@ class ContainerWidget(Widget):
                     self._draw_outline(full_ctx)
                     self._draw_selection(full_ctx)
                     self._draw_badge(full_ctx)
-                self._finalize_cache()
+                    self._finalize_cache()
                 self._dirty_region = None
 
             dst_topleft = (pframe.x0 + local_clip.x0, pframe.y0 + local_clip.y0)

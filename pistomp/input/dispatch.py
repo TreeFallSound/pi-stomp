@@ -23,6 +23,7 @@ competes with itself. Cross-context resolution (pedalboard rows, blend) goes
 through the same ContextStack.resolve directly (see ControllerManager.bind,
 Modhandler._fire_blend_row)."""
 
+from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
 
 from common.contexts import (
@@ -32,6 +33,7 @@ from common.contexts import (
     ContextLayer,
     ContextRef,
     ContextStack,
+    ControlClass,
     ControlRef,
     EventKind,
     NoneEffect,
@@ -40,6 +42,7 @@ from common.contexts import (
 )
 from common.param_roles import ParamRole
 from common.parameter import Symbol
+from pistomp.controller import Controller, ControlType
 from pistomp.input.event import EncoderEvent
 
 
@@ -66,6 +69,29 @@ class PanelOps(Protocol):
     def sel_ref(self) -> object: ...
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool: ...
+
+
+def resolve_encoder(rows: tuple[BindingDecl, ...], controller: Controller) -> BindingDecl | None:
+    if controller.type == ControlType.NAV:
+        return None
+    for cls in (ControlClass.TWEAK, ControlClass.VOLUME):
+        decl = resolve_local(rows, ControlRef(cls=cls, id=controller.id), EventKind.ROTATE)
+        if decl is not None:
+            return decl
+    return None
+
+
+def target_symbols(decl: BindingDecl, selection: object) -> Iterator[tuple[Symbol, bool]]:
+    for effect in decl.effects:
+        match effect:
+            case SelectionEditEffect(role=role) if isinstance(selection, Selectable):
+                symbol = selection.symbol_for(role)
+                if symbol is not None:
+                    yield symbol, False
+            case ParamEffect(symbol=symbol) if isinstance(symbol, str):
+                yield symbol, False
+            case AudioCardEffect(param_symbol=symbol):
+                yield symbol, True
 
 
 def resolve_local(rows: tuple[BindingDecl, ...], control: ControlRef, event_kind: EventKind) -> BindingDecl | None:

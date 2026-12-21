@@ -99,6 +99,8 @@ def mock_handler():
     handler.get_bank.return_value = None
     handler.get_num_footswitches.return_value = 4
     handler.hardware.version = 3
+    handler.hardware.encoders = []
+    handler.encoder_route.return_value = (None, None, None, ())
     handler.software_version = "1.0.0"
     handler.get_software_version.return_value = "1.0.0"
     handler.build_version = "20231027"
@@ -633,6 +635,8 @@ def test_parameter_dialog_shows_tweak_badge_snapshot(lcd, snapshot):
     gain_param = distortion.parameters[Symbol("gain")]
 
     enc = EncoderController(d_pin=None, clk_pin=None, type=None, id=2)
+    enc.bind_to_parameter(gain_param)
+    instance.handler.hardware.encoders = [enc]
     instance.handler.hardware.controllers = {"encoder2": enc}
     instance.handler.effective_table = ContextStack(
         layers=[
@@ -650,9 +654,7 @@ def test_parameter_dialog_shows_tweak_badge_snapshot(lcd, snapshot):
 
 
 def test_parameter_dialog_shows_tweak_badge_for_external_param(lcd):
-    """External MIDI-CC controllers get a MidiCcEffect row in the pedalboard
-    layer (controller_manager._bind_external_controllers). The badge comes
-    from that row via the effective table, not a direct controller lookup."""
+    """A bound external MIDI-CC encoder gives its parameter dialog a badge."""
     instance, _ = lcd
     setup_main_ui(instance)
 
@@ -665,6 +667,7 @@ def test_parameter_dialog_shows_tweak_badge_for_external_param(lcd):
 
     enc = EncoderController(d_pin=None, clk_pin=None, type=ControlType.KNOB, id=2, midi_channel=0, midi_CC=71)
     enc.bind_to_parameter(ext_param)
+    instance.handler.hardware.encoders = [enc]
     instance.handler.hardware.controllers = {"0:71": enc}
     instance.handler.effective_table = ContextStack(
         layers=[

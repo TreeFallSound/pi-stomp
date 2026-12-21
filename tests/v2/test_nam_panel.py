@@ -1,7 +1,6 @@
 """NAV-only (v2, no Tweak encoders) coverage for the NAM capture panel's
 setup-view gain/volume knobs — the one panel with no LV2 plugin behind it,
-so CLICK opens a synthetic-Parameter audio dialog (open_audio_parameter_dialog)
-instead of the generic LV2 one.
+so CLICK opens an audio parameter dialog instead of the generic LV2 one.
 """
 
 from __future__ import annotations
@@ -50,7 +49,8 @@ def test_nam_nav_only_edits_gain(v2_system: SystemFixture, nav_handler, snapshot
 
     nav_click(handler)
     handler.poll_lcd_updates()
-    assert current_dialog(v2_system) is not None
+    dialog = current_dialog(v2_system)
+    assert dialog is not None
     snapshot("gain_dialog_open")
 
     nav_handler(8)
@@ -62,8 +62,8 @@ def test_nam_nav_only_edits_gain(v2_system: SystemFixture, nav_handler, snapshot
     assert current_dialog(v2_system) is None
     snapshot("gain_dialog_closed")
 
-    assert panel._gain_val > -10.0
-    assert panel._knob_gain.value == panel._gain_val
+    assert panel._knob_gain.value > -10.0
+    assert panel._knob_gain.value == dialog.parameter.value
 
 
 def test_nam_nav_only_capturing_no_editor(v2_system: SystemFixture, nav_handler, snapshot):
