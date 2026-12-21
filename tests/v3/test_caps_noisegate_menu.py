@@ -29,6 +29,7 @@ from pistomp.controller import Controller
 from pistomp.footswitch import Footswitch
 from pistomp.input.event import EncoderEvent
 from plugins.customization import lookup
+from plugins.parameter_window import ParameterWindow
 from uilib.misc import InputEvent
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
@@ -163,10 +164,7 @@ def test_noisegate_menu_nav_to_mains(v3_system: SystemFixture, nav_handler, snap
 
 
 def test_parameter_window_scrolls_when_content_overflows(v3_system: SystemFixture, snapshot):
-    """A plugin with many params: 4 pinned rings + 8 list rows. The list
-    overflows the window; the last rows and the Back/Bypass/Reset row must be
-    reachable by scrolling, and a bound param must badge whether it renders as
-    a pinned ring or a list row."""
+    """Dials and rows scroll to the last param while the badged footer stays put."""
     handler = v3_system.handler
     hw = v3_system.hw
 
@@ -198,19 +196,35 @@ def test_parameter_window_scrolls_when_content_overflows(v3_system: SystemFixtur
     lcd.main_panel.sel_widget(lcd.w_plugins[0])
     lcd.main_panel.input_event(InputEvent.LONG_CLICK)
     handler.poll_lcd_updates()
+    panel = lcd.pstack.current
+    assert isinstance(panel, ParameterWindow)
+    assert (panel.box.width, panel.box.height) == (304, 189)
     snapshot("initial")
 
-    # Nav down past the 4 rings into the list, then keep going to the last row
-    for _ in range(4 + 7):  # 4 rings + 7 nav steps to reach last of 8 list rows
-        lcd.pstack.current.input_step(1, 1, 1.0)
+    # 4 rings + 7 steps into the list reaches the last row.
+    for _ in range(11):
+        panel.input_step(1, 1)
         handler.poll_lcd_updates()
     snapshot("scrolled_to_last")
 
-    # One more step lands on Back: the button row scrolls into view as the last
-    # body element, it is not fixed chrome.
-    lcd.pstack.current.input_step(1, 1, 1.0)
+    # The three footer buttons follow the last param, without scrolling the body.
+    panel.input_step(1, 1)
     handler.poll_lcd_updates()
+    assert panel.sel_ref is panel._btn_back
     snapshot("scrolled_to_footer")
+    panel.input_step(1, 1)
+    assert panel.sel_ref is panel._btn_bypass
+    panel.input_step(1, 1)
+    assert panel.sel_ref is panel._btn_reset
+    panel.input_step(1, 1)
+    handler.poll_lcd_updates()
+    snapshot("initial")
+
+    # Wrap backwards to Back from the first dial and close.
+    panel.input_step(-1, 3)
+    assert panel.sel_ref is panel._btn_back
+    nav_click(handler)
+    assert lcd.pstack.current is not panel
 
 
 def test_list_row_tweak1_edits_value(v3_system: SystemFixture, nav_handler, snapshot):
