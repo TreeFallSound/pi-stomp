@@ -325,7 +325,7 @@ register(
         pinned_params=(
             PinnedParam(Symbol("quant"), "Quant"),
             PinnedParam(Symbol("rate"), "Rate"),
-            PinnedParam(Symbol("headroom"), "Headroom"),
+            PinnedParam(Symbol("headroom"), "Headrm"),
             PinnedParam(Symbol("post_filt"), "Post"),
         ),
     ),
