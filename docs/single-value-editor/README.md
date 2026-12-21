@@ -10,7 +10,7 @@ Manual sources: `using/navigation.md` (deep edit, tap tempo, v2), `using/plugins
 |---|---|---|
 | To set a sound by ear but see the exact value when I look down. | Increase System Compressor Release, then sweep LowPassFilter Freq; hear each change without confirming it. | Same editing path as quick Tweak1 adjustments; only the presentation changes. |
 | To land exactly on a repeatable stepped setting. | Set MDA Degrade to 8 bits, then switch LowPassFilter Order to 2. | Whole numbers and labeled choices both detent, but Order sends `1` when the screen says `2`. |
-| To read a choice before changing what I hear. | Turn from Port 1-2 to Port 3-4 on MIDI SwitchBox 2C before routing MIDI there. | Turn previews; click applies. Tick spacing represents option order, not distance between wire values. |
+| To browse named choices before changing what I hear. | Move NAV focus from Port 1-2 to Port 3-4, then click to route MIDI there. | NAV rotation only moves focus in a choice grid. Tweak1 applies a new route immediately without moving focus. |
 | To compare a setting without accidentally bypassing the whole effect. | Switch ZamDelay Sync BPM Off/On, then separately compare the dry chain with the Bypass footer. | A toggle is a persistent parameter; Bypass is plugin-wide; a trigger like Loopor Undo is neither. |
 | To lock repeats to the drummer and know why a tap isn't working. | Put Bollie Delay in MOD/Host mode; use footswitch D in tap tempo mode. The separate User-Tempo setting shouldn't appear to change host BPM. | Shares live updates with ordinary values, but tempo source and routing matter more than the range. |
 | To move between song sections without the LCD showing stale values. | While focused on a value, recall a snapshot via A/B or edit in MOD-UI. The open editor and its overview must agree without writing the change back. | Same story for MIDI/expression or another encoder. Keep full declared range separate from any mapped sweep. |
@@ -49,9 +49,9 @@ jq -r '.plugins[] | select(.direct_editor_candidate) | [.name, .uri] | @tsv' \
 
 ## 320 × 240 drafts
 
-Static proposals rendered with uilib Dialog, Menu, category schemes, fonts, and footer. The continuous, toggle, tempo, and action proofs use the manual's LCD backdrop. Regenerate the detent, host comparison, and popup proofs with `SDL_VIDEODRIVER=dummy PYTHONPATH=. uv run python tools/draw_single_value_proof.py`. Display values are illustrative.
+Static proposals rendered with uilib Dialog, Menu, category schemes, fonts, and footer. The continuous, toggle, tempo, and action proofs use the manual's LCD backdrop and show unbadged chrome. Regenerate the choice, detent, host comparison, and popup proofs with `SDL_VIDEODRIVER=dummy PYTHONPATH=. uv run python tools/draw_single_value_proof.py`. Display values are illustrative.
 
-Keep the **16 pt regular** value font and the arc dial's fixed cap-height baseline. **Yellow means NAV focus, not “applied.”** Use it on the focused readout and graph fill, tick, or On/Off pill. When focus moves to a footer button, return the value to white and use the existing yellow reticule on the button.
+Keep the **16 pt regular** value font and the arc dial's fixed cap-height baseline. **Yellow marks NAV focus.** Color the parameter subtitle yellow when any part of its editor has focus, including an individual choice. On numeric or toggle editors, also color the focused readout and graph fill, tick, or pill yellow. When focus moves to a footer button, mute the subtitle, return the readout to white, and use the existing yellow reticule on the button.
 
 ### Numeric
 
@@ -63,7 +63,7 @@ Keep the **16 pt regular** value font and the arc dial's fixed cap-height baseli
 
 ![Two port groups in a grid, 17 channel choices on a line, and integer steps](choices.png)
 
-- **Named choices:** Port groups aren't a number line. Use one row of two equal columns for `Port 1-2` and `Port 3-4` so both names are visible before turning. Invert the applied cell like a pedalboard tile; use a yellow reticule for NAV focus, independently of the fill. No checkmark or duplicate readout.
+- **Named choices:** Port groups aren't a number line. Use one row of two equal columns for `Port 1-2` and `Port 3-4` so both names are visible before turning. Applied-only is white fill with dark text; focus-only is a yellow outline with neutral fill; applied-and-focused is yellow fill and outline with dark text. Bring the grid closer to the footer without changing the other editor layouts. No checkmark or duplicate readout.
 - **Ordered steps:** Use one tick per integer step or declared scale point on channel selectors. Position enum ticks by choice **index**, not raw LV2 value. Use a 1 px inactive tick and a tall, 3 px applied tick. For integers too dense to draw individually, keep the exact readout and endpoints without individual ticks.
 - **Endpoint labels:** Print only the first and last labels below the line. Center the first label's first glyph and the last label's last glyph on the outer ticks, so the line points through the `A` in `Any` and the `6` in `16`. Keep the current value and units (`8 bits`) above the line.
 
@@ -71,7 +71,7 @@ Keep the **16 pt regular** value font and the arc dial's fixed cap-height baseli
 
 ![Toggle and tempo LCD drafts](states.png)
 
-- **Toggle:** Use an analytically drawn pill and an explicit regular-weight On/Off label. In the proof the pill is 2 px lower than the previous pass; the label is 4 px lower, adding 2 px of space beneath the pill. Use the actual endpoints. A two-choice enum retains its LV2 labels.
+- **Toggle:** One NAV stop. Click flips the pill directly and applies the opposite endpoint; no popup or confirmation. Tweak1 selects the actual endpoints without moving NAV focus. Keep the explicit On/Off label. A two-choice enum retains its LV2 labels and choice-grid interaction.
 - **Tap tempo:** Bollie Delay has separate `tempo_host`, `tempo_user`, and `tap` ports and a mode that chooses among them. The designated host BPM port is already hidden; `tempo_user` is a normal numeric control. Neither is a single-control example. The installed single-control example is avocado: MOD-UI marks its Time port `tapTempo`, but its range is **10–250 ms**. Show milliseconds, not BPM. Metadata alone doesn't authorize a new NAV tap action or global transport binding.
 - **Chrome:** no instructional subtitles. Use the production `small` font and standard vertical centering for Back / Bypass / Reset.
 
@@ -83,12 +83,12 @@ Use the shared grid with the existing action font and button shapes. Center each
 
 ## NAV focus is separate from the applied value
 
-![Enum preview, apply, then Back, Bypass and Reset](focus-traversal.png)
+![NAV-only channel editing and immediate Tweak1 editing with footer focus](focus-traversal.png)
 
-- **Turn:** Each declared enum choice is a NAV stop, in order, followed by **Back → Bypass → Reset**. On the line the readout follows focus in yellow; a preview tick is short and yellow while the applied tick stays tall and white. In the grid only the reticule moves. No write on turn.
-- **Click:** Apply the focused choice and keep the plugin editor open. On the line, coincident focus and applied value use one tall yellow tick. In the grid, move the inverted fill to the applied cell; the reticule stays with focus. MOD-UI remains authoritative; echoes and external edits update the applied marker without committing the preview.
-- **Leave the detents:** Drop the preview, show the applied readout and tick in white, and move the yellow reticule to the footer. End labels stay muted. Active Bypass keeps its orange fill independently of focus; momentary actions never get an applied marker.
-- **Integer, continuous, and toggle editors:** Keep the focused yellow and unfocused white treatment; don't give the editor a second surrounding reticule. Route edits and footer traversal through normal selection dispatch, never raw NAV. Show a Tweak badge only if that encoder owns the edit.
+- **Number line and continuous controls:** The body is one NAV stop, not one stop per tick. With the plugin window open, NAV rotates through the body and **Back → Bypass → Reset**. Click the body to enter the regular parameter dialog. In that dialog, every NAV turn applies immediately; click Close to return focus to the same body. No preview tick or second confirmation. Opening or closing the editor must not itself send a parameter write.
+- **Choice grid:** Each cell is an individual NAV stop, in visual order before the footer. NAV rotation only moves the reticule. Click applies that choice and leaves the window open. Tweak1 applies the next or previous declared choice starting from the applied value, not from the focused cell; it never moves NAV focus.
+- **Tweak1 on v3:** Bind rotation to the single parameter for the entire plugin window, including while NAV is on Back, Bypass, or Reset. Show **①** at the top left of the plugin body even when focus is on the footer. Keep the same edit target in the nested dialog, but don't carry the plugin window's badge into it. Release the binding when leaving the editor context. No badge on NAV-only hardware.
+- **State and dispatch:** Use normal NAV selection dispatch, never raw NAV bindings. Both edit paths share the commit and reconcile path. MOD-UI echoes and other external edits update the displayed applied value without a write back or a focus move. End labels remain muted; active Bypass keeps its orange fill and momentary actions have no persistent fill.
 
 ## Share the body, not the dialog
 
@@ -96,9 +96,17 @@ Use the shared grid with the existing action font and button shapes. Center each
 
 Extract a reusable parameter editor body from `Parameterdialog`, not another dialog. The body renders from `Parameter` / `EditContext` and reuses the step and commit paths. It does not own a second applied value. Have the host provide the available bounds and chrome.
 
-- **Plugin host:** Plugin title, parameter subtitle (e.g. **TARGET**), and **Back / Bypass / Reset**. This is already the deepest view. Reset retains its current plugin-wide scope, excluding bypass.
-- **Parameter host:** Parameter in the title, no duplicate subtitle, and existing Close or timeout behavior. Preserve the existing **270 × 130 body** and its current layout on extraction; don't resize existing dialogs or refresh their snapshots for this proof.
-- **Scope:** The parameter frame proves a future host fit, not a switch in behavior. Multi-control enum/toggle drill-in still uses `_open_parameter_menu` → `draw_selection_menu` with auto-dismiss. Migrating it to the shared body is a separate decision.
+- **Plugin host:** Plugin title, parameter subtitle (e.g. **TARGET**), and **Back / Bypass / Reset**. No extra dialog for grid choices. Reset retains its current plugin-wide scope, excluding bypass.
+- **Parameter host:** Parameter in the title and Close, with no duplicate subtitle or plugin-window badge. The explicit NAV drill-in uses Close, not timeout. Preserve the existing **270 × 130 body** and current layouts for existing callers. Set the outer ticks 18 px from the body edges in either host, so the wider dialog gets a wider line rather than extra padding. In the subtitle-free dialog, move the readout from y=27 to y=14 and the line 6 px up, leaving more space between the readout and the tallest tick.
+- **Implementation seam:** The regular numeric entry point excludes enums and toggles. Add a discrete detent body to that host for this entry path; don't feed enums through its interpolated `ParameterSteps` grid. Both NAV and Tweak1 must step through the same declared enum values, in the same order, even when the wire values are sparse.
+- **Scope:** The parameter frame proves the proposed host fit, not a change to production. Multi-control enum/toggle drill-in still uses `_open_parameter_menu` → `draw_selection_menu` with auto-dismiss. Migrating that entry point is a separate decision.
+
+## Remaining consistency decisions
+
+- **Three-port layout:** Try a single row of three 68 px cells with 7 px gaps. MIDI SwitchBox 1-3 **Target** uses the installed scale-point labels `Port 1`, `Port 2`, and `Port 3`. Each cell remains a NAV stop.
+- **Legacy chrome:** The nested dialog keeps its existing title color and Close reticule; the yellow parameter-name rule applies to the plugin window's subtitle, not the title bar. Clock Source below demonstrates the proposed alignment; existing enum and system menus still use the old check prefix in production.
+
+![MIDI SwitchBox 1-3 in one row, with applied and focused states](three-port-grid.png)
 
 ## Keep the check in value-list popups
 
