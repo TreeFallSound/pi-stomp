@@ -17,6 +17,7 @@ from modalapi.ws_protocol import (
     RemovePluginMessage,
     SizeMessage,
     RecordingStateMessage,
+    RecordingErrorMessage,
     TransportMessage,
     TrueBypassMessage,
     UnknownMessage,
@@ -486,3 +487,10 @@ def test_recording_start_and_stop():
     assert parse_message("recording stop 2026-12-21_120000.wav 12.5") == RecordingStateMessage(
         recording=False, filename="2026-12-21_120000.wav", duration=12.5
     )
+
+
+def test_recording_error():
+    assert parse_message("recording error not enough free disk space") == RecordingErrorMessage(
+        reason="not enough free disk space"
+    )
+    assert parse_message("recording error") == RecordingErrorMessage()

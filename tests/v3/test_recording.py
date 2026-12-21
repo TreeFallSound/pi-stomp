@@ -64,20 +64,17 @@ def test_recording_overlay_drives_pixel_with_base_off_phase(v3_system: SystemFix
     fs.pixel.set_enable.assert_called_with(False)
 
 
-def test_longpress_toggles_recording_off_ui_thread(v3_system: SystemFixture):
+def test_longpress_toggles_recording_over_websocket(v3_system: SystemFixture):
     handler = v3_system.handler
     _configure_recording(v3_system)
     handler.toggle_recording()
-    handler._recording_client.join(timeout=2.0)
-    assert any("recording/start" in c.args[0] for c in v3_system.mock_get.call_args_list)
+    assert "recording-start" in v3_system.ws_bridge.sent
 
-    v3_system.mock_get.reset_mock()
     v3_system.ws_bridge.inject("recording start test.wav")
     handler.poll_ws_messages()
     assert handler.recording is True
     handler.toggle_recording()
-    handler._recording_client.join(timeout=2.0)
-    assert any("recording/stop" in c.args[0] for c in v3_system.mock_get.call_args_list)
+    assert "recording-stop" in v3_system.ws_bridge.sent
 
 
 def test_short_press_still_fires_while_recording(v3_system: SystemFixture, make_plugin):
@@ -120,10 +117,9 @@ def test_removing_recording_modal_on_pedalboard_switch_stops_recording(v3_system
     bundle2.mkdir()
     pb2 = handler.pedalboards["/path/to/new.pedalboard"]
     pb2.bundle = str(bundle2)
-    v3_system.mock_get.reset_mock()
+    v3_system.ws_bridge.sent.clear()
     handler.set_current_pedalboard(pb2)
-    handler._recording_client.join(timeout=2.0)
-    assert any("recording/stop" in c.args[0] for c in v3_system.mock_get.call_args_list)
+    assert "recording-stop" in v3_system.ws_bridge.sent
 
 
 def test_lcd_footswitch_recording_snapshot(v3_system: SystemFixture, snapshot):

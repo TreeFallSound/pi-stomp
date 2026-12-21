@@ -116,6 +116,13 @@ class RecordingStateMessage:
 
 
 @dataclass
+class RecordingErrorMessage:
+    """Recording command refused (recording error <reason>)."""
+
+    reason: str = ""
+
+
+@dataclass
 class TransportMessage:
     """Transport state changed (transport {rolling} {beatsPerBar} {bpm} {syncMode}).
 
@@ -225,6 +232,7 @@ WebSocketMessage = Union[
     TrueBypassMessage,
     PluginBypassMessage,
     RecordingStateMessage,
+    RecordingErrorMessage,
     TransportMessage,
     AddPluginMessage,
     PatchSetMessage,
@@ -382,6 +390,10 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                 )
             case ["recording", "stop"]:
                 return RecordingStateMessage(recording=False)
+            case ["recording", "error", rest]:
+                return RecordingErrorMessage(reason=rest)
+            case ["recording", "error"]:
+                return RecordingErrorMessage()
 
             # Format: transport {rolling} {beatsPerBar} {bpm} {syncMode}
             case ["transport", rolling, rest]:

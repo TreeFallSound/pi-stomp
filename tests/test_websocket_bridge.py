@@ -426,3 +426,10 @@ def test_reconnect_discards_queued_messages(monkeypatch):
 
     assert worker.command_queue.empty()
     assert ws.sent == []
+
+
+def test_send_recording_commands_wire_format():
+    bridge = _make_bridge()
+    assert bridge.send_recording_start() is True
+    assert bridge.send_recording_stop() is True
+    assert _drain(bridge) == ["recording-start", "recording-stop"]
