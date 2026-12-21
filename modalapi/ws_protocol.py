@@ -108,11 +108,12 @@ class PluginBypassMessage:
 
 @dataclass
 class RecordingStateMessage:
-    """Recording started or stopped (recording start <name> / recording stop <name> <dur>)."""
+    """Recording started or stopped (recording start <name> [elapsed] / recording stop <name> <dur>)."""
 
     recording: bool
     filename: str = ""
     duration: float = 0.0
+    elapsed: float = 0.0
 
 
 @dataclass
@@ -376,9 +377,14 @@ def parse_message(raw_message: str) -> WebSocketMessage:
             case ["truebypass"]:
                 return TrueBypassMessage(left=0, right=0)
 
-            # Format: recording start {filename} / recording stop {filename} {duration}
+            # Format: recording start {filename} [elapsed] / recording stop {filename} {duration}
             case ["recording", "start", rest]:
-                return RecordingStateMessage(recording=True, filename=rest)
+                filename, _, elapsed = rest.partition(" ")
+                return RecordingStateMessage(
+                    recording=True,
+                    filename=filename,
+                    elapsed=float(elapsed) if elapsed else 0.0,
+                )
             case ["recording", "start"]:
                 return RecordingStateMessage(recording=True)
             case ["recording", "stop", rest]:
