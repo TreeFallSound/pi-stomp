@@ -35,7 +35,7 @@ def test_menu_titles_keep_room_for_descenders(fake_lcd, snapshot):
         header = menu.decorator
         assert isinstance(header, DialogDecorator)
         assert header.box is not None and header.title.box is not None
-        assert menu.box.y0 - header.box.y0 - header.title.box.y1 == 1
+        assert menu.box.y0 - header.box.y0 - header.title.box.y1 == 2
         snapshot(title)
         bounds = (header.box.rect, menu.box.rect)
         stack.pop_panel(menu)

@@ -31,7 +31,7 @@ from uilib.text import TextWidget
 from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace
 
 
-_TITLE_BOTTOM_MARGIN = 1
+_TITLE_RULE_HEIGHT = 2
 
 
 @dataclass(frozen=True)
@@ -75,10 +75,11 @@ class DialogDecorator(PanelDecorator):
 
         o = self.outline
         line_h = get_line_height(self.title.font)
-        strip_h = o + line_h + _TITLE_BOTTOM_MARGIN
+        title_y = o - 1
+        strip_h = title_y + line_h + _TITLE_RULE_HEIGHT
         self.box = Box(pb.x0 - o, pb.y0 - strip_h, pb.x1 + o, pb.y1 + o)
         trace(self, "new box=", self.box)
-        tbox = Box(o, o, self.box.width - o, o + line_h)
+        tbox = Box(o, title_y, self.box.width - o, title_y + line_h)
         self.title.set_box(tbox, refresh=False)
         self.title.show(refresh=False)
 
@@ -93,7 +94,8 @@ class DialogDecorator(PanelDecorator):
         strip = Box(0, 0, self.box.width, titlebar_h)
         surf = render_rounded_fill(strip.width, strip.height, Radius.top(self.outline_radius or 0), self.bkgnd_color)
         ctx.paste(surf, (0, 0))
-        ctx.draw_rectangle(Box.xywh(0, strip.height - 1, strip.width, 1), fill=self.fgnd_color)
+        rule = Box.xywh(0, strip.height - _TITLE_RULE_HEIGHT, strip.width, _TITLE_RULE_HEIGHT)
+        ctx.draw_rectangle(rule, fill=self.fgnd_color)
 
     @override
     def _draw_outline(self, ctx):
@@ -123,7 +125,7 @@ class Dialog(RoundedPanel):
         radius = 10
         if title_font is None:
             title_font = Config().get_font("default_title")
-        self._title_strip_h = get_line_height(title_font) + _TITLE_BOTTOM_MARGIN
+        self._title_strip_h = get_line_height(title_font) + _TITLE_RULE_HEIGHT - 1
         deco = functools.partial(
             DialogDecorator, title=title, title_font=title_font, outline_radius=radius, scheme=scheme
         )
