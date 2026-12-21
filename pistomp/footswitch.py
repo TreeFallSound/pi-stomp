@@ -27,7 +27,7 @@ import pistomp.gpioswitch as gpioswitch
 import pistomp.switchstate as switchstate
 from pistomp.input.event import SwitchEvent, SwitchEventKind
 from common.parameter import BYPASS_SYMBOL
-from common.color import REC_COLOR, ColorRGB, accent_color_for
+from common.color import ColorRGB, accent_color_for
 from pistomp.led import LedFrame, RecordingOverlay
 
 
