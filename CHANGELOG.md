@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - MDA Dynamics now shows signed ratios below Limit, and its transfer curve matches the plugin.
 - The setup hotspot keeps its SSID and password across reboots. pi-Stomp delegates hotspot control to the `pistomp-wifi` package, and `~/extras/hotspot.sh` changes the credentials.
 - Turning a MIDI-bound encoder quickly no longer loses movement to late MIDI feedback. An older echo no longer rewinds the parameter or hides a different MOD-UI edit that arrives in the same update batch.
+- pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed
