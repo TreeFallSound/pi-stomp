@@ -372,7 +372,6 @@ class Hardware(ABC):
         fs.set_category(None)
         fs.clear_relays()
         fs.add_preset(direction=None, callback_arg=None)
-        fs.set_lcd_color(binding.color)
         spec = binding.longpress
         fs.longpress_groups = list(spec) if isinstance(spec, tuple) else []
         fs.set_midi_channel(binding.midi_channel)
