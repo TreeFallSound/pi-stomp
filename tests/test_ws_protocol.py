@@ -484,6 +484,9 @@ def test_recording_start_and_stop():
     assert parse_message("recording start 2026-12-21_120000.wav") == RecordingStateMessage(
         recording=True, filename="2026-12-21_120000.wav"
     )
+    assert parse_message("recording start 2026-12-21_120000.wav 12.5") == RecordingStateMessage(
+        recording=True, filename="2026-12-21_120000.wav", elapsed=12.5
+    )
     assert parse_message("recording stop 2026-12-21_120000.wav 12.5") == RecordingStateMessage(
         recording=False, filename="2026-12-21_120000.wav", duration=12.5
     )
