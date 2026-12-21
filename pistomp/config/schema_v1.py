@@ -126,6 +126,7 @@ LongpressName = Literal[
     "toggle_tap_tempo_enable",
     "toggle_tuner_enable",
     "toggle_metronome_enable",
+    "toggle_recording",
     "next_pedalboard",
     "previous_pedalboard",
 ]
@@ -180,7 +181,7 @@ class EncoderEntry(Struct, frozen=True, forbid_unknown_fields=True):
     midi_CC: MidiCC | NoneToken | None | UnsetType = UNSET
     midi_channel: EncoderMidiChannel = UNSET
     midi_port: EncoderMidiPort = UNSET
-    longpress: str | None | UnsetType = UNSET
+    longpress: LongpressName | None | UnsetType = UNSET
     disable: bool | None | UnsetType = UNSET
 
     def __post_init__(self) -> None:

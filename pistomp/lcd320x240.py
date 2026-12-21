@@ -977,6 +977,7 @@ class Lcd:
                 not fs.toggled,
                 small_font=self.tiny_font,
                 taptempo=fs.taptempo,
+                recording=fs.recording_overlay,
                 parent=self.footswitch_panel,
                 action=action,
                 object=fs,
@@ -1003,6 +1004,7 @@ class Lcd:
                     wfs.color = None
                     wfs.action = None
                 wfs.toggle(not footswitch.toggled)
+                wfs.recording = footswitch.recording_overlay
                 wfs.label = footswitch.get_display_label() or ""
                 wfs.refresh()
                 break
@@ -1010,6 +1012,12 @@ class Lcd:
     def update_footswitches(self):
         for fs in self.footswitches:
             self.update_footswitch(fs)
+
+    def refresh_footswitch_leds(self) -> None:
+        now = time.monotonic()
+        for fs in self.footswitches:
+            if fs.recording_overlay is not None:
+                fs.refresh_led(now)
 
     def get_footswitch_pitch(self, num_fs: int | None = None):
         # Evenly spread the footswitch dots across the 320px strip so the row

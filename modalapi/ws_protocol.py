@@ -107,6 +107,15 @@ class PluginBypassMessage:
 
 
 @dataclass
+class RecordingStateMessage:
+    """Recording started or stopped (recording start <name> / recording stop <name> <dur>)."""
+
+    recording: bool
+    filename: str = ""
+    duration: float = 0.0
+
+
+@dataclass
 class TransportMessage:
     """Transport state changed (transport {rolling} {beatsPerBar} {bpm} {syncMode}).
 
@@ -215,6 +224,7 @@ WebSocketMessage = Union[
     RemoveHwPortMessage,
     TrueBypassMessage,
     PluginBypassMessage,
+    RecordingStateMessage,
     TransportMessage,
     AddPluginMessage,
     PatchSetMessage,
@@ -357,6 +367,21 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                 return TrueBypassMessage(left=int(left), right=0)
             case ["truebypass"]:
                 return TrueBypassMessage(left=0, right=0)
+
+            # Format: recording start {filename} / recording stop {filename} {duration}
+            case ["recording", "start", rest]:
+                return RecordingStateMessage(recording=True, filename=rest)
+            case ["recording", "start"]:
+                return RecordingStateMessage(recording=True)
+            case ["recording", "stop", rest]:
+                filename, _, duration = rest.partition(" ")
+                return RecordingStateMessage(
+                    recording=False,
+                    filename=filename,
+                    duration=float(duration) if duration else 0.0,
+                )
+            case ["recording", "stop"]:
+                return RecordingStateMessage(recording=False)
 
             # Format: transport {rolling} {beatsPerBar} {bpm} {syncMode}
             case ["transport", rolling, rest]:
