@@ -160,3 +160,51 @@ def test_shared_recording_longpress_is_a_chord_and_both_own_the_overlay(v3_syste
     assert hw.footswitches[1].recording_overlay is not None
     assert hw.footswitches[2].recording_overlay is None
     assert handler.chord_helper.groups["toggle_recording"].is_chord
+
+
+def test_recording_overlay_flashes_dot_but_leaves_label_style_alone():
+    from unittest.mock import patch
+
+    import pygame
+    from uilib.box import Box
+    from uilib.footswitch import FootswitchWidget
+    from uilib.panel import Panel
+    from pistomp.led import LedFrame, RecordingOverlay
+
+    class PhaseOverlay(RecordingOverlay):
+        def __init__(self, on: bool) -> None:
+            super().__init__()
+            self._on = on
+
+        def is_on(self, now: float) -> bool:
+            return self._on
+
+        def frame(self, base: LedFrame, now: float) -> LedFrame:
+            return LedFrame(True, REC_COLOR) if self._on else base
+
+    def render(on: bool) -> pygame.Surface:
+        panel = Panel(box=Box.xywh(0, 0, 80, 36))
+        FootswitchWidget(
+            Box.xywh(0, 0, 80, 36),
+            "tapreverb",
+            (220, 40, 40),
+            True,  # bypassed/off binding
+            parent=panel,
+            recording=PhaseOverlay(on),
+        )
+        panel.refresh()
+        assert panel.surface is not None
+        return panel.surface
+
+    with patch("uilib.footswitch.time.monotonic", return_value=0.0):
+        off = render(False)
+        on = render(True)
+
+    label_y0, label_y1 = 20, 36
+    label_off = pygame.image.tobytes(off.subsurface((0, label_y0, 80, label_y1 - label_y0)), "RGB")
+    label_on = pygame.image.tobytes(on.subsurface((0, label_y0, 80, label_y1 - label_y0)), "RGB")
+    assert label_on == label_off
+
+    dot_off = pygame.image.tobytes(off.subsurface((0, 0, 80, label_y0)), "RGB")
+    dot_on = pygame.image.tobytes(on.subsurface((0, 0, 80, label_y0)), "RGB")
+    assert dot_on != dot_off
