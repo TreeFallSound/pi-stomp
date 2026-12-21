@@ -41,9 +41,19 @@ from pistomp.config.model import (
     PresetStep,
 )
 from pistomp.config.schema_v1 import ConfigDocument
+from pistomp.led import RecordingOverlay
 import pistomp.relay as Relay
 
 _Binding = TypeVar("_Binding", FootswitchBinding, EncoderBinding, AnalogBinding)
+
+RECORDING_ACTION = "toggle_recording"
+
+
+def _owns_recording(binding: FootswitchBinding | None) -> bool:
+    if binding is None or binding.disable:
+        return False
+    spec = binding.longpress
+    return isinstance(spec, tuple) and RECORDING_ACTION in spec
 
 
 class Hardware(ABC):
@@ -170,6 +180,7 @@ class Hardware(ABC):
         # control keeps the state of the pedalboard before it.
         for fs in self.footswitches:
             binding = self.__binding(config.footswitch, self.base_config.footswitch, fs.id)
+            fs.recording_overlay = RecordingOverlay() if _owns_recording(binding) else None
             if binding is not None:
                 self.__apply_footswitch(fs, binding)
             self.handler.chord_helper.register(fs)
@@ -277,6 +288,7 @@ class Hardware(ABC):
                     gpio_input=gpio_input,
                     taptempo=switch_taptempo,
                 )
+            fs.recording_overlay = RecordingOverlay() if _owns_recording(b) else None
             logging.debug("Created Footswitch %d, Midi Chan: %d, CC: %s", b.id, b.midi_channel, b.midi_CC)
             self.footswitches.append(fs)
             self.register_controller(fs)

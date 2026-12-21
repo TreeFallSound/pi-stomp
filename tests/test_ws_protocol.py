@@ -16,6 +16,7 @@ from modalapi.ws_protocol import (
     RemoveHwPortMessage,
     RemovePluginMessage,
     SizeMessage,
+    RecordingStateMessage,
     TransportMessage,
     TrueBypassMessage,
     UnknownMessage,
@@ -471,3 +472,17 @@ def test_coalesce_never_touches_non_param_sets():
         parse_message("param_set /graph/amp :bypass 0.0"),
     ]
     assert coalesce_param_sets(msgs) == msgs
+
+
+# ---------------------------------------------------------------------------
+# recording state
+# ---------------------------------------------------------------------------
+
+
+def test_recording_start_and_stop():
+    assert parse_message("recording start 2026-12-21_120000.wav") == RecordingStateMessage(
+        recording=True, filename="2026-12-21_120000.wav"
+    )
+    assert parse_message("recording stop 2026-12-21_120000.wav 12.5") == RecordingStateMessage(
+        recording=False, filename="2026-12-21_120000.wav", duration=12.5
+    )
