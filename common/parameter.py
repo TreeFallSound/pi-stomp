@@ -17,10 +17,13 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from enum import Enum
 from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING
 import json
+import math
+import time
 import common.util as util
 
 if TYPE_CHECKING:
@@ -155,6 +158,11 @@ class Parameter:
         self._committed_observers: list[Callable[[Parameter], None]] = []
         self._value: float = float(value)
         self._confirmed: float = float(value)
+        # Each local value change starts a generation. Echo-producing transports
+        # record the value they sent; an echo of an older generation is an
+        # acknowledgement of work already superseded, not a new state.
+        self._generation: int = 0
+        self._pending_echoes: deque[tuple[float, int, float]] = deque(maxlen=128)
         self.binding: str | None = binding
         # mod-ui's "channel:controller" mapping, whether or not a control of ours
         # owns it; binding is only the owned subset.
@@ -200,7 +208,15 @@ class Parameter:
         """Adopt the single writer's value: repaint, mark confirmed, commit,
         publish nothing. The commit fires even at an unchanged value — a mod-ui
         echo confirming what we optimistically previewed still has to refresh a
-        keycap the preview left alone."""
+        keycap the preview left alone. An echo matching an older local send is
+        stale and only consumed; an unmatched value is another writer and starts
+        a new generation, invalidating delayed echoes of ours."""
+        echo_generation = self._consume_own_echo(value)
+        if echo_generation is not None:
+            if echo_generation != self._generation:
+                return
+        else:
+            self._generation += 1
         self._confirmed = value
         self._set(value)
         self._notify_committed()
@@ -209,27 +225,53 @@ class Parameter:
         """An optimistic local move not yet committed — a knob mid-turn whose CC
         emit is the real send, a footswitch keycap already toggled by the press.
         Repaints live observers; does not settle; publishes nothing."""
-        self._set(value)
+        if self._set(value):
+            self._generation += 1
 
     def commit(self, value: float, sink: ParamSink | None) -> bool:
         """A finished local edit: repaint, publish through *sink*, then commit.
         Returns False and rolls back to the last confirmed value, without
         committing observers, if the send never leaves — otherwise the LCD would
         show a number mod-ui never applied."""
-        self._set(value)
+        if self._set(value):
+            self._generation += 1
         if sink is not None and not sink(self):
-            self._set(self._confirmed)
+            if self._set(self._confirmed):
+                self._generation += 1
             return False
         self._confirmed = value
         self._notify_committed()
         return True
 
-    def _set(self, value: float) -> None:
+    @property
+    def has_pending_echoes(self) -> bool:
+        return bool(self._pending_echoes)
+
+    def expect_echo(self, value: float) -> None:
+        """Record a value an echo-producing transport just sent for this edit."""
+        # Value-only matching must not reserve a CC value indefinitely.
+        self._pending_echoes.append((time.monotonic() + 0.25, self._generation, value))
+
+    def _consume_own_echo(self, value: float) -> int | None:
+        if not self._pending_echoes:
+            return None
+        now = time.monotonic()
+        while self._pending_echoes and self._pending_echoes[0][0] <= now:
+            self._pending_echoes.popleft()
+        for i, (_, generation, expected) in enumerate(self._pending_echoes):
+            if math.isclose(expected, value, rel_tol=1e-5, abs_tol=1e-4):
+                for _ in range(i + 1):
+                    self._pending_echoes.popleft()
+                return generation
+        return None
+
+    def _set(self, value: float) -> bool:
         if value == self._value:
-            return
+            return False
         self._value = value
         for observe in self._observers:
             observe(self)
+        return True
 
     def _notify_committed(self) -> None:
         for observe in self._committed_observers:

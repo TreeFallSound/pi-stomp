@@ -21,6 +21,7 @@ Type-safe WebSocket protocol for MOD-UI communication.
 Defines message types received from mod-ui WebSocket server.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Union, cast
 import logging
@@ -380,16 +381,21 @@ def parse_message(raw_message: str) -> WebSocketMessage:
     return UnknownMessage(raw=raw_message)
 
 
-def coalesce_param_sets(messages: list[WebSocketMessage]) -> list[WebSocketMessage]:
-    """Drop every param_set but the last per (instance, symbol), keeping each
-    survivor at its original position. The port is level-sampled and the feed
-    is in-order, so intermediate values of one drain are paint-only."""
-    latest: dict[tuple[str, Symbol], int] = {}
+def coalesce_param_sets(
+    messages: list[WebSocketMessage], keep_ordered: Callable[[ParamSetMessage], bool] | None = None
+) -> list[WebSocketMessage]:
+    """Keep the last value per port, except where echoes make order significant."""
+    latest: dict[tuple[str, Symbol], int | None] = {}
     for i, msg in enumerate(messages):
         if isinstance(msg, ParamSetMessage):
-            latest[(msg.instance, msg.symbol)] = i
+            key = (msg.instance, msg.symbol)
+            if key not in latest:
+                latest[key] = None if keep_ordered is not None and keep_ordered(msg) else i
+            elif latest[key] is not None:
+                latest[key] = i
     if not latest:
         return messages
     return [
-        m for i, m in enumerate(messages) if not isinstance(m, ParamSetMessage) or latest[(m.instance, m.symbol)] == i
+        m for i, m in enumerate(messages)
+        if not isinstance(m, ParamSetMessage) or latest[(m.instance, m.symbol)] in (None, i)
     ]
