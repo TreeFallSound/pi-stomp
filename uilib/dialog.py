@@ -28,7 +28,10 @@ from uilib.config import Config
 from uilib.glyphs import render_rounded_fill, render_rounded_mask, render_rounded_outline
 from uilib.panel import PanelDecorator, RoundedPanel
 from uilib.text import TextWidget
-from uilib.misc import WidgetAlign, TextHAlign, get_text_size, trace
+from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace
+
+
+_TITLE_BOTTOM_MARGIN = 1
 
 
 @dataclass(frozen=True)
@@ -70,17 +73,12 @@ class DialogDecorator(PanelDecorator):
         if pb is None:
             return
 
-        # Outline width
         o = self.outline
-        # Extra margin due to rounded corners (adjust with outline width ?)
-        m = o
-        # Extra margin around text
-        tmargin = 2
-
-        self.tw, self.th = get_text_size(self.title.text, self.title.font)
-        self.box = Box(pb.x0 - m, pb.y0 - self.th - m - tmargin, pb.x1 + m, pb.y1 + m)
+        line_h = get_line_height(self.title.font)
+        strip_h = o + line_h + _TITLE_BOTTOM_MARGIN
+        self.box = Box(pb.x0 - o, pb.y0 - strip_h, pb.x1 + o, pb.y1 + o)
         trace(self, "new box=", self.box)
-        tbox = Box(o, o, self.box.width - o, self.th + o)
+        tbox = Box(o, o, self.box.width - o, o + line_h)
         self.title.set_box(tbox, refresh=False)
         self.title.show(refresh=False)
 
@@ -95,12 +93,7 @@ class DialogDecorator(PanelDecorator):
         strip = Box(0, 0, self.box.width, titlebar_h)
         surf = render_rounded_fill(strip.width, strip.height, Radius.top(self.outline_radius or 0), self.bkgnd_color)
         ctx.paste(surf, (0, 0))
-
-    def _draw(self, ctx):
-        trace(self, "DialogDecorator draw, self.box=", self.box)
-        y = self.th + 1
-        # The +2 here is magic ... need to figure out what's up, otherwise we get only 1 pixel
-        ctx.draw_line(((0, y), (ctx.width - self.outline, y)), fill=self.fgnd_color, width=self.outline + 2)
+        ctx.draw_rectangle(Box.xywh(0, strip.height - 1, strip.width, 1), fill=self.fgnd_color)
 
     @override
     def _draw_outline(self, ctx):
@@ -130,7 +123,7 @@ class Dialog(RoundedPanel):
         radius = 10
         if title_font is None:
             title_font = Config().get_font("default_title")
-        self._title_strip_h = get_text_size(title, title_font)[1] + 2
+        self._title_strip_h = get_line_height(title_font) + _TITLE_BOTTOM_MARGIN
         deco = functools.partial(
             DialogDecorator, title=title, title_font=title_font, outline_radius=radius, scheme=scheme
         )
