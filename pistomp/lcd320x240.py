@@ -694,10 +694,10 @@ class Lcd:
             if panel_cls is not None:
                 self.handler.show_fullscreen_panel(plugin, panel_cls)
             else:
-                from plugins.parameter_window import ParameterWindow
+                from plugins.parameter_window import create_parameter_window
 
                 badge_fn = functools.partial(self._badge_letter, plugin)
-                panel = ParameterWindow(
+                panel = create_parameter_window(
                     plugin=plugin,
                     handler=self.handler,
                     on_dismiss=self.handler.hide_fullscreen_panel,

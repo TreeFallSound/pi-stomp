@@ -30,7 +30,7 @@ WHITE = (255, 255, 255)
 YELLOW = (255, 255, 0)
 MUTED = (160, 160, 172)
 TRACK = (108, 108, 120)
-OUTPUT = Path(__file__).resolve().parents[1] / "docs/single-value-editor"
+OUTPUT = Path.home() / "docs/single-value-editor"
 
 
 class _ProofLCD(LcdBase):

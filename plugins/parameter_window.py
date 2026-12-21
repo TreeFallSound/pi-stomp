@@ -29,6 +29,7 @@ never appear in either.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING
 
 from common.contexts import (
     BindingDecl,
@@ -58,6 +59,9 @@ from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
 from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color
 from uilib.widget import Widget
 
+if TYPE_CHECKING:
+    from pistomp.handler import Handler
+
 # ── layout constants ──────────────────────────────────────────────────────────
 
 _ARC_RADIUS = 28
@@ -80,6 +84,24 @@ _VALUE_GAP = 5  # between bar and value readout
 _VALUE_W = 42  # fixed value-column width so the bar's right edge doesn't jump
 
 _EMPTY_LABEL = "No editable parameters"
+
+
+def create_parameter_window(
+    *,
+    plugin: Plugin,
+    handler: Handler,
+    on_dismiss: Callable[[], None],
+    badge_fn: Callable[[Parameter], str | None] | None = None,
+) -> PluginWindow[None]:
+    """Create the generic plugin window appropriate for its editable controls."""
+    from plugins.single_value_window import SingleValueWindow, eligible_parameter
+
+    parameter = eligible_parameter(plugin)
+    if parameter is not None:
+        return SingleValueWindow(
+            plugin=plugin, handler=handler, on_dismiss=on_dismiss, badge_fn=badge_fn, parameter=parameter
+        )
+    return ParameterWindow(plugin=plugin, handler=handler, on_dismiss=on_dismiss, badge_fn=badge_fn)
 
 
 def _fit_text(text: str, font, max_w: int) -> str:

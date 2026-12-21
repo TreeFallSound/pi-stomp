@@ -29,14 +29,29 @@ from PIL import Image
 
 from common.color import ColorRGB, RectBorder
 from uilib.config import Config, FontName
+from uilib.glyphs.circle import CircleGlyph
 from uilib.glyphs.rounded_rect import RoundedRectGlyph
+from uilib.glyphs.tint import tint_mask
 from uilib.misc import get_text_size
+from uilib.paint import PaintContext
 from uilib.radius import Radius
 
 # Supersample factor for the text layer only: render the glyph at _SS× size,
 # then downscale, so its edges resolve to sub-pixel accuracy instead of
 # rounding to whole pixels. Cached per chip, so it costs nothing at draw time.
 _SS = 4
+
+TOGGLE_WIDTH = 62
+TOGGLE_HEIGHT = 26
+
+
+def paint_toggle(ctx: PaintContext, x: int, y: int, *, active: bool, outline: ColorRGB, thumb: ColorRGB) -> None:
+    """Paint an analytic switch track and thumb without changing the backdrop."""
+    border = RectBorder(top=outline, right=outline, bottom=outline, left=outline)
+    track = RoundedRectGlyph(TOGGLE_WIDTH, TOGGLE_HEIGHT, Radius.uniform(13), border=border)
+    ctx.paste(track.render(), (x, y))
+    circle = tint_mask(CircleGlyph(9).render(), thumb)
+    ctx.paste(circle, (x + (40 if active else 3), y + 3))
 
 
 def _lanczos_downscale(surf: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
