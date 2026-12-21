@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from enum import Enum
-from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING
+from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING, cast
 import json
 import common.util as util
 
@@ -31,6 +31,7 @@ TTL_ENUMERATION = "enumeration"
 TTL_INTEGER = "integer"
 TTL_LOGARITHMIC = "logarithmic"
 TTL_PROPERTIES = "properties"
+TTL_SAMPLERATE = "sampleRate"
 TTL_SCALEPOINTS = "scalePoints"
 TTL_TAPTEMPO = "tapTempo"
 TTL_TOGGLED = "toggled"
@@ -108,6 +109,20 @@ def is_hidden_port(plugin_info: PortInfo) -> bool:
     if "notOnGUI" in (plugin_info.get("properties") or []):
         return True
     return plugin_info.get("designation", "") in HIDDEN_DESIGNATIONS
+
+
+def resolve_port_info(plugin_info: PortInfo, sample_rate: float) -> PortInfo:
+    """Make LV2 sample-rate-relative bounds absolute; defaults are already absolute."""
+    if TTL_SAMPLERATE not in (plugin_info.get("properties") or []):
+        return plugin_info
+    ranges = plugin_info.get("ranges") or {}
+    resolved = dict(plugin_info)
+    resolved["ranges"] = {
+        **ranges,
+        "minimum": float(ranges.get("minimum", 0.0)) * sample_rate,
+        "maximum": float(ranges.get("maximum", 1.0)) * sample_rate,
+    }
+    return cast(PortInfo, resolved)
 
 
 class Type(Enum):

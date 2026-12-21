@@ -100,7 +100,7 @@ def _effect_get_side_effect(*info_maps):
 
 def test_build_plugin_creates_plugin():
     pb = Pedalboard("Test", "/test/bundle")
-    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 100.0, 50.0, _EXTRA_CHORUS_INFO)
+    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 100.0, 50.0, _EXTRA_CHORUS_INFO, 48000.0)
     assert plugin is not None
     assert plugin.instance_id == "ExtraChorus"
     assert plugin.uri == _EXTRA_CHORUS_URI
@@ -112,12 +112,12 @@ def test_build_plugin_creates_plugin():
 
 def test_build_plugin_returns_none_for_empty_info():
     pb = Pedalboard("Test", "/test/bundle")
-    assert pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, {}) is None
+    assert pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, {}, 48000.0) is None
 
 
 def test_build_plugin_bypass_param_always_present():
     pb = Pedalboard("Test", "/test/bundle")
-    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, _EXTRA_CHORUS_INFO)
+    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, _EXTRA_CHORUS_INFO, 48000.0)
     assert plugin is not None
     assert ":bypass" in plugin.parameters
     assert plugin.parameters[BYPASS_SYMBOL].value == 0.0
@@ -125,7 +125,7 @@ def test_build_plugin_bypass_param_always_present():
 
 def test_build_plugin_control_ports_use_range_defaults():
     pb = Pedalboard("Test", "/test/bundle")
-    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, _EXTRA_CHORUS_INFO)
+    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, _EXTRA_CHORUS_INFO, 48000.0)
     assert plugin is not None
     assert plugin.parameters[Symbol("rate")].value == pytest.approx(1.0)
     assert plugin.parameters[Symbol("depth")].value == pytest.approx(0.5)
@@ -135,7 +135,7 @@ def test_build_plugin_control_ports_use_range_defaults():
 def test_build_plugin_no_control_ports_succeeds():
     info = {"name": "Amp", "category": ["Amp"], "ports": {"control": {"input": []}}}
     pb = Pedalboard("Test", "/test/bundle")
-    plugin = pb._build_plugin("Amp", "http://example.com/amp", 0.0, 0.0, info)
+    plugin = pb._build_plugin("Amp", "http://example.com/amp", 0.0, 0.0, info, 48000.0)
     assert plugin is not None
     assert list(plugin.parameters.keys()) == [":bypass"]
 
@@ -144,7 +144,7 @@ def test_build_plugin_missing_category_is_none():
     info = {**_EXTRA_CHORUS_INFO}
     info.pop("category", None)
     pb = Pedalboard("Test", "/test/bundle")
-    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, info)
+    plugin = pb._build_plugin("ExtraChorus", _EXTRA_CHORUS_URI, 0.0, 0.0, info, 48000.0)
     assert plugin is not None
     assert plugin.category is None
 

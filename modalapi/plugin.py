@@ -54,6 +54,7 @@ class Plugin:
         # mod-host's numeric instance (pedal:instanceNumber). Names its JACK
         # ports "effect_<N>:<symbol>", so panels that tap a plugin's audio need it.
         self.instance_number: int | None = instance_number
+        # Raw /effect/get metadata; resolved control bounds live on Parameter.
         self.info: dict | None = info
         self.name: str = (info or {}).get("name") or self.instance_id
         self.parameters: dict[Symbol, Parameter] = parameters
