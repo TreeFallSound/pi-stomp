@@ -18,7 +18,6 @@
 from pistomp.handler import Handler
 from pistomp.audiocard import Audiocard
 from modalapi.sync import SyncMode, SyncModeSetter
-from modalapi.recording import RecordingController
 
 import bisect
 import datetime
@@ -94,6 +93,7 @@ from modalapi.ws_protocol import (
     PluginBypassMessage,
     TransportMessage,
     RecordingStateMessage,
+    RecordingErrorMessage,
     AddPluginMessage,
     PatchSetMessage,
     RemovePluginMessage,
@@ -216,7 +216,6 @@ class Modhandler(Handler):
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
         self.recording = False
-        self._recording_client = RecordingController(self.root_uri, self._rest_get)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
         self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
@@ -277,7 +276,6 @@ class Modhandler(Handler):
             self._hardware.cleanup()
         self.external_midi.close()
         self.metronome.stop()
-        self._recording_client.join(timeout=2.0)
         self.ws_bridge.stop()
         logging.info("WebSocket bridge stopped")
         self.ethernet_manager.shutdown()
@@ -934,6 +932,9 @@ class Modhandler(Handler):
         elif isinstance(msg, RecordingStateMessage):
             self._apply_recording_state(msg.recording)
 
+        elif isinstance(msg, RecordingErrorMessage):
+            logging.warning("mod-ui refused recording command: %s", msg.reason)
+
         elif isinstance(msg, TransportMessage):
             new_sync = SyncMode.parse(msg.sync_mode)
             sync_changed = new_sync != self.sync_mode
@@ -1236,7 +1237,7 @@ class Modhandler(Handler):
         self.hardware.reinit(pedalboard_config)
         has_recording_modal = any(fs.recording_overlay is not None for fs in self.hardware.footswitches)
         if self.recording and had_recording_modal and not has_recording_modal:
-            self._recording_client.stop()
+            self.ws_bridge.send_recording_stop()
         now = time.monotonic()
         for fs in self.hardware.footswitches:
             if fs.recording_overlay is not None:
@@ -1995,7 +1996,12 @@ class Modhandler(Handler):
         self.lcd.update_footswitches()
 
     def toggle_recording(self, *argv):
-        self._recording_client.toggle(self.recording)
+        if self.recording:
+            sent = self.ws_bridge.send_recording_stop()
+        else:
+            sent = self.ws_bridge.send_recording_start()
+        if not sent:
+            logging.warning("Recording toggle ignored: mod-ui WebSocket is not connected")
 
     def set_tuner_source_factory(self, factory: TunerSourceFactory) -> None:
         """Override tuner audio source with an in-process factory (for tests/emulator)."""

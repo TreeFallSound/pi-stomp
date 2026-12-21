@@ -175,6 +175,14 @@ class FakeWebSocketBridge:
         self.sent.append(f"transport-bpm {bpm}")
         return True
 
+    def send_recording_start(self) -> bool:
+        self.sent.append("recording-start")
+        return True
+
+    def send_recording_stop(self) -> bool:
+        self.sent.append("recording-stop")
+        return True
+
     def get_reconnects_since_last_call(self) -> int:
         count, self.reconnects = self.reconnects, 0
         return count
