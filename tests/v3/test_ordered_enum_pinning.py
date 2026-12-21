@@ -85,6 +85,9 @@ def test_pinned_ordered_enum_shows_scalepoint_label():
     params = {Symbol("Order"): _enum("Order", 0, 2, [("1", 0), ("2", 1), ("3", 2)])}
     window = _window(params)
     window.plugin.uri = "http://moddevices.com/plugins/mod-devel/LowPassFilter"
+    from plugins.customization import lookup
+
+    window.plugin.customization = lookup(window.plugin.uri)
     (slot,) = window.build_slots()
     assert slot.display_fn is not None
     assert slot.display_fn(0.0) == ("1", "")
