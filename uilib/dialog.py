@@ -64,7 +64,8 @@ class DialogDecorator(PanelDecorator):
             title_color = self._get_arg(kwargs, "title_color", Config().get_color("default_title_fgnd"))
         super(DialogDecorator, self).__init__(panel, **kwargs)
         self.title = TextWidget(
-            box=None, text_halign=TextHAlign.CENTRE, text=title, font=title_font, parent=self, fgnd_color=title_color
+            box=None, text_halign=TextHAlign.CENTRE, text=title, font=title_font,
+            parent=self, fgnd_color=title_color, badge_gap=6,
         )
 
     def _adjust_box(self):
@@ -75,11 +76,10 @@ class DialogDecorator(PanelDecorator):
 
         o = self.outline
         line_h = get_line_height(self.title.font)
-        title_y = o - 1
-        strip_h = title_y + line_h + _TITLE_RULE_HEIGHT
+        strip_h = o + line_h + _TITLE_RULE_HEIGHT
         self.box = Box(pb.x0 - o, pb.y0 - strip_h, pb.x1 + o, pb.y1 + o)
         trace(self, "new box=", self.box)
-        tbox = Box(o, title_y, self.box.width - o, title_y + line_h)
+        tbox = Box(o, o, self.box.width - o, o + line_h)
         self.title.set_box(tbox, refresh=False)
         self.title.show(refresh=False)
 
@@ -125,7 +125,8 @@ class Dialog(RoundedPanel):
         radius = 10
         if title_font is None:
             title_font = Config().get_font("default_title")
-        self._title_strip_h = get_line_height(title_font) + _TITLE_RULE_HEIGHT - 1
+        # Top padding grows upward without moving the title baseline or body.
+        self._title_centering_h = get_line_height(title_font) + _TITLE_RULE_HEIGHT - 1
         deco = functools.partial(
             DialogDecorator, title=title, title_font=title_font, outline_radius=radius, scheme=scheme
         )
@@ -138,7 +139,7 @@ class Dialog(RoundedPanel):
             and self.box is not None
             and self.box.height >= self._TRUE_CENTER_MIN_HEIGHT
         ):
-            offset = self._title_strip_h / 2
+            offset = self._title_centering_h / 2
             self.box.y0 += offset
             self.box.y1 += offset
 
