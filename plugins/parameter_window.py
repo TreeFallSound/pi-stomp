@@ -543,7 +543,7 @@ class ParameterWindow(PluginWindow[None]):
                 continue
             if len(slots) >= _MAX_PINNED:
                 break
-            label = NAMES.get(self.plugin.uri, {}).get(name, param.name)
+            label = NAMES.get(self.plugin.uri or "", {}).get(name, param.name)
             slots.append(PinnedParam(symbol=name, label=label, display_fn=_discrete_formatter(param)))
         return slots
 
@@ -571,7 +571,8 @@ class ParameterWindow(PluginWindow[None]):
         if list_params:
             font = Config().get_font("default")
             widest = max(
-                get_text_size(NAMES.get(self.plugin.uri, {}).get(symbol, p.name), font)[0] for symbol, p in list_params
+                get_text_size(NAMES.get(self.plugin.uri or "", {}).get(symbol, p.name), font)[0]
+                for symbol, p in list_params
             )
             w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
         if n:
@@ -655,7 +656,7 @@ class ParameterWindow(PluginWindow[None]):
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
-                label=NAMES.get(self.plugin.uri, {}).get(name, param.name),
+                label=NAMES.get(self.plugin.uri or "", {}).get(name, param.name),
                 badge_char=self._badge_for(name),
                 owner=self,
                 font=row_font,

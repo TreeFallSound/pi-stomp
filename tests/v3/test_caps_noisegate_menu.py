@@ -273,8 +273,7 @@ def _enum_param(
 
 
 def test_discrete_types_pin_as_rings(v3_system: SystemFixture, nav_handler, snapshot):
-    """Discrete params pin as rings showing their picked label: a contiguous
-    enum (mode) and a toggle (boost, green On/Off ring). Rotating cycles them."""
+    """A toggle pins as a ring while the categorical mode stays in the list."""
     handler = v3_system.handler
     hw = v3_system.hw
 
@@ -312,21 +311,20 @@ def test_discrete_types_pin_as_rings(v3_system: SystemFixture, nav_handler, snap
     handler.poll_lcd_updates()
     snapshot("initial")
 
-    # Rings in LV2 port order: gain, mode, boost. Step onto the mode ring and
-    # rotate it to "Warm", then back to the boost ring and flip it On.
-    lcd.pstack.current.input_step(1, 1, 1.0)
-    handler.poll_lcd_updates()
-    tweak(handler, 1, 1)
-    handler.poll_lcd_updates()
-    assert plugin.parameters[Symbol("mode")].value == 1.0
-    snapshot("mode_warm")
-
+    # Gain and boost are pinned; mode follows in the list.
     lcd.pstack.current.input_step(1, 1, 1.0)
     handler.poll_lcd_updates()
     tweak(handler, 1, 1)
     handler.poll_lcd_updates()
     assert plugin.parameters[Symbol("boost")].value == 1.0
     snapshot("boost_on")
+
+    lcd.pstack.current.input_step(1, 1, 1.0)
+    handler.poll_lcd_updates()
+    tweak(handler, 1, 1)
+    handler.poll_lcd_updates()
+    assert plugin.parameters[Symbol("mode")].value == 1.0
+    snapshot("mode_warm")
 
 
 def test_discrete_list_rows_on_overflow(v3_system: SystemFixture, nav_handler, snapshot):
@@ -442,4 +440,3 @@ def test_unbound_fallback_owned_by_handler(v3_system: SystemFixture):
         enc1.refresh(1)
 
     assert handler.encoder_fallback(enc1) > start
-
