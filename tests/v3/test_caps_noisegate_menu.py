@@ -256,7 +256,12 @@ def test_list_row_tweak1_edits_value(v3_system: SystemFixture, nav_handler, snap
 
 
 def _enum_param(
-    symbol: str, minimum: float, maximum: float, points: list[tuple[str, float]], value: float = 0.0
+    symbol: str,
+    minimum: float,
+    maximum: float,
+    points: list[tuple[str, float]],
+    value: float = 0.0,
+    instance_id: str = "mix",
 ) -> Parameter:
     return Parameter(
         {
@@ -268,63 +273,48 @@ def _enum_param(
         },
         value,
         None,
-        "mix",
+        instance_id,
     )
 
 
-def test_discrete_types_pin_as_rings(v3_system: SystemFixture, nav_handler, snapshot):
-    """A toggle pins as a ring while the categorical mode stays in the list."""
+def test_system_compressor_mode_arc(v3_system: SystemFixture, snapshot):
+    """The real System Compressor mode shows short labels in its arc."""
     handler = v3_system.handler
     hw = v3_system.hw
-
-    assert handler.current
+    uri = "http://moddevices.com/plugins/mod-devel/System-Compressor"
     params: dict[Symbol, Parameter] = {
-        BYPASS_SYMBOL: Parameter(
-            {"shortName": "bypass", "symbol": ":bypass", "ranges": {"minimum": 0, "maximum": 1}}, False, None, "mix"
+        BYPASS_SYMBOL: _param(BYPASS_SYMBOL, 0, 0, 1, "compressor"),
+        Symbol("COMP_MODE"): _enum_param(
+            "COMP_MODE",
+            1,
+            3,
+            [("Light Comp", 1), ("Mild Comp", 2), ("Heavy Comp", 3)],
+            value=1,
+            instance_id="compressor",
         ),
-        Symbol("gain"): _param(Symbol("gain"), 0.5, 0.0, 1.0, "mix", unit="dB"),
-        Symbol("mode"): _enum_param("mode", 0, 2, [("Bypass", 0.0), ("Warm", 1.0), ("Bright", 2.0)]),
-        Symbol("boost"): Parameter(
-            {
-                "shortName": "boost",
-                "symbol": "boost",
-                "ranges": {"minimum": 0, "maximum": 1},
-                "properties": ["toggled"],
-            },
-            0.0,
-            None,
-            "mix",
-        ),
+        Symbol("RELEASE"): _param(Symbol("RELEASE"), 100, 50, 500, "compressor", unit="ms"),
+        Symbol("MASTER_VOL"): _param(Symbol("MASTER_VOL"), 0, -30, 20, "compressor", unit="dB"),
     }
-    plugin = Plugin("mix", params, {}, "Utility")
-    plugin.pedalboard_snapshot = {sym: float(p.value or 0.0) for sym, p in params.items()}
-
+    plugin = Plugin("compressor", params, {}, "Dynamics", uri=uri, customization=lookup(uri))
+    plugin.pedalboard_snapshot = {sym: float(p.value) for sym, p in params.items()}
+    assert handler.current
     handler.current.pedalboard.plugins = [plugin]
     handler.current.pedalboard.connections = []
     handler.lcd.link_data(handler.pedalboard_list, handler.current, hw.footswitches)
     handler.lcd.draw_main_panel()
-
     lcd = handler.lcd
-    assert lcd.pstack.current is not None
     lcd.main_panel.sel_widget(lcd.w_plugins[0])
     lcd.main_panel.input_event(InputEvent.LONG_CLICK)
     handler.poll_lcd_updates()
-    snapshot("initial")
-
-    # Gain and boost are pinned; mode follows in the list.
-    lcd.pstack.current.input_step(1, 1, 1.0)
-    handler.poll_lcd_updates()
+    snapshot("light")
     tweak(handler, 1, 1)
     handler.poll_lcd_updates()
-    assert plugin.parameters[Symbol("boost")].value == 1.0
-    snapshot("boost_on")
-
-    lcd.pstack.current.input_step(1, 1, 1.0)
-    handler.poll_lcd_updates()
+    assert plugin.parameters[Symbol("COMP_MODE")].value == 2
+    snapshot("mild")
     tweak(handler, 1, 1)
     handler.poll_lcd_updates()
-    assert plugin.parameters[Symbol("mode")].value == 1.0
-    snapshot("mode_warm")
+    assert plugin.parameters[Symbol("COMP_MODE")].value == 3
+    snapshot("heavy")
 
 
 def test_discrete_list_rows_on_overflow(v3_system: SystemFixture, nav_handler, snapshot):
