@@ -59,3 +59,12 @@ def test_string_machine_uses_registry_pins_and_names(make_plugin):
         ("cho_depth", "Chorus"),
         ("master_gain", "Level"),
     ]
+
+
+def test_four_dial_labels_use_available_cell_width(v3_system, make_plugin):
+    uri = "http://moddevices.com/plugins/mda/Degrade"
+    params = {name: parameter(name) for name in ("quant", "rate", "headroom", "post_filt")}
+    window = ParameterWindow.__new__(ParameterWindow)
+    window.plugin = make_plugin("plugin", parameters=params, uri=uri)
+    window._window_size()
+    assert [slot.label for slot in window.slots] == ["QUANT", "RATE", "HEADROOM", "POST"]
