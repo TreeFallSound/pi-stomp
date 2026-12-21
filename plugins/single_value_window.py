@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import Literal
 
 from common.contexts import BindingDecl, ContextKind, ContextRef, ControlClass, ControlRef, EventKind, ParamEffect
@@ -36,6 +37,15 @@ from uilib.single_value_body import SingleValueBody
 from uilib.widget import Widget
 
 
+ValueKind = Literal["numeric", "enum_graph", "grid", "toggle"]
+
+
+@dataclass(frozen=True)
+class SingleValuePresentation:
+    parameter: Parameter
+    kind: ValueKind
+
+
 def _is_numbered_enum(parameter: Parameter) -> bool:
     labels = [point["label"] for point in parameter.enum_values]
     if not labels[0].isdecimal():
@@ -46,7 +56,7 @@ def _is_numbered_enum(parameter: Parameter) -> bool:
     return all(int(label) == first + i for i, label in enumerate(labels))
 
 
-def eligible_parameter(plugin: Plugin) -> Parameter | None:
+def eligible_parameter(plugin: Plugin) -> SingleValuePresentation | None:
     """Return the sole editable control only when no other capability is hidden."""
     if plugin.panel_cls is not None or plugin.info is None:
         return None
@@ -57,10 +67,12 @@ def eligible_parameter(plugin: Plugin) -> Parameter | None:
         ports = info["ports"]["control"]["input"]
     except (KeyError, TypeError):
         return None
-    visible = [p for p in ports if not is_hidden_port(p) and Symbol(p["symbol"]) not in plugin.customization.hidden_params]
+    visible = [p for p in ports if not is_hidden_port(p)]
     if len(visible) != 1:
         return None
     port = visible[0]
+    if Symbol(port["symbol"]) in plugin.customization.hidden_params:
+        return None
     properties = port.get("properties") or []
     if any(prop in properties for prop in ("trigger", "tapTempo", "sampleRate")):
         return None
@@ -79,11 +91,22 @@ def eligible_parameter(plugin: Plugin) -> Parameter | None:
         return None
     if parameter.type == Type.ENUMERATION:
         values = [point["value"] for point in parameter.enum_values]
-        if len(set(values)) < 2 or any(not math.isfinite(v) or v < minimum or v > maximum for v in values):
+        if (len(values) < 2 or len(set(values)) != len(values)
+                or any(not math.isfinite(v) or v < minimum or v > maximum for v in values)):
             return None
-        if len(values) > 6 and not _is_numbered_enum(parameter):
-            return None
-    return parameter
+        if len(values) > 6:
+            if not _is_numbered_enum(parameter):
+                return None
+            kind: ValueKind = "enum_graph"
+        else:
+            kind = "grid"
+    elif parameter.type == Type.TOGGLED:
+        kind = "toggle"
+    elif parameter.type in (Type.DEFAULT, Type.INTEGER, Type.LOGARITHMIC):
+        kind = "numeric"
+    else:
+        return None
+    return SingleValuePresentation(parameter, kind)
 
 
 class _Target(Widget):
@@ -118,16 +141,10 @@ class SingleValueWindow(PluginWindow[None]):
     def _window_size(self) -> tuple[int, int]:
         return self.WIN_W, self.WIN_H + (35 if self.kind == "grid" and len(self.parameter.enum_values) > 3 else 0)
 
-    def __init__(self, *, plugin, handler, on_dismiss, parameter: Parameter, badge_fn=None) -> None:
-        self.parameter = parameter
-        self.context = EditContext(parameter, handler.parameter_ui_value_commit)
-        self.kind: Literal["numeric", "enum_graph", "grid", "toggle"]
-        if parameter.type == Type.ENUMERATION:
-            self.kind = "grid" if len(parameter.enum_values) <= 6 else "enum_graph"
-        elif parameter.type == Type.TOGGLED:
-            self.kind = "toggle"
-        else:
-            self.kind = "numeric"
+    def __init__(self, *, plugin, handler, on_dismiss, presentation: SingleValuePresentation, badge_fn=None) -> None:
+        self.parameter = presentation.parameter
+        self.context = EditContext(self.parameter, handler.parameter_ui_value_commit)
+        self.kind: ValueKind = presentation.kind
         hardware = handler.hardware
         self._has_tweak = hardware is not None and any(
             isinstance(c, EncoderController) and c.type == ControlType.KNOB and c.id == 1

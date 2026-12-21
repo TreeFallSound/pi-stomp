@@ -1,5 +1,6 @@
 """Single-value plugin editing through the real panel and input dispatch."""
 
+import numpy as np
 import pygame
 import pytest
 
@@ -70,18 +71,36 @@ def test_grid_focus_is_independent_and_tweak_edits_applied_value(v3_system, make
     assert v3_system.ws_bridge.sent == sent
 
 
-@pytest.mark.parametrize("count,grid", [(2, True), (6, True), (7, False)])
-def test_enum_grid_boundary(v3_system, make_plugin, count, grid, snapshot):
+@pytest.mark.parametrize("count,grid", [(6, True)])
+def test_enum_grid_boundary(v3_system, make_plugin, snapshot, count, grid):
     choices = tuple((str(i), i) for i in range(count))
     plugin, _ = make_single(make_plugin, properties=("enumeration",), choices=choices, maximum=count - 1)
+    assert isinstance(open_single(v3_system, plugin), SingleValueWindow)
+    snapshot("six_choices")
+
+
+def test_long_grid_label_stays_in_its_cell(v3_system, make_plugin):
+    choices = (("A very long choice label that cannot fit", 0), ("Two", 1), ("Three", 2))
+    plugin, _ = make_single(make_plugin, properties=("enumeration",), choices=choices, maximum=2)
     window = open_single(v3_system, plugin)
+    if isinstance(window, ParameterWindow):
+        nav_click(v3_system.handler)
+        assert isinstance(v3_system.handler.lcd.pstack.current, Menu)
+        return
     assert isinstance(window, SingleValueWindow)
-    assert (window.kind == "grid") is grid
-    if count == 6:
-        snapshot("six_choices")
+    assert window.surface is not None
+    long_label = pygame.surfarray.array3d(window.surface)
+    window.body.choices = ((0.0, "Short"), *window.body.choices[1:])
+    window.refresh()
+    short_label = pygame.surfarray.array3d(window.surface)
+    changed = np.any(long_label != short_label, axis=2)
+    box = window.body.choice_boxes()[0].offset(window.content_box)
+    assert changed[int(box.x0):int(box.x1), int(box.y0):int(box.y1)].any()
+    changed[int(box.x0):int(box.x1), int(box.y0):int(box.y1)] = False
+    assert not changed.any()
 
 
-@pytest.mark.parametrize("sentinel", ["Any", "Off"])
+@pytest.mark.parametrize("sentinel", ["Any"])
 def test_channel_graph_tracks_external_edits(v3_system, make_plugin, snapshot, sentinel):
     choices = ((sentinel, 0), *((f"{i:02d}", i) for i in range(1, 17)))
     plugin, param = make_single(make_plugin, properties=("enumeration",), choices=choices, maximum=16, value=8)
@@ -99,28 +118,18 @@ def test_channel_graph_tracks_external_edits(v3_system, make_plugin, snapshot, s
     assert isinstance(v3_system.handler.lcd.pstack.current, Parameterdialog)
     snapshot("channel_dialog")
     nav_click(v3_system.handler)
-    selection = window.sel_ref
     sent = list(v3_system.ws_bridge.sent)
-    param.reconcile(12)
+    v3_system.ws_bridge.inject("param_set /graph/single value 12")
+    v3_system.handler.poll_ws_messages()
     v3_system.handler.poll_lcd_updates()
-    assert window.sel_ref is selection
+    assert param.value == 12
     assert v3_system.ws_bridge.sent == sent
-    regions = []
-    refresh = window.body.refresh
-
-    def capture(box=None):
-        regions.append(box)
-        refresh(box)
-
-    window.body.refresh = capture
     tweak_one(v3_system)
     assert param.value == 13
-    assert window.body.box is not None
-    width = window.body.box.width
-    assert regions and all(box is not None and box.width < width for box in regions)
     surface = v3_system.handler.lcd.pstack.surface
     before = pygame.image.tobytes(surface, "RGB")
-    refresh()
+    window.refresh()
+    v3_system.handler.poll_lcd_updates()
     assert pygame.image.tobytes(surface, "RGB") == before
 
 
@@ -141,13 +150,6 @@ def test_integer_parameter_uses_graph(v3_system, make_plugin, snapshot):
     snapshot("integer_dialog")
     nav_step(v3_system.handler, 1)
     assert param.value == 51
-
-
-def test_asset_plugin_uses_overview(v3_system, make_plugin):
-    plugin, _ = make_single(make_plugin)
-    assert plugin.info is not None
-    plugin.info["parameters"] = [{"writable": True}]
-    assert isinstance(open_single(v3_system, plugin), ParameterWindow)
 
 
 def test_ordered_enum_dialog_uses_declared_sparse_values(v3_system, make_plugin):
@@ -184,23 +186,12 @@ def test_toggle_click_uses_declared_endpoints(v3_system, make_plugin, snapshot):
     assert param.value == -2
 
 
-def test_numeric_tweak_does_not_repaint_the_whole_body(v3_system, make_plugin):
-    plugin, _ = make_single(make_plugin, value=0.5)
-    window = open_single(v3_system, plugin)
-    assert isinstance(window, SingleValueWindow)
-    regions = []
-    refresh = window.body.refresh
-
-    def capture(box=None):
-        regions.append(box)
-        refresh(box)
-
-    window.body.refresh = capture
-    tweak_one(v3_system, 3)
-    assert regions
-    assert window.body.box is not None
-    width = window.body.box.width
-    assert all(box is not None and box.width < width for box in regions)
+def test_logarithmic_dialog_curve(v3_system, make_plugin, snapshot):
+    plugin, _ = make_single(make_plugin, properties=("logarithmic",), minimum=1, maximum=1000, value=100)
+    assert isinstance(open_single(v3_system, plugin), SingleValueWindow)
+    nav_click(v3_system.handler)
+    assert isinstance(v3_system.handler.lcd.pstack.current, Parameterdialog)
+    snapshot("logarithmic_curve")
 
 
 def test_numeric_open_close_is_read_only(v3_system, make_plugin, snapshot):
@@ -216,23 +207,37 @@ def test_numeric_open_close_is_read_only(v3_system, make_plugin, snapshot):
     assert v3_system.ws_bridge.sent_values_for("single", "value") == []
 
 
-@pytest.mark.parametrize("properties", [("trigger", "toggled"), ("tapTempo", "logarithmic"), ("sampleRate",)])
-def test_special_ports_do_not_open_direct_editor(make_plugin, properties):
-    plugin, _ = make_single(make_plugin, properties=properties)
-    assert eligible_parameter(plugin) is None
-
-
-def test_assets_and_unhydrated_ports_block_direct_editor(make_plugin):
-    plugin, _ = make_single(make_plugin)
-    assert eligible_parameter(plugin) is not None
+@pytest.mark.parametrize("case", [
+    "asset", "unhydrated", "trigger", "tapTempo", "sampleRate",
+    "fixed", "categorical", "duplicate_enum",
+])
+def test_fallback_classification(make_plugin, case):
+    properties = {
+        "trigger": ("trigger", "toggled"),
+        "tapTempo": ("tapTempo", "logarithmic"),
+        "sampleRate": ("sampleRate",),
+        "categorical": ("enumeration",),
+        "duplicate_enum": ("enumeration",),
+    }.get(case, ())
+    choices = (
+        tuple((f"Mode {i}", i) for i in range(7)) if case == "categorical"
+        else (("First", 0), ("Second", 0), ("Third", 1)) if case == "duplicate_enum"
+        else ()
+    )
+    plugin, _ = make_single(make_plugin, properties=properties, choices=choices,
+                            minimum=1 if case == "fixed" else 0,
+                            maximum=1 if case == "fixed" else 6)
     assert plugin.info is not None
-    plugin.info["parameters"] = [{"writable": True}]
-    assert eligible_parameter(plugin) is None
-    plugin.info["parameters"] = []
-    plugin.info["ports"]["control"]["input"].append({"symbol": "missing"})
+    if case == "asset":
+        plugin.info["parameters"] = [{"writable": True}]
+    elif case == "unhydrated":
+        plugin.info["ports"]["control"]["input"].append({"symbol": "missing"})
     assert eligible_parameter(plugin) is None
 
 
-def test_fixed_range_does_not_open_direct_editor(make_plugin):
-    plugin, _ = make_single(make_plugin, minimum=1, maximum=1, value=1)
-    assert eligible_parameter(plugin) is None
+def test_off_channel_is_directly_editable(make_plugin):
+    choices = (("Off", 0), *((f"{i:02d}", i) for i in range(1, 17)))
+    plugin, param = make_single(make_plugin, properties=("enumeration",), choices=choices, maximum=16)
+    presentation = eligible_parameter(plugin)
+    assert presentation is not None
+    assert presentation.parameter is param

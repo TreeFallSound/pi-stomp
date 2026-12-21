@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import time
 
+import pygame
+
 from common.contexts import (
     BindingDecl, ContextKind, ContextRef, ControlClass, ControlRef, EventKind, ParamEffect,
 )
@@ -27,12 +29,53 @@ from common.parameter_editing import EditContext
 from pistomp.input.dispatch import resolve_local, fire
 from pistomp.input.event import ControllerEvent, EncoderEvent
 from uilib.box import Box
+from uilib.config import Config
 from uilib.dialog import Dialog
 from uilib.glyphs.badge import BadgeGlyph
-from uilib.misc import InputEvent, WidgetAlign
-from uilib.single_value_body import SingleValueBody
+from uilib.glyphs.parameter_graph import BAR_WIDTH, render_parameter_bars
+from uilib.misc import InputEvent, WidgetAlign, get_text_size
+from uilib.paint import PaintContext
+from uilib.single_value_body import BAR_UNFILLED, WHITE, YELLOW, SingleValueBody
 from uilib.text import TextWidget
 from uilib.widget import Widget
+
+
+class _DialogBody(SingleValueBody):
+    def refresh(self, box: Box | None = None):
+        if self.parent is not None and self.visible:
+            assert isinstance(self.parent, Dialog)
+            region = box if box is not None else self.box
+            assert region is not None
+            self.parent.redraw_region(region)
+
+
+class _LegacyNumericBody(_DialogBody):
+    def _bar_count(self, width: int) -> int:
+        return 60
+
+    def _bar_origin(self) -> tuple[int, int]:
+        return 10, 80
+
+    def _draw_numeric(self, ctx: PaintContext) -> None:
+        self._center_text(ctx, self.parameter.format(self.parameter.value), 23, YELLOW)
+        log = self.parameter.is_logarithmic and 0 < self.minimum < self.maximum
+        ratio = self.maximum / self.minimum if log else None
+        count = self._bar_count(ctx.width)
+        left, bottom = self._bar_origin()
+        filled = self._filled_bars(self.parameter.value)
+        frame = ctx.frame
+        assert frame is not None
+        for start, end, color in ((0, filled, YELLOW), (filled, count, BAR_UNFILLED)):
+            if start < end:
+                image = render_parameter_bars(count, ratio, color)
+                area = pygame.Rect(start * BAR_WIDTH, 0, (end - start) * BAR_WIDTH, count + 1)
+                ctx.surface.blit(image, (frame.x0 + left + area.x, frame.y0 + bottom - count), area)
+        font = Config().get_font("default")
+        for x, value in ((0, self.minimum), (220, self.maximum)):
+            text = self.parameter.format(value)
+            width, _ = get_text_size(text, font)
+            offset = int((int(width * 1.2) - width) / 2)
+            ctx.draw_text((x + offset, bottom), text, fill=WHITE, font=font)
 
 
 class Parameterdialog(Dialog):
@@ -60,10 +103,14 @@ class Parameterdialog(Dialog):
         self.expiry_time = None
         if self.timeout:
             self.reset_timeout()
-        self.body = SingleValueBody(
-            self, Box.xywh(0, 0, width, height - 30), edit_context,
-            kind="enum_graph" if enum_graph else "numeric",
-        )
+        if enum_graph:
+            self.body = _DialogBody(
+                self, Box.xywh(0, 0, width, height - 30), edit_context, kind="enum_graph",
+            )
+        else:
+            self.body = _LegacyNumericBody(
+                self, Box.xywh(0, 0, width, height), edit_context, kind="numeric",
+            )
         self.steps = self.body.steps
         if self.timeout is None:
             button = TextWidget(

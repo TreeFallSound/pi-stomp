@@ -93,7 +93,7 @@ class SingleValueBody(Widget):
             old_w, old_h = get_text_size(old_text, font)
             new_w, new_h = get_text_size(new_text, font)
             width = max(old_w, new_w) + 4
-            y = 23 if self.parameter_subtitle is None else 27
+            y = 27
             self.refresh(Box.xywh((self.box.width - width) // 2, y - 2, width, max(old_h, new_h) + 4).offset(self.box))
         old_count = self._filled_bars(old)
         new_count = self._filled_bars(parameter.value)
@@ -106,7 +106,7 @@ class SingleValueBody(Widget):
                                   (hi - lo) * BAR_WIDTH, count + 1).offset(self.box))
 
     def _bar_count(self, width: int) -> int:
-        return 60 if self.parameter_subtitle is None and width == 270 else max(1, (width - 36) // BAR_WIDTH)
+        return max(1, (width - 36) // BAR_WIDTH)
 
     def _filled_bars(self, value: float) -> int:
         if self.kind == "enum_graph":
@@ -119,9 +119,7 @@ class SingleValueBody(Widget):
         assert self.box is not None
         count = self._bar_count(self.box.width)
         left = (self.box.width - count * BAR_WIDTH) // 2
-        if self.parameter_subtitle is None and self.box.width == 270:
-            left = 10
-        return left, 80 if self.parameter_subtitle is None else self.box.height - 21
+        return left, self.box.height - 21
 
     def sync(self) -> None:
         """Catch up if the host resumes after the parameter changed."""
@@ -215,6 +213,10 @@ class SingleValueBody(Widget):
             if active:
                 ctx.draw_rectangle(box, fill=YELLOW if focus else WHITE, radius=4)
             ctx.draw_rectangle(box, outline=YELLOW if focus else TRACK, width=2 if focus else 1, radius=4)
+            if get_text_size(label, font)[0] > box.width - 8:
+                while label and get_text_size(label + "…", font)[0] > box.width - 8:
+                    label = label[:-1]
+                label = label + "…" if label else ""
             w, h = get_text_size(label, font)
             ctx.draw_text((box.x0 + (box.width - w) // 2, box.y0 + (box.height - h) // 2), label,
                           fill=(0, 0, 0) if active else WHITE, font=font)
@@ -237,10 +239,9 @@ class SingleValueBody(Widget):
 
     def _draw_numeric(self, ctx: PaintContext) -> None:
         color = YELLOW if self.focused else WHITE
-        dialog = self.parameter_subtitle is None
         index = self._choice_index() if self.kind == "enum_graph" else None
         text = self.choices[index][1] if index is not None else self.parameter.format(self.parameter.value)
-        self._center_text(ctx, text, 23 if dialog else 27, color)
+        self._center_text(ctx, text, 27, color)
         log = index is None and self.parameter.is_logarithmic and 0 < self.minimum < self.maximum
         ratio = self.maximum / self.minimum if log else None
         count = self._bar_count(ctx.width)
@@ -255,12 +256,5 @@ class SingleValueBody(Widget):
                 ctx.surface.blit(image, (frame.x0 + left + area.x, frame.y0 + bottom - count), area)
         if index is not None:
             self._end_labels(ctx, self.choices[0][1], self.choices[-1][1], bottom)
-        elif dialog and ctx.width == 270:
-            font = Config().get_font("default")
-            for x, value in ((0, self.minimum), (220, self.maximum)):
-                text = self.parameter.format(value)
-                width, _ = get_text_size(text, font)
-                offset = int((int(width * 1.2) - width) / 2)
-                ctx.draw_text((x + offset, bottom), text, fill=WHITE, font=font)
         else:
             self._end_labels(ctx, self.parameter.format(self.minimum), self.parameter.format(self.maximum), bottom)

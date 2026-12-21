@@ -96,10 +96,10 @@ def create_parameter_window(
     """Create the generic plugin window appropriate for its editable controls."""
     from plugins.single_value_window import SingleValueWindow, eligible_parameter
 
-    parameter = eligible_parameter(plugin)
-    if parameter is not None:
+    presentation = eligible_parameter(plugin)
+    if presentation is not None:
         return SingleValueWindow(
-            plugin=plugin, handler=handler, on_dismiss=on_dismiss, badge_fn=badge_fn, parameter=parameter
+            plugin=plugin, handler=handler, on_dismiss=on_dismiss, badge_fn=badge_fn, presentation=presentation
         )
     return ParameterWindow(plugin=plugin, handler=handler, on_dismiss=on_dismiss, badge_fn=badge_fn)
 
