@@ -68,3 +68,35 @@ def test_four_dial_labels_use_available_cell_width(v3_system, make_plugin):
     window.plugin = make_plugin("plugin", parameters=params, uri=uri)
     window._window_size()
     assert [slot.label for slot in window.slots] == ["QUANT", "RATE", "HEADROOM", "POST"]
+
+
+def test_valve_character_label_fits_dial(v3_system, make_plugin, snapshot):
+    uri = "http://plugin.org.uk/swh-plugins/valve"
+    params = {name: parameter(name) for name in ("q_p", "dist_p")}
+    window = ParameterWindow(plugin=make_plugin("plugin", parameters=params, uri=uri),
+                             handler=v3_system.handler, on_dismiss=lambda: None)
+    assert window.slots[1].label == "CHARACTER"
+    dial = window._slot_widgets[1]
+    assert dial.box is not None
+    from uilib.misc import get_text_size
+    assert get_text_size("CHARACTER", dial._label_font)[0] <= dial.box.width - 4
+    v3_system.handler.lcd.pstack.push_panel(window)
+    v3_system.handler.poll_lcd_updates()
+    snapshot("valve")
+    v3_system.handler.lcd.pstack.pop_panel(window)
+
+
+def test_musical_delay_pins_crossover_and_damping(v3_system, make_plugin, snapshot):
+    uri = "http://rakarrack.sourceforge.net/effects.html#delm"
+    names = ("TEMPO", "WETDRY", "LRCr", "DAMP")
+    params = {name: parameter(name) for name in names}
+    for name in ("DEL1", "DEL2"):
+        params[name] = parameter(name, ("enumeration",), ({"label": "1", "value": 0}, {"label": "1/2", "value": 1}))
+    window = ParameterWindow(plugin=make_plugin("plugin", parameters=params, uri=uri),
+                             handler=v3_system.handler, on_dismiss=lambda: None)
+    assert [dial.slot.symbol for dial in window._slot_widgets] == list(names)
+    assert {symbol for symbol, _ in window._list_params()} == {"DEL1", "DEL2"}
+    v3_system.handler.lcd.pstack.push_panel(window)
+    v3_system.handler.poll_lcd_updates()
+    snapshot("musical_delay")
+    v3_system.handler.lcd.pstack.pop_panel(window)
