@@ -45,3 +45,17 @@ def test_wider_minimum_only_applies_with_rows(v3_system, make_plugin):
     choice = parameter("choice", ("enumeration",), ({"label": "A", "value": 0}, {"label": "B", "value": 1}))
     window.plugin = make_plugin("plugin", parameters={"gain": parameter("gain"), "choice": choice})
     assert window._window_size()[0] == 256
+
+
+def test_string_machine_uses_registry_pins_and_names(make_plugin):
+    uri = "http://jpcima.sdf1.org/lv2/string-machine"
+    params = {name: parameter(name) for name in ("osc_detune", "env_attack", "env_release", "cho_depth", "master_gain")}
+    window = ParameterWindow.__new__(ParameterWindow)
+    window.plugin = make_plugin("plugin", parameters=params, uri=uri)
+    slots = window.build_slots()
+    assert [(slot.symbol, slot.label) for slot in slots] == [
+        ("env_attack", "Attack"),
+        ("env_release", "Release"),
+        ("cho_depth", "Chorus"),
+        ("master_gain", "Level"),
+    ]
