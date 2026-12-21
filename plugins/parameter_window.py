@@ -542,7 +542,7 @@ class ParameterWindow(PluginWindow[None]):
             w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
         if n:
             label_font = Config().get_font("arc_label")
-            limit = min(68, w // min(4, n) - 5)
+            limit = min(ring_wh - 1, w // min(4, n) - 4)
             self.slots = [
                 PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn) for s in self.slots
             ]
