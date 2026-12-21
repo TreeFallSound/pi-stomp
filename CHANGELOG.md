@@ -9,9 +9,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
 - Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
 - Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
-- Plugins with one editable control open directly to that control, with Back, Bypass and Reset available below it.
+- Plugins with one editable control open directly to that control, with Back, Bypass and Reset available below it. Small sets of choices use buttons; switches use a toggle; numeric controls use a graph.
+- Logarithmic parameter graphs show a smoother curve.
 - Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
+
+### Fixed
+- Rounded panel corners no longer darken as parts of a window are redrawn.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed
