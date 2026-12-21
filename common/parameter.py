@@ -170,20 +170,21 @@ class Parameter:
         self.unit_label: str | None = units_info.get("label")
 
         properties = plugin_info.get("properties") or []
+        self.is_trigger = "trigger" in properties
         if len(properties) > 0:
             if TTL_LOGARITHMIC in properties:
                 self.is_logarithmic = True
             if TTL_ENUMERATION in properties:
                 self.enum_values = plugin_info.get("scalePoints") or []
                 self.type = Type.ENUMERATION
+            elif TTL_TOGGLED in properties:
+                self.type = Type.TOGGLED
             elif TTL_INTEGER in properties:
                 self.type = Type.INTEGER
             elif TTL_LOGARITHMIC in properties:
                 self.type = Type.LOGARITHMIC
             elif TTL_TAPTEMPO in properties:
                 self.type = Type.TAPTEMPO
-            elif TTL_TOGGLED in properties:
-                self.type = Type.TOGGLED
 
     @property
     def declared_extents(self) -> tuple[float, float]:

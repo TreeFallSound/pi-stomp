@@ -45,6 +45,7 @@ from common.param_roles import ParamRole
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PinnedParam
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
+from plugins.generic_menu_customizations import DEGRADE, NAMES, PINS, frequency_display
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
 from plugins.window import PluginWindow
@@ -66,6 +67,7 @@ _MAX_PINNED = 4
 # Below this the Back/Bypass/Reset labels start to clip; a window with fewer than
 # _MAX_PINNED rings narrows to its ring row but never past this floor.
 _MIN_WINDOW_W = 240
+_MIN_ROW_WINDOW_W = 256
 
 _BADGE_TWEAK1 = BadgeGlyph("1")
 
@@ -84,9 +86,11 @@ _EMPTY_LABEL = "No editable parameters"
 def _fit_text(text: str, font, max_w: int) -> str:
     """Trim from the end until *text* fits in *max_w* px — enum labels can be
     wider than the fixed value column; a clip keeps the bar edge put."""
-    while text and get_text_size(text, font)[0] > max_w:
+    if get_text_size(text, font)[0] <= max_w:
+        return text
+    while text and get_text_size(text + "…", font)[0] > max_w:
         text = text[:-1]
-    return text
+    return text + "…" if text else ""
 
 
 def _slot_box_size() -> tuple[int, int]:
@@ -151,13 +155,23 @@ class ParamSlotWidget(ArcDialWidget):
     def _param(self) -> Parameter | None:
         return self._owner.plugin.parameters.get(self.slot.symbol)
 
+    def _t(self) -> float:
+        param = self._param()
+        if param is not None and param.type == Type.TOGGLED:
+            lo, hi = param.declared_extents
+            return float(self.value >= (lo + hi) / 2)
+        return super()._t()
+
     def _format(self, value: float) -> tuple[str, str]:
         param = self._param()
         if param is None:
             return ("--", "")
         if self.slot.display_fn is not None:
             return self.slot.display_fn(value)
-        return (param.format_value(value), param.unit_symbol or "")
+        unit = "°" if param.unit_symbol == "deg" else param.unit_symbol or ""
+        if self._owner.plugin.uri == DEGRADE and self.slot.symbol == "non_lin":
+            unit = ""
+        return (param.format_value(value), unit)
 
     def sync(self) -> None:
         param = self._param()
@@ -317,16 +331,34 @@ class _ListRow(Widget):
                 self._draw_bar(ctx, param, float(param.value), shade)
 
         # Left column: the name, then its badge (nudged 1px low) just to its right.
-        ctx.draw_text((_NAME_MARGIN, vy), self._label, font=self._font, fill=fg)
+        right_start = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
+        badge_w = BadgeGlyph(self._badge_char).width + _NAME_BADGE_GAP if self._badge_char else 0
+        label = _fit_text(self._label, self._font, max(0, right_start - _NAME_MARGIN - 9 - badge_w))
+        ctx.draw_text((_NAME_MARGIN, vy), label, font=self._font, fill=fg)
         if self._badge_char is not None:
             badge = BadgeGlyph(self._badge_char)
-            tw, _ = get_text_size(self._label, self._font)
+            tw, _ = get_text_size(label, self._font)
             bx = _NAME_MARGIN + tw + _NAME_BADGE_GAP
             ctx.paste(badge.render(), (bx, (ctx.height - badge.height) // 2))
 
     def _draw_label(self, ctx, param: Parameter, value: float, shade: float) -> None:
         """Enum/toggle: right-aligned picked label, no bar."""
-        label = _fit_text(self._discrete_label(param, value), self._value_font, _BAR_LEN + _VALUE_GAP + _VALUE_W)
+        label = self._discrete_label(param, value)
+        if (
+            self._owner.plugin.uri == "http://rakarrack.sourceforge.net/effects.html#delm"
+            and self.symbol in ("DEL1", "DEL2", "OFFS")
+            and label != "0"
+        ):
+            label += " beat"
+        if self._owner.plugin.uri == "http://gareus.org/oss/lv2/balance" and self.symbol == "monoswap":
+            label = {
+                "L->L, R->R (Straight)": "Straight",
+                "L->L, L->R (Left Channel Mono)": "Left mono",
+                "R->R, R->L (Right Channel Mono)": "Right mono",
+                "L->R, R->L (Swap Channels)": "Swap L/R",
+                "Downmix to Mono": "Mono mix",
+            }.get(label, label)
+        label = _fit_text(label, self._value_font, _BAR_LEN + _VALUE_GAP + _VALUE_W)
         _, val_h = get_text_size("", self._value_font)
         val_vy = (ctx.height - val_h) // 2
         lw, _ = get_text_size(label, self._value_font)
@@ -343,6 +375,14 @@ class _ListRow(Widget):
         spills left over the bar (drawn last, on top); the fill takes the same
         colour the param would get as a pinned arc ring."""
         value_str, frac = self._continuous_readout(param, value)
+        if self._owner.plugin.uri == DEGRADE and self.symbol in ("rate", "post_filt"):
+            number, unit = frequency_display(value)
+            value_str = number + unit
+        if param.unit_symbol == "deg":
+            value_str = f"{value:.0f}°"
+        if self._owner.plugin.uri == DEGRADE and self.symbol == "non_lin":
+            value_str = f"{value:.1f}".rstrip("0").rstrip(".")
+        value_str = _fit_text(value_str, self._value_font, _VALUE_W)
         bar_x0 = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
 
         ring_color = color_for_param(param)
@@ -453,10 +493,31 @@ class ParameterWindow(PluginWindow[None]):
         Default: read ``pinned_params`` from customization, or heuristic
         (first up-to-4 continuous params in sorted order).
         """
+        uri = self.plugin.uri
+        visible = self.plugin.visible_parameters
+        if uri in PINS:
+            return [
+                PinnedParam(
+                    symbol, NAMES.get(uri, {}).get(symbol, visible[symbol].name), _discrete_formatter(visible[symbol])
+                )
+                for symbol in PINS[uri]
+                if symbol in visible
+            ]
         pinned = self.plugin.customization.pinned_params
-        if pinned is not None:
-            return pinned
-        return self._heuristic_slots()
+        if pinned is None:
+            return self._heuristic_slots()
+        result = []
+        for slot in pinned:
+            param = visible.get(slot.symbol)
+            if param is None or param.is_trigger:
+                continue
+            if param.type == Type.ENUMERATION and uri != "http://moddevices.com/plugins/mod-devel/System-Compressor":
+                continue
+            formatter = slot.display_fn or _discrete_formatter(param)
+            if uri == DEGRADE and slot.symbol in ("rate", "post_filt"):
+                formatter = frequency_display
+            result.append(PinnedParam(slot.symbol, slot.label, formatter))
+        return result
 
     @staticmethod
     def _is_dial_enum(param: Parameter) -> bool:
@@ -478,11 +539,12 @@ class ParameterWindow(PluginWindow[None]):
         for name, param in self.plugin.visible_parameters.items():
             if name == BYPASS_SYMBOL:
                 continue
-            if param.type == Type.ENUMERATION and not self._is_dial_enum(param):
+            if param.is_trigger or param.type == Type.ENUMERATION:
                 continue
             if len(slots) >= _MAX_PINNED:
                 break
-            slots.append(PinnedParam(symbol=name, label=param.name, display_fn=_discrete_formatter(param)))
+            label = NAMES.get(self.plugin.uri, {}).get(name, param.name)
+            slots.append(PinnedParam(symbol=name, label=label, display_fn=_discrete_formatter(param)))
         return slots
 
     # ── PluginWindow contract ───────────────────────────────────────────────
@@ -505,6 +567,19 @@ class ParameterWindow(PluginWindow[None]):
             w = self.WIN_W
         else:
             w = max(_MIN_WINDOW_W, min(self.WIN_W, cols * ring_wh))
+        list_params = self._list_params()
+        if list_params:
+            font = Config().get_font("default")
+            widest = max(
+                get_text_size(NAMES.get(self.plugin.uri, {}).get(symbol, p.name), font)[0] for symbol, p in list_params
+            )
+            w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
+        if n:
+            label_font = Config().get_font("arc_label")
+            limit = min(68, w // min(4, n) - 5)
+            self.slots = [
+                PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn) for s in self.slots
+            ]
         return (w, min(_MAX_H, content_h))
 
     def snapshot_state(self) -> None:
@@ -580,7 +655,7 @@ class ParameterWindow(PluginWindow[None]):
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
-                label=param.name,
+                label=NAMES.get(self.plugin.uri, {}).get(name, param.name),
                 badge_char=self._badge_for(name),
                 owner=self,
                 font=row_font,
