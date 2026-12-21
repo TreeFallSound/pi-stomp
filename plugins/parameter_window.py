@@ -551,9 +551,10 @@ class ParameterWindow(PluginWindow[None]):
             w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
         if n:
             label_font = Config().get_font("arc_label")
-            limit = min(ring_wh - 1, w // cols - 4)
+            limit = w // cols - 4
             self.slots = [
-                PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn) for s in self.slots
+                PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn, s.allow_enum)
+                for s in self.slots
             ]
         return (w, min(_MAX_H, content_h))
 
@@ -612,7 +613,7 @@ class ParameterWindow(PluginWindow[None]):
             row = i // cols
             cx = col * cell_w + cell_w // 2
             cy = row * box_h + box_h // 2
-            box = Box.xywh(cx - ring_wh // 2, cy - box_h // 2, ring_wh, box_h)
+            box = Box.xywh(cx - cell_w // 2, cy - box_h // 2, cell_w, box_h)
             w = ParamSlotWidget(
                 box=box,
                 slot=slot,

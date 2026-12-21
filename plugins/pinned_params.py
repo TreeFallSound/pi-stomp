@@ -286,6 +286,8 @@ register(
             PinnedParam(Symbol("WETDRY"), "Mix"),
             PinnedParam(Symbol("DEL1"), "Time1"),
             PinnedParam(Symbol("DEL2"), "Time2"),
+            PinnedParam(Symbol("LRCr"), "L/R cross"),
+            PinnedParam(Symbol("DAMP"), "Damping"),
         ),
     ),
 )
