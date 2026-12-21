@@ -108,6 +108,23 @@ class PluginBypassMessage:
 
 
 @dataclass
+class RecordingStateMessage:
+    """Recording started or stopped (recording start <name> [elapsed] / recording stop <name> <dur>)."""
+
+    recording: bool
+    filename: str = ""
+    duration: float = 0.0
+    elapsed: float = 0.0
+
+
+@dataclass
+class RecordingErrorMessage:
+    """Recording command refused (recording error <reason>)."""
+
+    reason: str = ""
+
+
+@dataclass
 class TransportMessage:
     """Transport state changed (transport {rolling} {beatsPerBar} {bpm} {syncMode}).
 
@@ -216,6 +233,8 @@ WebSocketMessage = Union[
     RemoveHwPortMessage,
     TrueBypassMessage,
     PluginBypassMessage,
+    RecordingStateMessage,
+    RecordingErrorMessage,
     TransportMessage,
     AddPluginMessage,
     PatchSetMessage,
@@ -358,6 +377,30 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                 return TrueBypassMessage(left=int(left), right=0)
             case ["truebypass"]:
                 return TrueBypassMessage(left=0, right=0)
+
+            # Format: recording start {filename} [elapsed] / recording stop {filename} {duration}
+            case ["recording", "start", rest]:
+                filename, _, elapsed = rest.partition(" ")
+                return RecordingStateMessage(
+                    recording=True,
+                    filename=filename,
+                    elapsed=float(elapsed) if elapsed else 0.0,
+                )
+            case ["recording", "start"]:
+                return RecordingStateMessage(recording=True)
+            case ["recording", "stop", rest]:
+                filename, _, duration = rest.partition(" ")
+                return RecordingStateMessage(
+                    recording=False,
+                    filename=filename,
+                    duration=float(duration) if duration else 0.0,
+                )
+            case ["recording", "stop"]:
+                return RecordingStateMessage(recording=False)
+            case ["recording", "error", rest]:
+                return RecordingErrorMessage(reason=rest)
+            case ["recording", "error"]:
+                return RecordingErrorMessage()
 
             # Format: transport {rolling} {beatsPerBar} {bpm} {syncMode}
             case ["transport", rolling, rest]:

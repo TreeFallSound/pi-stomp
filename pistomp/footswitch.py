@@ -17,6 +17,7 @@
 
 import logging
 import sys
+import time
 
 from typing_extensions import override
 
@@ -26,6 +27,8 @@ import pistomp.gpioswitch as gpioswitch
 import pistomp.switchstate as switchstate
 from pistomp.input.event import SwitchEvent, SwitchEventKind
 from common.parameter import BYPASS_SYMBOL
+from common.color import ColorRGB, accent_color_for
+from pistomp.led import LedFrame, RecordingOverlay
 
 
 class Footswitch(controller.StatefulController):
@@ -57,6 +60,9 @@ class Footswitch(controller.StatefulController):
         self.longpress_groups: list[str] = []
         self.disabled = False
         self.taptempo = taptempo
+        self.recording_overlay: RecordingOverlay | None = None
+        self._led_key: tuple[bool, ColorRGB | None, float] | None = None
+        self._pixel_key: tuple[object, bool, ColorRGB] | None = None
 
         if adc_input and gpio_input:
             logging.error("Switch %s cannot have both adc_input and gpio_input", id)
@@ -185,24 +191,38 @@ class Footswitch(controller.StatefulController):
                 r.disable()
 
     def set_led(self, enabled):
+        self.refresh_led(time.monotonic(), enabled)
+
+    def led_frame(self, now: float, enabled: bool | None = None) -> LedFrame:
+        base = LedFrame(self.toggled if enabled is None else enabled)
+        if self.recording_overlay is not None:
+            return self.recording_overlay.frame(base, now)
+        return base
+
+    def refresh_led(self, now: float, enabled: bool | None = None) -> None:
+        frame = self.led_frame(now, enabled)
+        tempo = self.taptempo.get_bpm() if self.taptempo and self.taptempo.is_enabled() else 0.0
         if self.led is not None:
-            if self.taptempo:
-                tempo = self.taptempo.get_bpm()
-                if tempo:
-                    period = 60 / tempo
-                    on = 0.1
-                    self.led.blink(on_time=on, off_time=period - 0.1)
-            elif enabled:
-                self.led.on()
-            else:
-                self.led.off()
-        if self.pixel:
-            self.pixel.set_enable(enabled)
+            key = (frame.lit, frame.color, round(tempo, 1))
+            if key != self._led_key:
+                self._led_key = key
+                if frame.color is not None or tempo <= 0:
+                    self.led.on() if frame.lit else self.led.off()
+                else:
+                    period = 60.0 / tempo
+                    self.led.blink(on_time=0.1, off_time=max(0.1, period - 0.1))
+        if self.pixel is not None:
+            color = frame.color if frame.color is not None else accent_color_for(self.category)
+            key2 = (self.pixel, frame.lit, color)
+            if key2 != self._pixel_key:
+                self._pixel_key = key2
+                self.pixel.set_color(color)
+                self.pixel.set_enable(frame.lit)
 
     def set_category(self, category):
         self.category = category
         if self.pixel:
-            self.pixel.set_color_by_category(category, self.toggled)
+            self.refresh_led(time.monotonic())
 
     def set_lcd_color(self, color):
         self.lcd_color = color
