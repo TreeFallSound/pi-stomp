@@ -50,7 +50,7 @@ register(
     customization=PluginCustomization(
         display_name="System Compressor",
         pinned_params=(
-            PinnedParam(Symbol("COMP_MODE"), "Mode", display_fn=_fmt_mode),
+            PinnedParam(Symbol("COMP_MODE"), "Mode", display_fn=_fmt_mode, allow_enum=True),
             PinnedParam(Symbol("RELEASE"), "Release", display_fn=_fmt_ms),
             PinnedParam(Symbol("MASTER_VOL"), "Volume", display_fn=_fmt_db),
         ),

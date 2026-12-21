@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - On v2 hardware, editing a parameter no longer redraws the compressor or parametric EQ graph behind the dialog; edits and metering catch up when the panel returns to the top. v3 keeps the full visualization live.
 - Parameter dialogs right-align a value that would overflow instead of clipping it; compressor dialogs show plugin-specific formatting and honor inverted controls.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
+- Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
 
 ### Fixed

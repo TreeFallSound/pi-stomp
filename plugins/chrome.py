@@ -49,11 +49,6 @@ def build_bottom_row(
 ) -> tuple[Button, Button, Button]:
     """Create a Back / Bypass / Reset row spanning *width*, parented to *parent*.
 
-    *parent* is a panel when the row is fixed chrome, or a scrolling
-    ``ContainerWidget`` when the row is the last thing in a scrolling body —
-    it must be the real parent at construction, since ``Widget.attach`` is what
-    puts a widget in a container's child list.
-
     Returns the three buttons in Nav order. Callers are responsible for
     ``add_sel_widget``.
     """
