@@ -27,7 +27,6 @@ from uilib.box import Box
 from uilib.config import Color, Config
 from uilib.glyphs import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
-from common.color import DEFAULT_LED_COLOR
 from pistomp.led import LedFrame
 from uilib.misc import InputEvent, get_text_size
 from uilib.paint import PaintContext
@@ -79,7 +78,7 @@ class FootswitchWidget(Widget):
     # indicators. On is a muted gray, off is near-black.
     BADGE_ON_FILL: Color = (130, 130, 130)
     BADGE_OFF_BORDER: Color = (50, 50, 50)
-    DEFAULT_COLOR: Color = DEFAULT_LED_COLOR
+    DEFAULT_COLOR: Color = (255, 255, 255)
 
     TAP_COLOR: Color = (255, 180, 0)  # amber — beat on / header text
     TAP_DIM_COLOR: Color = (110, 78, 0)  # dim amber — beat off

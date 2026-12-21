@@ -27,8 +27,10 @@ import pistomp.gpioswitch as gpioswitch
 import pistomp.switchstate as switchstate
 from pistomp.input.event import SwitchEvent, SwitchEventKind
 from common.parameter import BYPASS_SYMBOL
-from common.color import ACCENT_DEFAULT_COLOR, DEFAULT_LED_COLOR, ColorRGB, accent_color_for
+from common.color import ColorRGB, accent_color_for
 from pistomp.led import LedFrame, RecordingOverlay, scale_color
+
+_PRESET_LED_BRIGHTNESS = 80 / 255
 
 
 class Footswitch(controller.StatefulController):
@@ -195,9 +197,7 @@ class Footswitch(controller.StatefulController):
     def base_led_frame(self, enabled: bool | None = None) -> LedFrame:
         lit = self.toggled if enabled is None else enabled
         if self.preset_callback_arg is not None:
-            # Snapshot switches have always been white on the LCD and accent-default gray on the strip.
-            brightness = ACCENT_DEFAULT_COLOR[0] / DEFAULT_LED_COLOR[0]
-            return LedFrame(lit, DEFAULT_LED_COLOR, led_brightness=brightness)
+            return LedFrame(lit, (255, 255, 255), led_brightness=_PRESET_LED_BRIGHTNESS)
         if self.parameter is not None:
             return LedFrame(lit, accent_color_for(self.category))
         return LedFrame(lit, None)
