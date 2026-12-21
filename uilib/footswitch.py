@@ -167,7 +167,8 @@ class FootswitchWidget(Widget):
         frame = self.led_frame(now)
         override = frame.color if rec is not None and rec.is_on(now) else None
         if self.label:
-            self._draw_dot_and_label(ctx, w, frame.lit, override)
+            self._draw_dot(ctx, w, frame.lit, override)
+            self._draw_label(ctx, w, not self.is_bypassed)
         else:
             self._draw_letter_badge(ctx, w, frame.lit, override)
 
@@ -192,18 +193,15 @@ class FootswitchWidget(Widget):
             dw, _ = get_text_size(digits, bpm_font)
             ctx.draw_text(((w - dw) // 2, self._TAP_Y_BPM), digits, fill=self.TAP_BPM_COLOR, font=bpm_font)
 
-    def _draw_dot_and_label(self, ctx: PaintContext, w: int, is_on: bool, color: Color | None = None) -> None:
-        """Small dot on top, label centered below."""
+    def _draw_dot(self, ctx: PaintContext, w: int, is_on: bool, color: Color | None = None) -> None:
         cx = w // 2
         cy = DOT_TOP + DOT_RADIUS
-
         if is_on:
             dot_color = color if color is not None else (self.color if self.color is not None else self.DEFAULT_COLOR)
             mask = CircleGlyph(DOT_RADIUS).render()
             tinted = tint_mask(mask, dot_color)
             ox, oy = ctx._f().topleft
             ctx.surface.blit(tinted, (cx - DOT_RADIUS + ox, cy - DOT_RADIUS + oy))
-            label_color = TITLE_WHITE
         else:
             ring_color = self.BOUND_OFF_BG if self.color is not None else self.UNBOUND_OFF_BG
             ox, oy = ctx._f().topleft
@@ -212,8 +210,12 @@ class FootswitchWidget(Widget):
             ring = RingGlyph(DOT_RADIUS)
             tinted = tint_mask(ring.render(), ring_color)
             ctx.surface.blit(tinted, (cx - ring.half_size + ox, cy - ring.half_size + oy))
-            label_color = self.BOUND_OFF_LABEL if self.color is not None else self.UNBOUND_OFF_BG
 
+    def _draw_label(self, ctx: PaintContext, w: int, is_on: bool) -> None:
+        if is_on:
+            label_color = TITLE_WHITE
+        else:
+            label_color = self.BOUND_OFF_LABEL if self.color is not None else self.UNBOUND_OFF_BG
         font = self._slot_font()
         text = self._fit(self.label or "", w - 2, font)
         tw, _ = get_text_size(text, font)
