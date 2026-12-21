@@ -42,6 +42,8 @@ override_dh_auto_install:
 	# Install systemd service file
 	install -Dm 644 debian/pi-stomp.mod-ala-pi-stomp.service \
 		$(CURDIR)/debian/pi-stomp/lib/systemd/system/mod-ala-pi-stomp.service
+	install -Dm 644 debian/mod-ala-pi-stomp.service.d/10-no-alsa-audio.conf \
+		$(CURDIR)/debian/pi-stomp/lib/systemd/system/mod-ala-pi-stomp.service.d/10-no-alsa-audio.conf
 
 override_dh_dwz:
 	# Skip DWARF compression — PyPI wheel .so files don't have valid DWARF
