@@ -23,7 +23,18 @@ Never edit `debian/changelog` by hand. It is generated from `CHANGELOG.md`, and 
 ./build-package-docker.sh pi-stomp       # writes overrides/pi-stomp_*_arm64.deb
 ```
 
-Stage the pin with the first command rather than checking the submodule out by hand: the build runs `git submodule update`, which resets it to the staged pin. Remove the `.deb` from `overrides/` afterwards, or the next image build uses it.
+The build keeps the version at the top of `debian/changelog`, so a test package looks the same as the release. To tell them apart on the device, add an entry to the submodule's `debian/changelog` before building, versioned `X.Y.Z-N+snap<UTC YYYYMMDDHHMM>`. That sorts above the release and below the next one.
+
+Installing the package does not restart the app:
+
+```bash
+scp overrides/pi-stomp_*_arm64.deb pistomp@pistomp.local:/tmp/
+ssh pistomp@pistomp.local "sudo apt-get install -y /tmp/pi-stomp_*_arm64.deb && ps-restart"
+```
+
+To go back to the release: `sudo apt install --allow-downgrades pi-stomp=X.Y.Z-N`, then `ps-restart`.
+
+Stage the pin with the first command rather than checking the submodule out by hand: the build runs `git submodule update`, which resets it to the staged pin. Afterwards, unstage the pin, discard the changelog entry, and remove the `.deb` from `overrides/`, or the next image build uses it.
 
 ## Cutting a release
 

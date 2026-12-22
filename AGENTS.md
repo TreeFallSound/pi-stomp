@@ -25,6 +25,7 @@ uv run ruff check .              # must be clean
 uv sync                          # ALWAYS run after touching uv.lock
 ./run_emulator.sh                # desktop UI; needs MOD Desktop running
 ./deploy.sh                      # push this working tree to pistomp.local and restart
+ssh pistomp@pistomp.local "ps-record-lcd --still -o /tmp/lcd.png"  # screenshot the LCD, then scp it back
 ```
 
 Deploy with `./deploy.sh`. It skips dependencies, `setup/`, `debian/`, YAML and JSON; `docs/deploying.md` says how to ship those.
