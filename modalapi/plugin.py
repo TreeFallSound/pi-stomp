@@ -49,11 +49,13 @@ class Plugin:
         customization: PluginCustomization | None = None,
         extra_data: PluginExtraData | None = None,
         instance_number: int | None = None,
+        bundle_path: str | None = None,
     ) -> None:
         self.instance_id: str = instance_id.lstrip("/")
         # mod-host's numeric instance (pedal:instanceNumber). Names its JACK
         # ports "effect_<N>:<symbol>", so panels that tap a plugin's audio need it.
         self.instance_number: int | None = instance_number
+        self.bundle_path: str | None = bundle_path
         self.info: dict | None = info
         self.name: str = (info or {}).get("name") or self.instance_id
         self.parameters: dict[Symbol, Parameter] = parameters
@@ -69,6 +71,7 @@ class Plugin:
         if extra_data is not None:
             c = replace(c, extra_data=extra_data)
         self.customization: PluginCustomization = c
+        self._extra_data_observers: list[Callable[[], None]] = []
 
     @property
     def extra_data(self) -> PluginExtraData | None:
@@ -151,6 +154,27 @@ class Plugin:
         def _unsub() -> None:
             for u in unsubs:
                 u()
+
+        return _unsub
+
+    def set_extra_data(self, extra: PluginExtraData | None) -> bool:
+        """Replace per-instance extra data and notify its observers. False when
+        the value is unchanged."""
+        if extra == self.customization.extra_data:
+            return False
+        self.customization = replace(self.customization, extra_data=extra)
+        for cb in list(self._extra_data_observers):
+            cb()
+        return True
+
+    def subscribe_extra_data(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._extra_data_observers.append(cb)
+
+        def _unsub() -> None:
+            try:
+                self._extra_data_observers.remove(cb)
+            except ValueError:
+                pass
 
         return _unsub
 

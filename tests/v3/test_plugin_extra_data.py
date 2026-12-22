@@ -68,9 +68,10 @@ def test_nam_patch_parser_ignores_other_properties() -> None:
     assert _patch_nam("http://example.com/other", "/models/x.nam") is None
 
 
-def test_nam_patch_parser_ignores_empty_model() -> None:
-    # An unloaded NAM slot patches "" — keep the generic tile name.
-    assert _patch_nam("http://github.com/mikeoliphant/neural-amp-modeler-lv2#model", "") is None
+def test_nam_patch_parser_handles_empty_model() -> None:
+    # An unloaded NAM slot patches "" — keep the generic tile name while
+    # storing the empty path so the picker can restore an empty slot.
+    assert _patch_nam("http://github.com/mikeoliphant/neural-amp-modeler-lv2#model", "") == NamData(model_path="")
 
 
 def test_notes_patch_parser_takes_text_verbatim() -> None:

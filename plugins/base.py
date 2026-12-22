@@ -120,6 +120,9 @@ class PluginPanel(Panel, Generic[TState], ABC):
     _seen_binding_revision: int
     _unsub_model: Callable[[], None] | None
 
+    def owns_plugin(self, instance_id: str) -> bool:
+        return self.plugin.instance_id.lstrip("/") == instance_id.lstrip("/")
+
     def _init_plugin_state(
         self,
         plugin: ParamSource,
