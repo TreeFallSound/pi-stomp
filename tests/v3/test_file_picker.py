@@ -199,6 +199,22 @@ def test_nav_browses_silently_and_click_loads(v3_system, listing) -> None:
     assert window._dialog_decorator().title.text == "Spark"
 
 
+def test_long_press_on_a_file_jumps_to_the_folder_without_loading(v3_system, listing) -> None:
+    _, picker = _open_picker(v3_system, _plugin(_path("TS9", TS9[0])))
+    nav_step(v3_system.handler, 5)
+    nav_click(v3_system.handler, long=True)
+    assert picker.sel_ref is picker._title
+    assert _sent(v3_system) == []
+
+    nav_step(v3_system.handler, 1)  # back where we were in the list
+    assert picker.sel_ref is picker._list
+    assert picker._list.cursor == 5
+
+    nav_click(v3_system.handler, long=True)
+    nav_click(v3_system.handler)
+    assert isinstance(v3_system.handler.lcd.pstack.current, Menu)
+
+
 def test_fast_spin_loads_only_where_it_rests(v3_system, listing, clock) -> None:
     _, picker = _open_picker(v3_system, _plugin(_path("TS9", TS9[0])))
     for _ in range(5):
