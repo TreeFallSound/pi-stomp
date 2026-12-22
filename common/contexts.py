@@ -63,7 +63,7 @@ class ControlRef:
 class ContextRef:
     kind: ContextKind
     name: str | None = None  # panel/plugin name for PANEL; None for others
-    override_volume: bool = False  # PANEL only: opt-in to claim VOLUME rows (A3 Q4)
+    override_volume: bool = False  # PANEL only: opt-in to claim VOLUME rows
 
 
 class SelectionSymbol:
@@ -71,7 +71,7 @@ class SelectionSymbol:
     time. Not instantiated; used as a type marker on Effect fields."""
 
 
-# --- Effect union (closed; every R1 census row maps to exactly one variant) ---
+# --- Effect union (closed) ---
 
 
 class Effect:

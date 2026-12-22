@@ -208,7 +208,7 @@ class Modhandler(Handler):
 
         # Clock source (Ableton Link / MIDI slave / Internal). mod-ui is the
         # single writer; this field is only updated from the transport echo
-        # (and the optimistic mirror in set_sync_mode). See ableton-link.md.
+        # (and the optimistic mirror in set_sync_mode).
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
@@ -338,7 +338,7 @@ class Modhandler(Handler):
         """Default sink. The LCD gets first crack (panels can intercept);
         blend mode gets second crack (resolved against the effective table, so
         a co-located pedalboard MIDI binding is shadowed visibly rather than
-        silently starved — R3 §7d); if neither consumes, dispatch by event type.
+        silently starved); if neither consumes, dispatch by event type.
         Returns True if handled."""
         if self._lcd is not None and self._lcd.handle(event):
             return True
@@ -850,7 +850,7 @@ class Modhandler(Handler):
                     known.set_bypass(msg.bypassed)
                 elif not self._is_pedalboard_loading:
                     # During a dump every plugin arrives as unknown; suppress
-                    # REST + redraw and let the LILV reload handle them.
+                    # REST + redraw and let the board reload handle them.
                     self._handle_dynamic_plugin_add(msg)
 
         elif isinstance(msg, PluginBypassMessage):
