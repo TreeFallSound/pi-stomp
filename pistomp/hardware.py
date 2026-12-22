@@ -303,7 +303,7 @@ class Hardware(ABC):
             except Exception:
                 logging.exception("Failed to create encoder %d", b.id)
                 continue
-            # FIXME: add_encoder returns None for emulator v1/v2 stubs that don't
+            # FIXME: add_encoder returns None for the emulator v2 stub that don't
             # implement config-driven encoders, forcing the return type to be optional.
             if control is not None:
                 self.encoders.append(control)
