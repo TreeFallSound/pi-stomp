@@ -221,6 +221,7 @@ class Pedalboard:
                 uri=plugin_uri,
                 customization=self._customizer(plugin_uri, self.bundle, n_int),
                 instance_number=n_int,
+                bundle_path=self.bundle,
             )
             inst.canvas_x = float(pb_plugin.get("x", 0.0))
             inst.canvas_y = float(pb_plugin.get("y", 0.0))
@@ -333,7 +334,15 @@ class Pedalboard:
         # doesn't include the numeric `pedal:instanceNumber`, so we can't address
         # effect-N/effect.ttl. A protocol change (include the instance number
         # on the wire) would let us pass the bundle + number to the customizer.
-        inst = Plugin.Plugin(instance_id, parameters, info, category, uri=uri, customization=self._customizer(uri))
+        inst = Plugin.Plugin(
+            instance_id,
+            parameters,
+            info,
+            category,
+            uri=uri,
+            customization=self._customizer(uri),
+            bundle_path=self.bundle,
+        )
         inst.canvas_x = x
         inst.canvas_y = y
         return inst

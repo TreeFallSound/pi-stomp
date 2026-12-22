@@ -125,6 +125,10 @@ class Handler(InputSink):
         reconciles it), else committed over the WebSocket."""
         raise NotImplementedError()
 
+    def send_plugin_path_property(self, plugin: "Plugin", property_uri: str, path: str) -> bool:
+        """Send a writable LV2 Path property for *plugin* over the WebSocket."""
+        raise NotImplementedError()
+
     def open_audio_parameter_dialog(
         self, parameter: "Parameter", commit_callback: Callable[[str, float], None]
     ) -> None:

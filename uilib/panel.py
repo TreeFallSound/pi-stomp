@@ -244,6 +244,14 @@ class Panel(ContainerWidget, InputSink):
         panel and never reaches here."""
         return False
 
+    def perform_action(self, action: str, event: ControllerEvent) -> bool:  # noqa: ARG002
+        """Run a panel-local state action declared with PanelActionEffect."""
+        return False
+
+    def owns_plugin(self, instance_id: str) -> bool:  # noqa: ARG002
+        """True when this panel's lifetime is tied to a plugin instance."""
+        return False
+
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         """This panel's own TWEAK/VOLUME(opt-in)/FOOTSWITCH(opt-in) rows.
         Base returns (); override to declare bindings resolved via

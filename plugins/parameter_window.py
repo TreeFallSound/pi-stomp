@@ -43,7 +43,7 @@ from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, Type
 from common.parameter_editing import ParameterSteps, effective_multiplier
 from common.param_roles import ParamRole
 from modalapi.plugin import Plugin
-from modalapi.plugin_customization import PinnedParam
+from modalapi.plugin_customization import FileProperty, PinnedParam
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
@@ -56,6 +56,7 @@ from uilib.arc_dial import ArcDialWidget, dial_box_size
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
 from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color
+from uilib.rich_text import RichTextWidget, Segment, Spacer, TextSeg
 from uilib.widget import Widget
 
 # ── layout constants ──────────────────────────────────────────────────────────
@@ -372,6 +373,41 @@ class _ListRow(Widget):
         )
 
 
+class _FilePropertyRow(RichTextWidget):
+    """Left label + right value file-property row (e.g. NAM Model)."""
+
+    def __init__(self, *, box: Box, label: str, value: str, action, parent: Widget) -> None:
+        self._label = label
+        self._value = value
+        self._width = box.width
+        self._font = Config().get_font("small")
+        super().__init__(
+            box=box,
+            segments=self._segments(),
+            font=self._font,
+            h_margin=5,
+            v_margin=2,
+            parent=parent,
+            action=action,
+        )
+
+    def _segments(self) -> list[Segment]:
+        max_w = max(0, self._width - 10 - get_text_size(self._label, self._font)[0] - 6)
+        text = self._value
+        if get_text_size(text, self._font)[0] > max_w:
+            while text and get_text_size(text + "…", self._font)[0] > max_w:
+                text = text[:-1]
+            text = text + "…"
+        return [TextSeg(self._label), Spacer(), TextSeg(text)]
+
+    def set_value(self, value: str) -> None:
+        if value == self._value:
+            return
+        self._value = value
+        self.segments = self._segments()
+        self.refresh()
+
+
 class _EmptyRow(Widget):
     """Placeholder when every port is pinned, bypass, or hidden. Never added to
     the container's sel-widget list — there is nothing here to select."""
@@ -417,6 +453,8 @@ class ParameterWindow(PluginWindow[None]):
     ) -> None:
         self._init_plugin_state(plugin, handler, on_dismiss)
         self._badge_fn = badge_fn
+        self._unsub_extra: Callable[[], None] | None = None
+        self._file_row: _FilePropertyRow | None = None
 
         w, h = self._window_size()
         w = max(w, MIN_CHROME_WIDTH)
@@ -489,7 +527,10 @@ class ParameterWindow(PluginWindow[None]):
 
     def _is_empty(self) -> bool:
         """Every port pinned, bypass, or hidden — nothing left to list or select."""
-        return not self.slots and not self._list_params()
+        return not self.slots and not self._list_params() and self._declared_file_property() is None
+
+    def _declared_file_property(self) -> FileProperty | None:
+        return self.plugin.customization.file_property
 
     def _window_size(self) -> tuple[int, int]:
         self.slots = self.build_slots()
@@ -498,9 +539,10 @@ class ParameterWindow(PluginWindow[None]):
         rows = (n + cols - 1) // cols if n else 0
         ring_wh, row_h = _slot_box_size()
         ring_h = rows * row_h if rows else 0
+        file_row_h = _ROW_H if self._declared_file_property() is not None else 0
         list_h = _ROW_H if self._is_empty() else len(self._list_params()) * _ROW_H
         btn_h = BTN_H + BTN_GAP * 2
-        content_h = ring_h + list_h + btn_h
+        content_h = ring_h + file_row_h + list_h + btn_h
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
@@ -515,6 +557,7 @@ class ParameterWindow(PluginWindow[None]):
             w.sync()
         for w in self._list_rows:
             w.refresh()
+        self._refresh_file_property()
 
     def _list_params(self) -> list[tuple[Symbol, Parameter]]:
         """Params not pinned, in LV2 port-index order, excluding :bypass and
@@ -536,6 +579,7 @@ class ParameterWindow(PluginWindow[None]):
 
         self._slot_widgets: list[ParamSlotWidget] = []
         self._list_rows: list[_ListRow] = []
+        file_decl = self._declared_file_property()
 
         cb = self.content_box
         n = len(self.slots)
@@ -546,9 +590,10 @@ class ParameterWindow(PluginWindow[None]):
         ring_area_h = rows * box_h if rows else 0
         list_params = self._list_params()
         is_empty = self._is_empty()
+        file_row_h = _ROW_H if file_decl is not None else 0
         list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
         btn_area_h = BTN_H + BTN_GAP * 2
-        total_content_h = ring_area_h + list_area_h + btn_area_h
+        total_content_h = ring_area_h + file_row_h + list_area_h + btn_area_h
         needs_scroll = total_content_h > cb.height
 
         content_container = _ScrollContainer(
@@ -575,8 +620,19 @@ class ParameterWindow(PluginWindow[None]):
             self._slot_widgets.append(w)
             content_container.add_sel_widget(w)
 
+        self._file_row: _FilePropertyRow | None = None
+        if file_decl is not None:
+            self._file_row = _FilePropertyRow(
+                box=Box.xywh(1, ring_area_h, cb.width - 2, _ROW_H),
+                label=file_decl.label,
+                value=file_decl.display_fn(self.plugin),
+                action=lambda _event, _widget: self._open_file_picker(),
+                parent=content_container,
+            )
+            content_container.add_sel_widget(self._file_row)
+
         for idx, (name, param) in enumerate(list_params):
-            y = ring_area_h + idx * _ROW_H
+            y = ring_area_h + file_row_h + idx * _ROW_H
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
@@ -591,11 +647,15 @@ class ParameterWindow(PluginWindow[None]):
             content_container.add_sel_widget(row)
 
         if is_empty:
-            _EmptyRow(box=Box.xywh(0, ring_area_h, cb.width, _ROW_H), font=row_font, parent=content_container)
+            _EmptyRow(
+                box=Box.xywh(0, ring_area_h + file_row_h, cb.width, _ROW_H),
+                font=row_font,
+                parent=content_container,
+            )
 
         # The button row is the last thing in the scrolling body, not fixed
         # chrome — same as a Menu's trailing back arrow.
-        btn_y = ring_area_h + list_area_h + BTN_GAP
+        btn_y = ring_area_h + file_row_h + list_area_h + BTN_GAP
         _, btn_text_h = get_text_size("Bypass", self._btn_font)
         btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
         self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
@@ -617,6 +677,43 @@ class ParameterWindow(PluginWindow[None]):
         deco = self.decorator
         assert isinstance(deco, DialogDecorator), "ParameterWindow is always Dialog-decorated"
         deco.title.set_badge(_BADGE_TWEAK1)
+        self._refresh_file_property()
+
+    def _refresh_file_property(self) -> None:
+        decl = self._declared_file_property()
+        if self._file_row is not None and decl is not None:
+            self._file_row.set_value(decl.display_fn(self.plugin))
+        deco = self.decorator
+        if isinstance(deco, DialogDecorator):
+            title = self.plugin.display_name
+            if deco.title.text != title:
+                deco.title.set_text(title)
+
+    def _open_file_picker(self) -> bool:
+        decl = self._declared_file_property()
+        if decl is None or decl.property_uri_fn(self.plugin) is None:
+            return False
+        decl.open_fn(self.plugin, self.handler, self._on_file_picker_closed)
+        return True
+
+    def _on_file_picker_closed(self) -> None:
+        self._refresh_file_property()
+        if self._file_row is not None:
+            self.sel_widget(self._file_row)
+        self.refresh()
+
+    def _start_observing(self) -> None:
+        super()._start_observing()
+        self._unsub_extra = self.plugin.subscribe_extra_data(self._on_extra_data_changed)
+
+    def _on_extra_data_changed(self) -> None:
+        self._model_dirty = True
+
+    def destroy(self) -> None:
+        if self._unsub_extra is not None:
+            self._unsub_extra()
+            self._unsub_extra = None
+        super().destroy()
 
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         return (

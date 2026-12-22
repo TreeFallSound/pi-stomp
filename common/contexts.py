@@ -139,6 +139,13 @@ class SelectionEditEffect(Effect):
 
 
 @dataclass(frozen=True)
+class PanelActionEffect(Effect):
+    """A panel-owned state action, not a plugin parameter bind."""
+
+    action: str
+
+
+@dataclass(frozen=True)
 class NoneEffect(Effect):
     """Consume but do nothing. Meaningful only with consume=True."""
 

@@ -32,7 +32,6 @@ import subprocess
 import sys
 from collections import namedtuple
 from collections.abc import Callable
-from dataclasses import replace
 import functools
 from functools import cached_property
 from typing import cast, Any
@@ -890,6 +889,9 @@ class Modhandler(Handler):
                         for diff_map in blend.segment_diff_maps:
                             diff_map.pop(iid, None)
                     logging.info(f"WebSocket: Plugin {msg.instance} removed")
+                    for panel in list(reversed(self.lcd.pstack.stack)):
+                        if panel.owns_plugin(msg.instance):
+                            self.lcd.pstack.pop_panel(panel)
                     self.bind_current_pedalboard()
                     self.lcd.draw_main_panel()
                 else:
@@ -963,10 +965,13 @@ class Modhandler(Handler):
         """Refresh one plugin's extra_data. False if nothing owns this property
         or the value is unchanged."""
         extra = patch_extra_data(plugin.uri, param_uri, value)
-        if extra is None or extra == plugin.customization.extra_data:
+        if extra is None:
+            decl = plugin.customization.file_property
+            if decl is not None and decl.patch_fn is not None and decl.property_uri_fn(plugin) == param_uri:
+                extra = decl.patch_fn(plugin, param_uri, value)
+        if extra is None:
             return False
-        plugin.customization = replace(plugin.customization, extra_data=extra)
-        return True
+        return plugin.set_extra_data(extra)
 
     def _handle_patch_set(self, msg: PatchSetMessage) -> None:
         """A plugin's writable property changed. This is the only source of extra
@@ -1483,6 +1488,18 @@ class Modhandler(Handler):
         param = plugin.parameters.get(BYPASS_SYMBOL)
         if param is not None:
             plugin.toggle_bypass(self._sink_for(param))
+
+    def send_plugin_path_property(self, plugin: Plugin, property_uri: str, path: str) -> bool:
+        if self._is_pedalboard_loading or self._current is None:
+            return False
+        if not any(p is plugin for p in self.current.pedalboard.plugins):
+            return False
+        if not self.ws_bridge.send_path_property(plugin.instance_id, property_uri, path):
+            return False
+        # MOD-UI broadcasts patch_set to the other sockets, excluding the origin.
+        self._apply_patch(plugin, property_uri, path)
+        self.lcd.draw_main_panel()
+        return True
 
     def update_lcd_fs(self, footswitch=None, bypass_change=False):
         self.lcd.update_footswitch(footswitch)
