@@ -29,6 +29,7 @@ dependencies = [
     "qrcode>=8.0",
     "msgspec>=0.21.1",
     "dbus-fast>=5.0",
+    "typing-extensions>=4.15.0",
 ]
 
 [project.optional-dependencies]
@@ -52,7 +53,6 @@ dev = [
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
     "ruff>=0.1.0",
-    "typing-extensions>=4.15.0",
     "jsonschema>=4.0",
 ]
 
