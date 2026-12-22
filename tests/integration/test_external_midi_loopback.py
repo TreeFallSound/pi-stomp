@@ -42,7 +42,6 @@ class _FakeHardware(Hardware):
     def init_footswitches(self): pass
     def init_relays(self): pass
     def cleanup(self): pass
-    def test(self): pass
     def add_encoder(self, id, type, longpress_callback, midi_channel, midi_cc): return None
 
 
@@ -65,7 +64,7 @@ class _LoopbackHandler(Handler):
                 return
         self.hardware.midiout.send_message(cc)
 
-    def update_lcd_fs(self, footswitch=None, bypass_change=False):
+    def update_lcd_fs(self, footswitch=None):
         pass
 
     def get_callback(self, callback_name):
