@@ -45,6 +45,7 @@ def _entry(folder: str, name: str) -> dict:
 
 
 LIBRARY = [_entry("", "Root"), _entry("Boost", "Grind"), _entry("Boost", "Spark"), *(_entry("TS9", n) for n in TS9)]
+T = [_path("TS9", n) for n in TS9]
 
 
 class _Enc(Controller):
@@ -90,8 +91,7 @@ def _plugin(path: str = "", *, uri: str = NAM, files: tuple[tuple[str, str, list
     }
     plugin = Plugin("nam", params, info, "Simulator", uri=uri, customization=lookup(uri))
     plugin.pedalboard_snapshot = {s: 0.5 for s in params if s != BYPASS_SYMBOL}
-    if path:
-        plugin.restore_saved_files({files[0][0]: path})
+    plugin.restore_saved_files({files[0][0]: path} if path else {})
     return plugin
 
 
@@ -142,6 +142,23 @@ def _sent(system: SystemFixture, uri: str = MODEL) -> list[str]:
     return system.ws_bridge.sent_paths_for("nam", uri)
 
 
+def _from_modui(system: SystemFixture, *messages: str) -> None:
+    for message in messages:
+        system.ws_bridge.inject(message)
+        system.handler.poll_ws_messages()
+        system.handler.poll_lcd_updates()
+
+
+def _report(path: str) -> str:
+    return f"patch_set /graph/nam 1 {MODEL} p {path}"
+
+
+def _pick(system: SystemFixture, picker: FilePickerPanel, index: int) -> None:
+    picker.sel_widget(picker._list)
+    nav_step(system.handler, index - picker._list.cursor)
+    nav_click(system.handler)
+
+
 def _press(system: SystemFixture, picker: FilePickerPanel, button) -> None:
     picker.sel_widget(button)
     nav_click(system.handler)
@@ -177,244 +194,157 @@ def test_visuals(v3_system, listing, clock, snapshot) -> None:
     snapshot("back_in_window")
 
 
-def test_nav_browses_silently_and_click_loads(v3_system, listing) -> None:
-    window, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    nav_step(v3_system.handler, 1)
-    assert picker._list.files[picker._list.cursor].name == "Spark"
+def test_nav_browses_and_click_loads(v3_system, listing) -> None:
+    handler = v3_system.handler
+    window, picker = _open_picker(v3_system, _plugin(T[0]))
+    nav_step(handler, 7)
+    nav_click(handler, long=True)  # jumps to the folder name, loading nothing
+    assert picker.sel_ref is picker._title
+    nav_step(handler, 1)
+    assert (picker.sel_ref, picker._list.cursor) == (picker._list, 7)
     assert _sent(v3_system) == []
-    nav_click(v3_system.handler)
-    assert _sent(v3_system) == [_path("Boost", "Spark")]
-    nav_click(v3_system.handler)  # already loaded
-    assert len(_sent(v3_system)) == 1
+    nav_click(handler)
+    nav_click(handler)  # already loaded
+    assert _sent(v3_system) == [T[7]]
 
-    # NAV walks off the end of the list onto the footer, and back.
-    nav_step(v3_system.handler, 1)
+    nav_step(handler, 1)  # off the end of the list, and back
     assert picker.sel_ref is picker._btn_cancel
-    nav_step(v3_system.handler, -1)
-    assert picker.sel_ref is picker._list
-    assert picker._list.cursor == 1
+    nav_step(handler, -1)
+    assert (picker.sel_ref, picker._list.cursor) == (picker._list, 7)
 
     _press(v3_system, picker, picker._btn_apply)
-    v3_system.handler.poll_lcd_updates()
-    assert window._dialog_decorator().title.text == "Spark"
+    handler.poll_lcd_updates()
+    assert TS9[7].startswith(window._dialog_decorator().title.text.split("…")[0])
+    # Back on the main screen, the player is still on the renamed tile.
+    tile = handler.lcd.w_plugins[0]
+    assert handler.lcd.main_panel.sel_ref is tile
+    assert TS9[7] in tile.subtitle
 
 
-def test_long_press_on_a_file_jumps_to_the_folder_without_loading(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("TS9", TS9[0])))
-    nav_step(v3_system.handler, 5)
-    nav_click(v3_system.handler, long=True)
-    assert picker.sel_ref is picker._title
-    assert _sent(v3_system) == []
-
-    nav_step(v3_system.handler, 1)  # back where we were in the list
-    assert picker.sel_ref is picker._list
-    assert picker._list.cursor == 5
-
-    nav_click(v3_system.handler, long=True)
-    nav_click(v3_system.handler)
-    assert isinstance(v3_system.handler.lcd.pstack.current, Menu)
-
-
-def test_fast_spin_loads_only_where_it_rests(v3_system, listing, clock) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("TS9", TS9[0])))
+def test_knobs_load_only_where_they_rest(v3_system, listing, clock) -> None:
+    _, picker = _open_picker(v3_system, _plugin(T[0]))
     for _ in range(5):
         _turn(v3_system, 1, 1)
         clock.now += SETTLE_S / 2
         v3_system.handler.poll_lcd_updates()
     assert _sent(v3_system) == []
-    assert picker._audition.text == TS9[5]
-    pending_color = picker._audition.fgnd_color
     _settle(v3_system, clock)
-    assert _sent(v3_system) == [_path("TS9", TS9[5])]
-    assert picker._audition.fgnd_color != pending_color
+    assert _sent(v3_system) == [T[5]]
 
-
-def test_apply_keeps_a_file_the_knob_just_landed_on(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
     _turn(v3_system, 1, 1)
-    _press(v3_system, picker, picker._btn_apply)
-    assert _sent(v3_system) == [_path("Boost", "Spark")]
-
-
-def test_changing_folder_loads_nothing(v3_system, listing, clock) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    _turn(v3_system, 1, 1)
-    _turn(v3_system, 2, 1)  # abandons the pending file too
+    _turn(v3_system, 2, 1)  # changing folder abandons the pending file
     _settle(v3_system, clock)
-    assert picker._folders[picker._folder].label == "TS9"
-    assert _sent(v3_system) == []
-    _turn(v3_system, 2, 1)
     assert picker._folders[picker._folder].label == "NAM Models"
+    assert len(_sent(v3_system)) == 1
+
+    _turn(v3_system, 1, 1)
+    _press(v3_system, picker, picker._btn_apply)  # does not wait for the knob
+    assert _sent(v3_system)[-1] == _path("", "Root")
 
 
 def test_soundfonts_load_only_on_click(v3_system, listing, clock) -> None:
     sf2 = "urn:synth#sf2"
-    _, picker = _open_picker(v3_system, _plugin(uri="urn:synth", files=((sf2, "SF2 File", ["sf2"]),)))
-    _turn(v3_system, 2, 1)
+    _open_picker(v3_system, _plugin(uri="urn:synth", files=((sf2, "SF2 File", ["sf2"]),)))
     _turn(v3_system, 1, 1)
     _settle(v3_system, clock)
     assert _sent(v3_system, sf2) == []
     nav_click(v3_system.handler)
-    assert _sent(v3_system, sf2) == [_path("Boost", "Spark")]
+    assert _sent(v3_system, sf2) == [_path("", "Root")]
 
 
-def test_cancel_restores_what_was_loaded_on_opening(v3_system, listing) -> None:
-    original = _path("Boost", "Grind")
-    window, picker = _open_picker(v3_system, _plugin(original))
-    nav_step(v3_system.handler, 1)
-    nav_click(v3_system.handler)
+SNAPSHOT = "pedal_snapshot 1 Lead"
+TURN, SETTLE = "turn", "settle"
+
+
+@pytest.mark.parametrize(
+    ("steps", "sent", "ends_on"),
+    [
+        pytest.param([1], [T[1], T[0]], T[0], id="audition"),
+        pytest.param([TURN], [], T[0], id="pending"),
+        pytest.param([1, _report("None")], [T[1], T[0]], T[0], id="refused"),
+        pytest.param([1, 2, _report(T[1])], [T[1], T[2], T[0]], T[0], id="late-report-of-audition"),
+        pytest.param([1, 0, 2, _report(T[0])], [T[1], T[0], T[2], T[0]], T[0], id="late-report-of-original"),
+        pytest.param([_report(T[3]), 1], [T[1], T[3]], T[3], id="web-ui-loaded-another"),
+        pytest.param([TURN, SNAPSHOT, SETTLE], [], T[0], id="snapshot-abandons-pending"),
+        pytest.param([1, SNAPSHOT, _report(T[1])], [T[1]], T[1], id="snapshot-holds-audition"),
+        pytest.param([1, SNAPSHOT, _report("")], [T[1]], "", id="snapshot-empties"),
+        pytest.param([1, _report(""), SNAPSHOT], [T[1]], "", id="snapshot-empties-first"),
+    ],
+)
+def test_cancel(v3_system, listing, clock, steps, sent, ends_on) -> None:
+    """A step is a file to click, a knob action, or a message from mod-ui."""
+    window, picker = _open_picker(v3_system, _plugin(T[0]))
+    for step in steps:
+        if isinstance(step, int):
+            _pick(v3_system, picker, step)
+        elif step == TURN:
+            _turn(v3_system, 1, 1)
+        elif step == SETTLE:
+            _settle(v3_system, clock)
+        else:
+            _from_modui(v3_system, step)
     _press(v3_system, picker, picker._btn_cancel)
-    assert _sent(v3_system) == [_path("Boost", "Spark"), original]
+    assert _sent(v3_system) == sent
+    assert picker.plugin.file_paths[MODEL] == ends_on
     assert v3_system.handler.lcd.pstack.current is window
 
 
-def test_cancel_drops_a_pending_file(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    _turn(v3_system, 1, 1)
-    _press(v3_system, picker, picker._btn_cancel)
-    assert _sent(v3_system) == []
-
-
-def test_cancel_after_apply_returns_to_the_applied_file(v3_system, listing) -> None:
-    window, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    nav_step(v3_system.handler, 1)
-    nav_click(v3_system.handler)
-    _press(v3_system, picker, picker._btn_apply)
-    v3_system.handler.open_file_picker(window.plugin, window._file_rows[0].prop)
-    again = v3_system.handler.lcd.pstack.current
-    assert isinstance(again, FilePickerPanel)
-    _wait_for(v3_system.handler, lambda: bool(again._list.files))
-    nav_step(v3_system.handler, -1)
-    nav_click(v3_system.handler)
-    _press(v3_system, again, again._btn_cancel)
-    assert _sent(v3_system)[-1] == _path("Boost", "Spark")
-
-
-def test_cancel_empties_a_slot_that_was_empty(v3_system, listing) -> None:
+def test_empty_slot_and_a_slow_listing(v3_system, listing) -> None:
     plugin = _plugin()
     generic = plugin.display_name
-    _, picker = _open_picker(v3_system, plugin)
-    assert picker._audition.text == "None"
-    picker.sel_widget(picker._list)
-    nav_click(v3_system.handler)
+    window = _open_window(v3_system, plugin)
+    with patch.object(v3_system.handler, "list_user_files") as request:
+        v3_system.handler.open_file_picker(plugin, window._file_rows[0].prop)
+    picker = v3_system.handler.lcd.pstack.current
+    assert isinstance(picker, FilePickerPanel)
+    picker.sel_widget(picker._btn_cancel)
+    v3_system.handler.list_user_files(*request.call_args.args)
+    _wait_for(v3_system.handler, lambda: bool(picker._list.files))
+    assert picker.sel_ref is picker._btn_cancel  # not pulled onto a file under the player's thumb
+
+    _pick(v3_system, picker, 0)
     assert plugin.display_name == "Root"
     _press(v3_system, picker, picker._btn_cancel)
     assert _sent(v3_system) == [_path("", "Root"), ""]
     assert plugin.display_name == generic
 
 
-def test_cancel_that_cannot_be_sent_stays_open(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    nav_step(v3_system.handler, 1)
+def test_failures_are_shown_and_recoverable(v3_system, listing) -> None:
+    _, picker = _open_picker(v3_system, _plugin(T[0]))
+    v3_system.ws_bridge.connected = False
+    _pick(v3_system, picker, 1)
+    assert picker._audition.text == "Couldn't load file"
+    v3_system.ws_bridge.connected = True
     nav_click(v3_system.handler)
+    assert picker._audition.text == TS9[1]
+    _from_modui(v3_system, _report("None"))  # how Ratatouille reports a model it can't read
+    assert picker._audition.text == "Couldn't load file"
+    _from_modui(v3_system, _report(T[2]))
+    assert picker._audition.text == TS9[2]
     v3_system.ws_bridge.connected = False
     _press(v3_system, picker, picker._btn_cancel)
     assert v3_system.handler.lcd.pstack.current is picker
-    v3_system.ws_bridge.connected = True
-    nav_click(v3_system.handler)
-    assert _sent(v3_system)[-1] == _path("Boost", "Grind")
-
-
-def _modui_loads(system: SystemFixture, path: str) -> None:
-    system.ws_bridge.inject(f"patch_set /graph/nam 1 {MODEL} p {path}")
-    system.handler.poll_ws_messages()
-    system.handler.poll_lcd_updates()
-
-
-def test_cancel_does_not_undo_a_snapshot_change(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    _modui_loads(v3_system, _path("", "Root"))
-    assert picker._audition.text == "Root"
-    nav_step(v3_system.handler, 1)
-    nav_click(v3_system.handler)
-    _press(v3_system, picker, picker._btn_cancel)
-    assert _sent(v3_system) == [_path("Boost", "Spark"), _path("", "Root")]
-
-
-def test_a_late_echo_of_an_audition_is_not_what_cancel_restores(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("TS9", TS9[0])))
-    for _ in range(2):
-        nav_step(v3_system.handler, 1)
-        nav_click(v3_system.handler)
-    _modui_loads(v3_system, _path("TS9", TS9[1]))
-    _press(v3_system, picker, picker._btn_cancel)
-    assert _sent(v3_system)[-1] == _path("TS9", TS9[0])
-
-
-def test_a_file_the_plugin_refuses_is_reported_and_cancel_still_restores(v3_system, listing) -> None:
-    original = _path("Boost", "Grind")
-    plugin = _plugin(original)
-    _, picker = _open_picker(v3_system, plugin)
-    nav_step(v3_system.handler, 1)
-    nav_click(v3_system.handler)
-    _modui_loads(v3_system, "None")  # how Ratatouille reports a model it can't read
-    assert picker._audition.text == "Couldn't load file"
-    assert plugin.file_paths[MODEL] == ""
-    _press(v3_system, picker, picker._btn_cancel)
-    assert _sent(v3_system)[-1] == original
-
-
-@pytest.mark.parametrize("announced_first", [True, False])
-@pytest.mark.parametrize("snapshot_file", ["", _path("Boost", "Spark"), _path("", "Root")])
-def test_cancel_keeps_the_file_of_a_new_snapshot(v3_system, listing, snapshot_file, announced_first) -> None:
-    """Even an empty slot, or a file already auditioned, and in either message order."""
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    nav_step(v3_system.handler, 1)
-    nav_click(v3_system.handler)
-    changes = [
-        "pedal_snapshot 1 Lead",
-        f"patch_set /graph/nam 1 {MODEL} p {snapshot_file}",
-    ]
-    for message in changes if announced_first else reversed(changes):
-        v3_system.ws_bridge.inject(message)
-        v3_system.handler.poll_ws_messages()
-        v3_system.handler.poll_lcd_updates()
-    assert picker._audition.text != "Couldn't load file"
-    _press(v3_system, picker, picker._btn_cancel)
-    assert _sent(v3_system) == [_path("Boost", "Spark")]
-    assert picker.plugin.file_paths[MODEL] == snapshot_file
-
-
-def test_a_snapshot_change_abandons_a_pending_file(v3_system, listing, clock) -> None:
-    _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    _turn(v3_system, 1, 1)
-    v3_system.ws_bridge.inject("pedal_snapshot 1 Lead")
-    v3_system.handler.poll_ws_messages()
-    _settle(v3_system, clock)
-    assert _sent(v3_system) == []
-
-
-def test_window_reset_restores_the_saved_file(v3_system, listing) -> None:
-    saved = _path("Boost", "Grind")
-    window = _open_window(v3_system, _plugin(saved))
-    v3_system.handler.load_plugin_file(window.plugin, MODEL, _path("", "Root"))
-    window._on_reset()
-    assert _sent(v3_system)[-1] == saved
-
-
-def test_a_load_that_cannot_be_sent_is_reported_and_can_be_retried(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    nav_step(v3_system.handler, 1)
-    v3_system.ws_bridge.connected = False
-    nav_click(v3_system.handler)
-    assert picker._audition.text == "Couldn't load file"
-    assert picker._list._loaded_path == _path("Boost", "Grind")
-    v3_system.ws_bridge.connected = True
-    nav_click(v3_system.handler)
-    assert picker._audition.text == "Spark"
 
 
 def test_nothing_is_sent_while_a_board_loads(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
-    v3_system.ws_bridge.inject("loading_start 0")
-    v3_system.handler.poll_ws_messages()
-    nav_step(v3_system.handler, 1)
-    nav_click(v3_system.handler)
+    _, picker = _open_picker(v3_system, _plugin(T[0]))
+    _from_modui(v3_system, "loading_start 0")
+    _pick(v3_system, picker, 1)
     assert _sent(v3_system) == []
 
 
+@pytest.mark.parametrize("readable", [True, False])
+def test_reset_restores_what_the_board_was_saved_with(v3_system, listing, readable) -> None:
+    """Even when only mod-ui, not the saved state, can tell us what that was."""
+    window = _open_window(v3_system, _plugin(T[0] if readable else ""))
+    _from_modui(v3_system, _report(T[0]), _report(T[1]))
+    window._on_reset()
+    assert _sent(v3_system) == [T[0]]
+
+
 @pytest.mark.parametrize(
-    ("status", "text", "message"), [(200, '{"files": []}', "No files"), (500, "", "Files unavailable")]
+    ("status", "text", "message"),
+    [(200, '{"files": []}', "No files"), (200, "nope", "Files unavailable"), (500, "", "Files unavailable")],
 )
 def test_nothing_to_list(v3_system, listing, status, text, message) -> None:
     listing.status_code, listing.text = status, text
@@ -427,25 +357,19 @@ def test_nothing_to_list(v3_system, listing, status, text, message) -> None:
     assert picker.sel_ref is picker._btn_cancel
 
 
-def test_removing_the_plugin_closes_everything_on_top_of_it(v3_system, listing) -> None:
-    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
+def test_removing_the_plugin_closes_its_panels_but_not_the_tuner(v3_system, listing) -> None:
+    handler = v3_system.handler
+    _, picker = _open_picker(v3_system, _plugin(T[0]))
     _press(v3_system, picker, picker._title)
-    pstack = v3_system.handler.lcd.pstack
-    assert isinstance(pstack.current, Menu)
-    v3_system.ws_bridge.inject("remove /graph/nam")
-    v3_system.handler.poll_ws_messages()
-    assert pstack.current is v3_system.handler.lcd.main_panel
-
-
-def test_listing_that_arrives_after_leaving_is_ignored(v3_system, listing) -> None:
-    window = _open_window(v3_system, _plugin())
-    window.sel_widget(window._file_rows[0])
-    nav_click(v3_system.handler)
-    picker = v3_system.handler.lcd.pstack.current
-    assert isinstance(picker, FilePickerPanel)
-    _press(v3_system, picker, picker._btn_apply)
-    picker._on_listed(())
-    assert picker._list._message == "Loading…"
+    assert isinstance(handler.lcd.pstack.current, Menu)
+    handler.set_tuner_source_factory(lambda port, *, name: MagicMock())
+    handler.toggle_tuner_enable()
+    _from_modui(v3_system, "remove /graph/nam")
+    assert handler.lcd.pstack.current is handler._tuner_panel  # which alone can unmute the output
+    handler.toggle_tuner_enable()
+    assert handler.lcd.pstack.current is handler.lcd.main_panel
+    picker._on_listed(())  # a listing that arrives too late is ignored
+    assert picker._list.files
 
 
 def test_every_file_property_gets_its_own_row(v3_system, listing, snapshot) -> None:

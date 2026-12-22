@@ -620,8 +620,7 @@ class Modhandler(Handler):
         if not self.ws_bridge.send_path_property(plugin.instance_id, property_uri, path):
             return False
         # mod-ui echoes a patch_set to every socket but the sender's.
-        if plugin.set_file_path(property_uri, path):
-            self.lcd.draw_main_panel()
+        plugin.set_file_path(property_uri, path)
         return True
 
     def open_audio_parameter_dialog(self, parameter: Parameter, commit_callback: Callable[[str, float], None]) -> None:
@@ -909,7 +908,7 @@ class Modhandler(Handler):
                         for diff_map in blend.segment_diff_maps:
                             diff_map.pop(iid, None)
                     logging.info(f"WebSocket: Plugin {msg.instance} removed")
-                    self._dismiss_panels_of(iid)
+                    self.lcd.pstack.dismiss_panels_of(iid)
                     self.bind_current_pedalboard()
                     self.lcd.draw_main_panel()
                 else:
@@ -978,20 +977,13 @@ class Modhandler(Handler):
         elif isinstance(msg, PatchSetMessage):
             self._handle_patch_set(msg)
 
-    def _dismiss_panels_of(self, instance_id: str) -> None:
-        """Close a removed plugin's panels, and whatever was opened on top of them."""
-        stack = self.lcd.pstack.stack
-        lowest = next((i for i, p in enumerate(stack) if p.owns_plugin(instance_id)), None)
-        if lowest is not None:
-            for panel in reversed(stack[lowest:]):
-                self.lcd.pstack.pop_panel(panel)
-
     @staticmethod
     def _apply_patch(plugin: Plugin, msg: PatchSetMessage) -> bool:
-        """Take one property change from mod-ui. False if nothing here owns the
-        property or the value is unchanged."""
+        """Take one property change from mod-ui. True if the main panel must be
+        redrawn; a file path notifies its own observers."""
         if msg.value_type == "p":
-            return plugin.reconcile_file_path(msg.param_uri, msg.value)
+            plugin.reconcile_file_path(msg.param_uri, msg.value)
+            return False
         extra = patch_extra_data(plugin.uri, msg.param_uri, msg.value)
         if extra is None or extra == plugin.customization.extra_data:
             return False

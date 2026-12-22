@@ -120,11 +120,23 @@ def same_file(a: str, b: str) -> bool:
     return os.path.basename(a) == os.path.basename(b) and os.path.realpath(a) == os.path.realpath(b)
 
 
+def _is_utf8(path: str) -> bool:
+    """False for a name mod-ui could not decode: it can be neither drawn nor sent."""
+    try:
+        path.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _group(entries: Iterable[dict]) -> tuple[Folder, ...]:
     """Folders in the order mod-ui lists their roots, each root before its subfolders."""
     roots: list[str] = []
     grouped: dict[tuple[str, str], list[UserFile]] = {}
     for e in entries:
+        if not _is_utf8(e["fullname"]):
+            logging.warning("Skipping a user file whose name is not UTF-8: %a", e["fullname"])
+            continue
         if e["basepath"] not in roots:
             roots.append(e["basepath"])
         stem, _ = os.path.splitext(e["basename"])
