@@ -162,28 +162,27 @@ class Plugin:
         return _unsub
 
     def restore_saved_files(self, paths: dict[str, str]) -> None:
-        """Seed the paths a saved board holds."""
+        """Seed the paths a saved board holds. One it leaves out is not necessarily
+        empty: some plugins save their files in a form only they can read."""
         self.file_paths = dict(paths)
         self.saved_file_paths = dict(paths)
 
-    def reconcile_file_path(self, uri: str, path: str) -> bool:
+    def reconcile_file_path(self, uri: str, path: str) -> None:
         """Adopt mod-ui's path. The first one heard counts as saved when the board had none."""
         # Plugins spell "no file" their own way; Ratatouille reports "None".
         if not os.path.isabs(path):
             path = ""
         self.saved_file_paths.setdefault(uri, path)
-        return self.set_file_path(uri, path)
+        self.set_file_path(uri, path)
 
-    def set_file_path(self, uri: str, path: str) -> bool:
-        """Record a path and notify observers. False when unchanged."""
+    def set_file_path(self, uri: str, path: str) -> None:
+        """Record a path, and notify observers if it changed."""
         previous = self.file_paths.get(uri, "")
         self.saved_file_paths.setdefault(uri, previous)
         self.file_paths[uri] = path
-        if path == previous:
-            return False
-        for cb in list(self._file_observers):
-            cb()
-        return True
+        if path != previous:
+            for cb in list(self._file_observers):
+                cb()
 
     def subscribe_files(self, cb: Callable[[], None]) -> Callable[[], None]:
         self._file_observers.append(cb)

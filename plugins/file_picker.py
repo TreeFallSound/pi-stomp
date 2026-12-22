@@ -291,16 +291,22 @@ class FilePickerPanel(PluginPanel[None]):
         self._folders = folders
         loaded = self._loaded_path
         holding = (i for i, f in enumerate(folders) if any(same_file(file.path, loaded) for file in f.files))
-        self._show_folder(next(holding, 0))
+        on_title = self.sel_ref is self._title
+        self._fill_list(next(holding, 0))
+        if on_title:  # the player may already be on Cancel
+            self.sel_widget(self._list)
 
     def _show_folder(self, index: int) -> None:
+        self._fill_list(index)
+        self.sel_widget(self._list)
+
+    def _fill_list(self, index: int) -> None:
         self._folder = index
         folder = self._folders[index]
         loaded = self._loaded_path
         cursor = next((i for i, f in enumerate(folder.files) if same_file(f.path, loaded)), 0)
         self._set_title(folder.label)
         self._list.set_files(folder.files, cursor)
-        self.sel_widget(self._list)
 
     def _start_trial(self) -> None:
         """What is loaded now is what Cancel returns to."""
@@ -312,13 +318,12 @@ class FilePickerPanel(PluginPanel[None]):
 
     # ── loading ────────────────────────────────────────────────────────────
 
-    def _load(self, path: str) -> bool:
+    def _load(self, path: str, *, force: bool = False) -> bool:
+        needed = force or not same_file(path, self._loaded_path)
         self._pending = None
         self._auditioned.add(path)
         self._requested = path
-        self._failed = not same_file(path, self._loaded_path) and not self.handler.load_plugin_file(
-            self.plugin, self._prop.uri, path
-        )
+        self._failed = needed and not self.handler.load_plugin_file(self.plugin, self._prop.uri, path)
         self.apply_state(None)
         return not self._failed
 
@@ -326,11 +331,11 @@ class FilePickerPanel(PluginPanel[None]):
     def _on_files_changed(self) -> None:
         super()._on_files_changed()
         loaded = self._loaded_path
-        if not loaded and self._requested:
-            self._failed = True  # the plugin refused the file, unless a snapshot emptied the slot: see tick()
+        # The plugin refused the file, unless a snapshot emptied the slot: see tick()
+        self._failed = not loaded and bool(self._requested)
         # The web UI moved the plugin on: Cancel must not undo that.
         # The plugin also reports our own loads back, sometimes late.
-        elif loaded not in self._auditioned:
+        if not self._failed and loaded not in self._auditioned:
             self._original = loaded
 
     def _load_cursor(self) -> None:
@@ -359,7 +364,9 @@ class FilePickerPanel(PluginPanel[None]):
             self._on_dismiss()
 
     def _cancel(self) -> None:
-        if self._load(self._original):
+        # A late report of the original can hide that a newer file is still loading.
+        superseded = bool(self._requested) and not same_file(self._requested, self._original)
+        if self._load(self._original, force=superseded):
             self._on_dismiss()
 
     # ── input ──────────────────────────────────────────────────────────────

@@ -42,6 +42,9 @@ class MockPlugin:
                 u()
         return _unsub
 
+    def subscribe_files(self, _cb):
+        return lambda: None
+
     @property
     def display_name(self) -> str:
         return self.instance_id.replace("_", "")
