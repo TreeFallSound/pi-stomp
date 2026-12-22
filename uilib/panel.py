@@ -250,10 +250,6 @@ class Panel(ContainerWidget, InputSink):
         pistomp.input.dispatch.resolve_local/fire."""
         return ()
 
-    def wants_fast_tick(self) -> bool:
-        """Returns True iff this panel renders at a high refresh rate."""
-        return False
-
     def should_persist_on_board_change(self) -> bool:
         return self._persist_on_board_change
 

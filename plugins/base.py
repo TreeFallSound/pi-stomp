@@ -91,7 +91,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
     (``common.param_source``) — a reactive bag of parameters — not on
     ``Plugin`` specifically. ``Plugin`` satisfies ``ParamSource``
     structurally; the Audio & MIDI menu supplies a synthetic bundle of the
-    audiocard + global-EQ params (see ``docs/audio-midi-menu.md`` §4.1).
+    audiocard + global-EQ params.
 
     Bypass/reset are gated on the source being a ``Plugin``; a bypass-free
     source (audiocard, global EQ) simply composes this core with a footer
@@ -355,6 +355,3 @@ class PluginPanel(Panel, Generic[TState], ABC):
             self._unsub_model()
             self._unsub_model = None
         super().destroy()
-
-    def wants_fast_tick(self) -> bool:
-        return True

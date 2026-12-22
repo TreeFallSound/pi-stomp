@@ -79,7 +79,7 @@ class LcdIli9341(LcdBase):
         self.height = self.disp.width  # 240
         # 565 staging surface: SDL converts RGB888->RGB565 in one C blit, far
         # cheaper than packing it in numpy. Masks spelled out -- a bare Surface
-        # inherits the display format. See CLAUDE.md "Traps".
+        # inherits the display format. See uilib/README.md "Surface formats".
         self._565 = pygame.Surface((self.width, self.height), depth=16, masks=(0xF800, 0x07E0, 0x001F, 0))
 
     def _block_fast(self, x0, y0, x1, y1, data=None):
