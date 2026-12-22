@@ -1,6 +1,6 @@
 """Audio & MIDI menu — snapshot and behaviour tests.
 
-Covers the new ``AudioMidiPanel`` surface (``docs/audio-midi-menu.md``):
+Covers the new ``AudioMidiPanel`` surface:
 EQ curve + IN/OUT arcs + Clock Source/Metronome rows, the declared-bindings
 tweak model, and the ``syncMode`` echo → Clock Source pill repaint.
 
