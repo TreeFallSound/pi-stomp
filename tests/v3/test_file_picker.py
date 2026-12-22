@@ -15,7 +15,7 @@ from modalapi.plugin import Plugin
 from pistomp.controller import Controller, ControlType
 from pistomp.input.event import EncoderEvent
 from plugins.customization import lookup
-from plugins.file_picker import REFUSAL_WINDOW_S, SETTLE_S, FilePickerPanel
+from plugins.file_picker import SETTLE_S, FilePickerPanel
 from plugins.parameter_window import ParameterWindow
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click, nav_step
@@ -338,15 +338,34 @@ def test_a_file_the_plugin_refuses_is_reported_and_cancel_still_restores(v3_syst
     assert _sent(v3_system)[-1] == original
 
 
-def test_a_slot_emptied_from_outside_is_what_cancel_keeps(v3_system, listing, clock) -> None:
+@pytest.mark.parametrize("announced_first", [True, False])
+@pytest.mark.parametrize("snapshot_file", ["", _path("Boost", "Spark"), _path("", "Root")])
+def test_cancel_keeps_the_file_of_a_new_snapshot(v3_system, listing, snapshot_file, announced_first) -> None:
+    """Even an empty slot, or a file already auditioned, and in either message order."""
     _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
     nav_step(v3_system.handler, 1)
     nav_click(v3_system.handler)
-    clock.now += REFUSAL_WINDOW_S + 1
-    _modui_loads(v3_system, "")
-    assert picker._audition.text == "None"
+    changes = [
+        "pedal_snapshot 1 Lead",
+        f"patch_set /graph/nam 1 {MODEL} p {snapshot_file}",
+    ]
+    for message in changes if announced_first else reversed(changes):
+        v3_system.ws_bridge.inject(message)
+        v3_system.handler.poll_ws_messages()
+        v3_system.handler.poll_lcd_updates()
+    assert picker._audition.text != "Couldn't load file"
     _press(v3_system, picker, picker._btn_cancel)
     assert _sent(v3_system) == [_path("Boost", "Spark")]
+    assert picker.plugin.file_paths[MODEL] == snapshot_file
+
+
+def test_a_snapshot_change_abandons_a_pending_file(v3_system, listing, clock) -> None:
+    _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
+    _turn(v3_system, 1, 1)
+    v3_system.ws_bridge.inject("pedal_snapshot 1 Lead")
+    v3_system.handler.poll_ws_messages()
+    _settle(v3_system, clock)
+    assert _sent(v3_system) == []
 
 
 def test_window_reset_restores_the_saved_file(v3_system, listing) -> None:
