@@ -1,8 +1,33 @@
 # LV2 & TTL: A Practical Guide for pi-Stomp
 
-This document captures what we've learned about LV2 plugin bundles, Turtle (TTL) format,
-and how MOD-UI/pedalboard TTLs work in practice. It is not a spec — it is tribal knowledge
-earned through trial and error.
+This document captures what we've learned about LV2 plugin bundles, Turtle (TTL) format, and how MOD-UI/pedalboard TTLs work in practice. It is not a spec — it is tribal knowledge earned through trial and error.
+
+## Finding LV2 Plugin Port Symbols
+
+When building a custom plugin panel you need the LV2 port symbols (`lv2:symbol`), ranges (`lv2:minimum`/`lv2:maximum`), and the plugin URI (`lv2:prototype`).
+
+### Preferred: on-device inspection
+
+```bash
+ssh pistomp@pistomp.local "ls ~/.lv2/"                          # list bundles
+ssh pistomp@pistomp.local "cat ~/.lv2/<name>.lv2/manifest.ttl"  # find TTL + URI
+ssh pistomp@pistomp.local "cat ~/.lv2/<name>.lv2/<name>.ttl" \
+  | grep -E "lv2:symbol|lv2:name|lv2:minimum|lv2:maximum|lv2:default"
+
+ssh pistomp@pistomp.local "ls ~/data/.pedalboards/"             # boards in use
+ssh pistomp@pistomp.local "grep 'lv2:prototype' ~/data/.pedalboards/<name>.pedalboard/*.ttl"
+```
+
+### Fallback: pi-gen-pistomp cache
+
+`../pi-gen-pistomp/cache/lv2plugins.tar.gz` holds the full archive. **Never extract the whole thing** — it's large and slow. Pull single files:
+
+```bash
+tar -tzf ../pi-gen-pistomp/cache/lv2plugins.tar.gz | grep '\.lv2/$' | head -20
+tar -xzf ../pi-gen-pistomp/cache/lv2plugins.tar.gz --to-stdout "<name>.lv2/<name>.ttl"
+```
+
+The device is preferred — it has the actual installed versions and pedalboard data showing real-world usage. Use the cache only when the device is unreachable.
 
 ## LV2 Plugin Bundle Structure
 
@@ -30,13 +55,11 @@ An LV2 plugin lives in a `.lv2` directory (the "bundle"):
     rdfs:seeAlso <a-eq.ttl>, <modgui.ttl> .
 ```
 
-The URI (`<urn:distrho:a-eq>`) is the **canonical plugin identifier**. It must match
-exactly in the pedalboard TTL's `lv2:prototype` and in pi-stomp's `register()` call.
+The URI (`<urn:distrho:a-eq>`) is the **canonical plugin identifier**. It must match exactly in the pedalboard TTL's `lv2:prototype` and in pi-stomp's `register()` call.
 
 ### Plugin TTL — Port Definition
 
-Ports are defined with `lv2:index` in the plugin's own TTL. The index determines the
-port's position in the DSP binary's port array:
+Ports are defined with `lv2:index` in the plugin's own TTL. The index determines the port's position in the DSP binary's port array:
 
 ```turtle
 lv2:port [
@@ -78,8 +101,7 @@ Audio ports are defined the same way:
 
 ## Pedalboard TTL Structure
 
-A pedalboard is an ingen:Graph — a container that instantiates plugins and wires them
-together. It lives in a `.pedalboard` directory:
+A pedalboard is an ingen:Graph — a container that instantiates plugins and wires them together. It lives in a `.pedalboard` directory:
 
 ```
 {name}.pedalboard/
@@ -113,20 +135,17 @@ together. It lives in a `.pedalboard` directory:
 
 ### Main TTL — Plugin Block
 
-Each plugin instance is an `ingen:Block`. The block's `lv2:port` list defines the
-**pedalboard-level port order**, which is **different from the plugin's own port order**.
+Each plugin instance is an `ingen:Block`. The block's `lv2:port` list defines the **pedalboard-level port order**, which is **different from the plugin's own port order**.
 
 #### CRITICAL: Port Order Convention
 
-The `lv2:port` list on a Block determines the port indices for that instance. The
-convention used by MOD-UI (and required for correct operation) is:
+The `lv2:port` list on a Block determines the port indices for that instance. The convention used by MOD-UI (and required for correct operation) is:
 
 1. **Audio ports first** (input, then output)
 2. **Control ports** in the order they appear in the plugin's own TTL
 3. **`:bypass` last**
 
-This is **not** the same order as the plugin's own TTL, which typically puts audio
-ports at the end. The pedalboard TTL reorders them.
+This is **not** the same order as the plugin's own TTL, which typically puts audio ports at the end. The pedalboard TTL reorders them.
 
 **Example — DISTRHO Audio EQ (a-eq):**
 
@@ -142,10 +161,7 @@ in_1(0), out_1(1), freql(2), gl(3), freq1(4), g1(5), bw1(6), ..., enable(26), :b
 
 The audio ports move from the end to the beginning, and `:bypass` is appended at the end.
 
-**Why this matters:** mod-host assigns `ingen:value` by port index in the `lv2:port`
-list. If you put control ports at index 0-23 and audio ports at 24-25, the audio
-port values will be read from the wrong control ports, and vice versa. This causes
-all bands to show the same frequency, bypass to not work, and other mysterious failures.
+**Why this matters:** mod-host assigns `ingen:value` by port index in the `lv2:port` list. If you put control ports at index 0-23 and audio ports at 24-25, the audio port values will be read from the wrong control ports, and vice versa. This causes all bands to show the same frequency, bypass to not work, and other mysterious failures.
 
 #### Block Definition
 
@@ -174,9 +190,7 @@ all bands to show the same frequency, bypass to not work, and other mysterious f
 
 #### Port Definitions
 
-Each port in the `lv2:port` list must have a corresponding definition. Audio ports
-are defined with **both** `lv2:InputPort` and `lv2:OutputPort` (ingen uses a
-send/return model where the same port name serves both directions):
+Each port in the `lv2:port` list must have a corresponding definition. Audio ports are defined with **both** `lv2:InputPort` and `lv2:OutputPort` (ingen uses a send/return model where the same port name serves both directions):
 
 ```turtle
 <a_eq/in_1>
@@ -261,10 +275,7 @@ Every pedalboard must define these global ports:
 
 ## effect-N Directories — Per-Instance Non-Port State
 
-Each plugin instance can have an `effect-{N}/` directory containing LV2 preset state.
-The `N` matches `pedal:instanceNumber` on the block. These store state that is **not a
-control port** — things that don't fit the numeric/MIDI-bindable `lv2:ControlPort` model
-and so never appear in `parameters`. Examples:
+Each plugin instance can have an `effect-{N}/` directory containing LV2 preset state. The `N` matches `pedal:instanceNumber` on the block. These store state that is **not a control port** — things that don't fit the numeric/MIDI-bindable `lv2:ControlPort` model and so never appear in `parameters`. Examples:
 
 - **NAM** (Neural Amp Modeler): the loaded model file (`…neural-amp-modeler-lv2#model`).
 - **Notes** (open-music-kontrollers): the note text (`…notes#text`).
@@ -289,14 +300,11 @@ The state is a standard **LV2 preset** (`pset:Preset`) carrying an **`state:stat
     ] .
 ```
 
-These are optional — plugins use defaults if absent — and are generated by MOD-UI when
-saving a pedalboard. The block links to them by `pedal:instanceNumber N` (→ `effect-N/`)
-plus `pedal:preset <>`.
+These are optional — plugins use defaults if absent — and are generated by MOD-UI when saving a pedalboard. The block links to them by `pedal:instanceNumber N` (→ `effect-N/`) plus `pedal:preset <>`.
 
 ### CRITICAL: this data is NOT in the pedalboard graph
 
-Loading the pedalboard bundle does **not** make these properties queryable from the block.
-Verified on-device against a real NAM board:
+Loading the pedalboard bundle does **not** make these properties queryable from the block. Verified on-device against a real NAM board:
 
 ```python
 w = lilv.World(); w.load_specifications(); w.load_plugin_classes()
@@ -305,24 +313,18 @@ w.load_bundle(w.new_file_uri(None, "/…/Bassguy.pedalboard/"))
 w.get(nam_block, w.new_uri("…neural-amp-modeler-lv2#model"))  # -> None
 ```
 
-The block carries only `lv2:prototype`, `pedal:instanceNumber`, ports, and canvas coords.
-MOD stores per-instance state as **separate presets outside the graph**, so "just read it
-from what we already parsed" is impossible by construction — the triple isn't loaded.
+The block carries only `lv2:prototype`, `pedal:instanceNumber`, ports, and canvas coords. MOD stores per-instance state as **separate presets outside the graph**, so "just read it from what we already parsed" is impossible by construction — the triple isn't loaded.
 
 ### Reading effect-N state — two routes
 
-**1. Regex over `effect.ttl` (what pi-Stomp does today).** Cheap, no extra lilv load, but
-fragile and returns the raw escaped relative path:
+**1. Regex over `effect.ttl` (what pi-Stomp does today).** Cheap, no extra lilv load, but fragile and returns the raw escaped relative path:
 
 ```python
 ttl = Path(bundlepath, f"effect-{instance_number}", "effect.ttl").read_text()
 m = re.search(r'<[^>]*#model>\s+<([^>]+)>', ttl)   # -> "Clean%20(G1%20L0%20B1%20T1).nam"
 ```
 
-**2. Proper lilv via the preset + state node.** Standards-based, and lilv resolves the
-value to an absolute, correctly-unescaped `file://` URI for free. Requires a **second
-bundle load** plus `load_resource` (presets only declare `rdfs:seeAlso` in their manifest;
-the body isn't read until you ask):
+**2. Proper lilv via the preset + state node.** Standards-based, and lilv resolves the value to an absolute, correctly-unescaped `file://` URI for free. Requires a **second bundle load** plus `load_resource` (presets only declare `rdfs:seeAlso` in their manifest; the body isn't read until you ask):
 
 ```python
 w.load_bundle(w.new_file_uri(None, f"/…/effect-{N}/"))
@@ -333,11 +335,9 @@ model  = next(iter(w.find_nodes(blank, w.new_uri(MODEL_URI), None)))
 # -> file:///…/effect-21/Clean%20(G1%20L0%20B1%20T1).nam
 ```
 
-Because lilv exposes the whole `state:state` node, you can also enumerate **all** its
-properties generically — no per-plugin predicate knowledge needed in the parser.
+Because lilv exposes the whole `state:state` node, you can also enumerate **all** its properties generically — no per-plugin predicate knowledge needed in the parser.
 
-> **The extra file read is irreducible** either way: the data physically lives in a
-> separate preset file. You can choose regex vs. lilv, but something must open `effect-N/`.
+> **The extra file read is irreducible** either way: the data physically lives in a separate preset file. You can choose regex vs. lilv, but something must open `effect-N/`.
 
 ## snapshots.json
 
@@ -367,8 +367,7 @@ Stores per-plugin parameter values for each snapshot:
 }
 ```
 
-Ports are keyed by symbol name (not index), so the ordering in snapshots.json is
-independent of the TTL port order.
+Ports are keyed by symbol name (not index), so the ordering in snapshots.json is independent of the TTL port order.
 
 ## addressings.json
 
@@ -396,34 +395,20 @@ register(
 )
 ```
 
-The URI must match **exactly** what appears in the plugin's `manifest.ttl` and the
-pedalboard TTL's `lv2:prototype`. There is no normalization, prefix stripping, or
-fuzzy matching — it's a direct `dict.get()`.
+The URI must match **exactly** what appears in the plugin's `manifest.ttl` and the pedalboard TTL's `lv2:prototype`. There is no normalization, prefix stripping, or fuzzy matching — it's a direct `dict.get()`.
 
 ## Common Pitfalls
 
-1. **Port order mismatch** — The pedalboard TTL's `lv2:port` list must use the
-   MOD-UI convention (audio first, controls, `:bypass` last), not the plugin's own
-   TTL order. Getting this wrong causes all bands to share the same frequency,
-   bypass to not work, and other mysterious failures.
+1. **Port order mismatch** — The pedalboard TTL's `lv2:port` list must use the MOD-UI convention (audio first, controls, `:bypass` last), not the plugin's own TTL order. Getting this wrong causes all bands to share the same frequency, bypass to not work, and other mysterious failures.
 
-2. **`:bypass` not in the `lv2:port` list** — The bypass port must be the last entry
-   in the `lv2:port` list. If it's declared separately, it won't get the correct
-   index and bypass will appear stuck.
+2. **`:bypass` not in the `lv2:port` list** — The bypass port must be the last entry in the `lv2:port` list. If it's declared separately, it won't get the correct index and bypass will appear stuck.
 
-3. **Audio ports not in the `lv2:port` list** — Audio ports must be in the list
-   (first two entries). If they're declared separately, the port indices will be
-   wrong.
+3. **Audio ports not in the `lv2:port` list** — Audio ports must be in the list (first two entries). If they're declared separately, the port indices will be wrong.
 
-4. **URI mismatch** — The `lv2:prototype` URI in the pedalboard TTL must match the
-   plugin's `manifest.ttl` URI exactly. A trailing `#` or missing `#` is a
-   different URI.
+4. **URI mismatch** — The `lv2:prototype` URI in the pedalboard TTL must match the plugin's `manifest.ttl` URI exactly. A trailing `#` or missing `#` is a different URI.
 
-5. **Missing `lv2:microVersion`/`lv2:minorVersion`** — These should match the
-   plugin's own TTL. MOD-UI sets them from the plugin metadata.
+5. **Missing `lv2:microVersion`/`lv2:minorVersion`** — These should match the plugin's own TTL. MOD-UI sets them from the plugin metadata.
 
-6. **Missing `pedal:instanceNumber`** — Each block needs a unique instance number.
-   This maps to `effect-N/` directories if present.
+6. **Missing `pedal:instanceNumber`** — Each block needs a unique instance number. This maps to `effect-N/` directories if present.
 
-7. **Missing `pedal:preset <>`** — The empty preset reference is required for
-   MOD-UI to associate preset state with the block.
+7. **Missing `pedal:preset <>`** — The empty preset reference is required for MOD-UI to associate preset state with the block.
