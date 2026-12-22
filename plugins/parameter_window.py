@@ -29,6 +29,7 @@ never appear in either.
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Callable, Sequence
 
 from common.contexts import (
@@ -45,8 +46,11 @@ from common.parameter_editing import ParameterSteps, effective_multiplier
 from common.param_roles import ParamRole
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PinnedParam
-from modalapi.user_files import FileProperty
+from modalapi.user_files import FileProperty, Folder, UserFile, same_file
+from pistomp.controller import ControlType
+from pistomp.input.event import ControllerEvent, EncoderEvent
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
+from plugins.file_picker import PENDING_COLOR, SETTLE_S
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
 from plugins.window import PluginWindow
@@ -377,14 +381,79 @@ class _ListRow(Widget):
 
 
 class _FileRow(Widget):
-    """One file property: its label, and the loaded file's name. CLICK browses."""
+    """One file property: its label, and the loaded file's name. CLICK browses;
+    Tweak1 steps through the loaded file's folder, loading where it rests."""
 
     def __init__(self, *, box: Box, prop: FileProperty, owner: PluginWindow, font, value_font, parent: Widget) -> None:
         self.prop = prop
         self._owner = owner
         self._font = font
         self._value_font = value_font
-        super().__init__(box=box, parent=parent, action=lambda *_: owner.handler.open_file_picker(owner.plugin, prop))
+        self._folders: tuple[Folder, ...] = ()
+        self._listing = False
+        self._unlisted_steps = 0  # turned before the listing arrived
+        self._pending: UserFile | None = None
+        self._pending_since = 0.0
+        self._snapshot = owner.handler.current.preset_index
+        super().__init__(box=box, parent=parent, action=lambda *_: self._browse())
+
+    def _loaded_path(self) -> str:
+        return self._owner.plugin.file_paths.get(self.prop.uri, "")
+
+    def _browse(self) -> None:
+        self.load_pending()
+        self._owner.handler.open_file_picker(self._owner.plugin, self.prop)
+
+    def step(self, rotations: int) -> None:
+        if self._folders:
+            self._step_listed(rotations)
+            return
+        self._unlisted_steps += rotations
+        if not self._listing:
+            self._listing = True
+            self._owner.handler.list_user_files(self.prop.file_types, self._on_listed)
+
+    def _on_listed(self, folders: tuple[Folder, ...] | None) -> None:
+        steps, self._unlisted_steps = self._unlisted_steps, 0
+        self._listing = False
+        self._folders = folders or ()
+        if self._folders and steps and self.parent is not None:
+            self._step_listed(steps)
+
+    def _step_listed(self, rotations: int) -> None:
+        path = self._pending.path if self._pending is not None else self._loaded_path()
+        for folder in self._folders:
+            index = next((i for i, f in enumerate(folder.files) if same_file(f.path, path)), None)
+            if index is not None:
+                break
+        else:
+            folder = self._folders[0]
+            index = -1 if rotations > 0 else 0  # the first step lands on an end of the list
+        self._pending = folder.files[(index + rotations) % len(folder.files)]
+        self._pending_since = time.monotonic()
+        self.refresh()
+
+    def tick(self) -> None:
+        snapshot = self._owner.handler.current.preset_index
+        if snapshot != self._snapshot:
+            self._snapshot = snapshot
+            self.abandon_pending()
+        if self._pending is not None and time.monotonic() - self._pending_since >= SETTLE_S:
+            self.load_pending()
+
+    def load_pending(self) -> None:
+        file, self._pending = self._pending, None
+        if file is None:
+            return
+        if not same_file(file.path, self._loaded_path()):
+            self._owner.handler.load_plugin_file(self._owner.plugin, self.prop.uri, file.path)
+        self.refresh()
+
+    def abandon_pending(self) -> None:
+        self._unlisted_steps = 0
+        if self._pending is not None:
+            self._pending = None
+            self.refresh()
 
     def _draw_erase(self, ctx) -> None:
         ctx.draw_rectangle(ctx.bounds, fill=self.bkgnd_color)
@@ -398,8 +467,10 @@ class _FileRow(Widget):
             font=self._font,
             fill=shade_color((255, 255, 255), shade),
         )
-        path = self._owner.plugin.file_paths.get(self.prop.uri, "")
-        name = os.path.splitext(os.path.basename(path))[0] or "None"
+        if self._pending is not None:
+            name, color = self._pending.name, PENDING_COLOR
+        else:
+            name, color = os.path.splitext(os.path.basename(self._loaded_path()))[0] or "None", READOUT_COLOR
         room = ctx.width - _NAME_MARGIN - label_w - _FILE_NAME_GAP - _RIGHT_MARGIN
         name = truncate_middle(name, self._value_font, room)
         name_w, _ = get_text_size(name, self._value_font)
@@ -408,7 +479,7 @@ class _FileRow(Widget):
             (ctx.width - _RIGHT_MARGIN - name_w, (ctx.height - line_h) // 2),
             name,
             font=self._value_font,
-            fill=shade_color(READOUT_COLOR, shade),
+            fill=shade_color(color, shade),
         )
 
 
@@ -667,7 +738,7 @@ class ParameterWindow(PluginWindow[None]):
             bottom_y=btn_y,
             font=self._btn_font,
             v_margin=btn_v_margin,
-            on_back=lambda *_: self._on_dismiss(),
+            on_back=lambda *_: self._on_back(),
             on_bypass=lambda *_: self._on_toggle_bypass(),
             on_reset=lambda *_: self._on_reset(),
         )
@@ -688,7 +759,31 @@ class ParameterWindow(PluginWindow[None]):
         assert isinstance(deco, DialogDecorator), "ParameterWindow is always Dialog-decorated"
         return deco
 
+    def _on_back(self) -> None:
+        for row in self._file_rows:
+            row.load_pending()
+        self._on_dismiss()
+
+    def tick(self) -> None:
+        super().tick()
+        for row in self._file_rows:
+            row.tick()
+
+    def on_event(self, event: ControllerEvent) -> bool:
+        row = self.sel_ref
+        if (
+            isinstance(row, _FileRow)
+            and isinstance(event, EncoderEvent)
+            and event.controller.type != ControlType.VOLUME
+            and event.controller.id == 1
+        ):
+            row.step(event.rotations)
+            return True
+        return super().on_event(event)
+
     def _on_reset(self) -> None:
+        for row in self._file_rows:
+            row.abandon_pending()
         super()._on_reset()
         for prop in self._file_properties():
             saved = self.plugin.saved_file_paths.get(prop.uri, "")

@@ -39,10 +39,6 @@ import pistomp.httpclient as req
 
 _ATOM_PATH = "http://lv2plug.in/ns/ext/atom#Path"
 
-# Slow to load and memory-hungry: never load these just because a knob turned.
-# This is our own pacing, not a rule about which files fit.
-_CLICK_TO_LOAD_TYPES = frozenset({"sf2", "sfz"})
-
 _LIST_TIMEOUT_S = 10.0
 
 
@@ -53,10 +49,6 @@ class FileProperty:
     uri: str
     label: str
     file_types: tuple[str, ...]
-
-    @property
-    def loads_on_turn(self) -> bool:
-        return _CLICK_TO_LOAD_TYPES.isdisjoint(self.file_types)
 
 
 @dataclass(frozen=True)

@@ -64,6 +64,7 @@ from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.footer import FooterButton
 from uilib.menu import row_label
+from uilib.misc import truncate_middle
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
@@ -626,6 +627,11 @@ class Lcd:
     def draw_message_dialog(self, text, title="Error", on_dismiss=None, dismissable=True):
         d = MessageDialog(self.pstack, text, title=title, on_dismiss=on_dismiss, dismissable=dismissable)
         self.pstack.push_panel(d)
+
+    def draw_file_load_error(self, path: str) -> None:
+        name = os.path.splitext(os.path.basename(path))[0]
+        name = truncate_middle(name, Config().get_font("default_title"), 440)  # two lines of the dialog
+        self.pstack.push_panel(MessageDialog(self.pstack, f"Could not load file: {name}", width=300))
 
     def draw_plugins(self):
         with self.pstack.batch():

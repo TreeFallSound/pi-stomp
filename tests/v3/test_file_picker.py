@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from common.parameter import BYPASS_SYMBOL, Parameter, Ranges, Symbol
+from modalapi.file_loads import REPORT_TIMEOUT_S
 from modalapi.modhandler import Modhandler
 from modalapi.plugin import Plugin
 from pistomp.controller import Controller, ControlType
@@ -19,6 +20,7 @@ from plugins.file_picker import SETTLE_S, FilePickerPanel
 from plugins.parameter_window import ParameterWindow
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click, nav_step
+from uilib.dialog import MessageDialog
 from uilib.menu import Menu
 from uilib.misc import InputEvent
 
@@ -242,14 +244,111 @@ def test_knobs_load_only_where_they_rest(v3_system, listing, clock) -> None:
     assert _sent(v3_system)[-1] == _path("", "Root")
 
 
-def test_soundfonts_load_only_on_click(v3_system, listing, clock) -> None:
-    sf2 = "urn:synth#sf2"
-    _open_picker(v3_system, _plugin(uri="urn:synth", files=((sf2, "SF2 File", ["sf2"]),)))
+FLUID = "urn:distrho:a-fluidsynth"
+SF2 = f"{FLUID}:sf2file"
+
+
+def _report_sf2(path: str) -> str:
+    return f"patch_set /graph/nam 1 {SF2} p {path}"
+
+
+def _fluid(path: str = "") -> Plugin:
+    return _plugin(path, uri=FLUID, files=((SF2, "SF2 File", ["sf2"]),))
+
+
+def test_a_plugin_that_drops_overlapping_loads_gets_one_at_a_time(v3_system, listing, clock) -> None:
+    _, picker = _open_picker(v3_system, _fluid(T[0]))
+    for _ in range(3):
+        _turn(v3_system, 1, 1)
+        _settle(v3_system, clock)
+    assert _sent(v3_system, SF2) == [T[1]]
+    _from_modui(v3_system, _report_sf2(T[1]))
+    assert _sent(v3_system, SF2) == [T[1], T[3]]  # only the newest
+    assert picker._loaded_path == T[3]  # the late report did not flash the old name
+
+    _press(v3_system, picker, picker._btn_cancel)
+    assert _sent(v3_system, SF2) == [T[1], T[3]]
+    _from_modui(v3_system, _report_sf2(T[3]))
+    assert _sent(v3_system, SF2) == [T[1], T[3], T[0]]
+    _from_modui(v3_system, _report_sf2(T[0]))
+    assert picker.plugin.file_paths[SF2] == T[0]
+
+
+@pytest.mark.parametrize(
+    ("message", "sent"),
+    [
+        pytest.param(None, [T[1], T[2]], id="never-reported"),
+        pytest.param("pedal_snapshot 1 Lead", [T[1]], id="snapshot-change"),
+        pytest.param(_report_sf2(T[5]), [T[1]], id="web-ui-loaded-another"),
+        pytest.param("remove /graph/nam", [T[1]], id="removed"),
+        pytest.param("loading_start 0", [T[1]], id="board-change"),
+    ],
+)
+def test_a_held_load_is_sent_only_while_it_is_still_wanted(v3_system, listing, clock, message, sent) -> None:
+    _, picker = _open_picker(v3_system, _fluid(T[0]))
+    _pick(v3_system, picker, 1)
+    _pick(v3_system, picker, 2)
+    if message is not None:
+        _from_modui(v3_system, message)
+    clock.now += REPORT_TIMEOUT_S
+    v3_system.handler.poll_lcd_updates()
+    assert _sent(v3_system, SF2) == sent
+
+
+def test_a_load_that_is_never_reported_says_so(v3_system, listing, clock, snapshot) -> None:
+    handler = v3_system.handler
+    _, picker = _open_picker(v3_system, _fluid(T[0]))
+    _pick(v3_system, picker, 1)
+    clock.now += REPORT_TIMEOUT_S
+    handler.poll_lcd_updates()
+    assert isinstance(handler.lcd.pstack.current, MessageDialog)
+    snapshot()
+    nav_click(handler)
+    assert handler.lcd.pstack.current is picker
+    assert picker._audition.text == "Couldn't load file"
+    _press(v3_system, picker, picker._btn_cancel)
+    assert _sent(v3_system, SF2) == [T[1], T[0]]
+
+
+def test_row_steps_through_the_folder(v3_system, listing, clock, snapshot) -> None:
+    window = _open_window(v3_system, _plugin(T[6]))
+    row = window._file_rows[0]
+    window.sel_widget(row)
+    _turn(v3_system, 1, 1)
+    _turn(v3_system, 1, 1)  # neither is lost while the listing loads
+    _wait_for(v3_system.handler, lambda: row._pending is not None)
+    assert row._pending is not None and row._pending.path == T[0]  # wraps within the folder
+    _turn(v3_system, 1, 1)
+    snapshot("pending")
+    assert _sent(v3_system) == []
+    _settle(v3_system, clock)
+    v3_system.handler.poll_lcd_updates()
+    snapshot("loaded")
+    assert _sent(v3_system) == [T[1]]
+
+    _turn(v3_system, 1, 1)
+    window._on_reset()
+    _settle(v3_system, clock)
+    assert _sent(v3_system) == [T[1], T[6]]
+
+    _turn(v3_system, 1, 1)
+    window.sel_widget(window._btn_back)
+    nav_click(v3_system.handler)  # does not wait for the knob
+    assert _sent(v3_system)[-1] == T[7]
+
+
+def test_row_turn_on_an_empty_slot_and_across_a_snapshot(v3_system, listing, clock) -> None:
+    window = _open_window(v3_system, _plugin())
+    row = window._file_rows[0]
+    window.sel_widget(row)
+    _turn(v3_system, 1, 1)
+    _wait_for(v3_system.handler, lambda: row._pending is not None)
+    _from_modui(v3_system, "pedal_snapshot 1 Lead")
+    _settle(v3_system, clock)
+    assert _sent(v3_system) == []
     _turn(v3_system, 1, 1)
     _settle(v3_system, clock)
-    assert _sent(v3_system, sf2) == []
-    nav_click(v3_system.handler)
-    assert _sent(v3_system, sf2) == [_path("", "Root")]
+    assert _sent(v3_system) == [_path("", "Root")]
 
 
 SNAPSHOT = "pedal_snapshot 1 Lead"
