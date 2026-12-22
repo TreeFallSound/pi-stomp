@@ -27,6 +27,7 @@ from common.color import RectBorder
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, json_default
 from common.param_source import ParamSink
 from modalapi.plugin_customization import PluginCustomization, PluginExtraData
+from modalapi.user_files import FileProperty, file_properties
 from pistomp.controller import Controller
 
 if TYPE_CHECKING:
@@ -49,13 +50,11 @@ class Plugin:
         customization: PluginCustomization | None = None,
         extra_data: PluginExtraData | None = None,
         instance_number: int | None = None,
-        bundle_path: str | None = None,
     ) -> None:
         self.instance_id: str = instance_id.lstrip("/")
         # mod-host's numeric instance (pedal:instanceNumber). Names its JACK
         # ports "effect_<N>:<symbol>", so panels that tap a plugin's audio need it.
         self.instance_number: int | None = instance_number
-        self.bundle_path: str | None = bundle_path
         self.info: dict | None = info
         self.name: str = (info or {}).get("name") or self.instance_id
         self.parameters: dict[Symbol, Parameter] = parameters
@@ -71,7 +70,11 @@ class Plugin:
         if extra_data is not None:
             c = replace(c, extra_data=extra_data)
         self.customization: PluginCustomization = c
-        self._extra_data_observers: list[Callable[[], None]] = []
+        self.file_properties: tuple[FileProperty, ...] = file_properties(info)
+        # Property URI -> path, as mod-ui last reported it, and as the board was saved.
+        self.file_paths: dict[str, str] = {}
+        self.saved_file_paths: dict[str, str] = {}
+        self._file_observers: list[Callable[[], None]] = []
 
     @property
     def extra_data(self) -> PluginExtraData | None:
@@ -157,24 +160,33 @@ class Plugin:
 
         return _unsub
 
-    def set_extra_data(self, extra: PluginExtraData | None) -> bool:
-        """Replace per-instance extra data and notify its observers. False when
-        the value is unchanged."""
-        if extra == self.customization.extra_data:
+    def restore_saved_files(self, paths: dict[str, str]) -> None:
+        """Seed the paths a saved board holds."""
+        self.file_paths = dict(paths)
+        self.saved_file_paths = dict(paths)
+
+    def reconcile_file_path(self, uri: str, path: str) -> bool:
+        """Adopt mod-ui's path. The first one heard counts as saved when the board had none."""
+        self.saved_file_paths.setdefault(uri, path)
+        return self.set_file_path(uri, path)
+
+    def set_file_path(self, uri: str, path: str) -> bool:
+        """Record a path and notify observers. False when unchanged."""
+        previous = self.file_paths.get(uri, "")
+        self.saved_file_paths.setdefault(uri, previous)
+        self.file_paths[uri] = path
+        if path == previous:
             return False
-        self.customization = replace(self.customization, extra_data=extra)
-        for cb in list(self._extra_data_observers):
+        for cb in list(self._file_observers):
             cb()
         return True
 
-    def subscribe_extra_data(self, cb: Callable[[], None]) -> Callable[[], None]:
-        self._extra_data_observers.append(cb)
+    def subscribe_files(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._file_observers.append(cb)
 
         def _unsub() -> None:
-            try:
-                self._extra_data_observers.remove(cb)
-            except ValueError:
-                pass
+            if cb in self._file_observers:
+                self._file_observers.remove(cb)
 
         return _unsub
 

@@ -32,6 +32,7 @@ import subprocess
 import sys
 from collections import namedtuple
 from collections.abc import Callable
+from dataclasses import replace
 import functools
 from functools import cached_property
 from typing import cast, Any
@@ -104,6 +105,7 @@ from modalapi.pedalboard_monitor import FileChangeMonitor, read_pedalboard_bundl
 import pistomp.config as config
 from pistomp.analogmidicontrol import AnalogMidiControl
 from pistomp.controller import ControlType, Controller
+from modalapi.user_files import FileProperty, OnListed, UserFileLister
 from modalapi.version_check import DpkgDriftCheck
 
 from pistomp.controller_manager import ControllerManager
@@ -191,7 +193,7 @@ class Modhandler(Handler):
         # instance_id.  Applied after the new board loads when the dump and the
         # last.json reload land in the same poll tick.
         self._pending_dump_bypass: dict[str, bool] = {}
-        self._pending_dump_patch: dict[tuple[str, str], str] = {}
+        self._pending_dump_patch: dict[tuple[str, str], PatchSetMessage] = {}
 
         # Backup
         self.backup_file = "pistomp_backup.zip"
@@ -212,6 +214,7 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
+        self._user_files = UserFileLister(self.root_uri)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
         self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
@@ -605,6 +608,22 @@ class Modhandler(Handler):
     def open_parameter_submenu(self, plugin: Plugin, rows: tuple[tuple[str, Symbol], ...], title: str) -> None:
         self.lcd.draw_symbol_menu(plugin, rows, title)
 
+    def open_file_picker(self, plugin: Plugin, prop: FileProperty) -> None:
+        self.lcd.draw_file_picker(plugin, prop)
+
+    def list_user_files(self, file_types: tuple[str, ...], on_done: OnListed) -> None:
+        self._user_files.request(file_types, on_done)
+
+    def load_plugin_file(self, plugin: Plugin, property_uri: str, path: str) -> bool:
+        if self._is_pedalboard_loading:
+            return False
+        if not self.ws_bridge.send_path_property(plugin.instance_id, property_uri, path):
+            return False
+        # mod-ui echoes a patch_set to every socket but the sender's.
+        if plugin.set_file_path(property_uri, path):
+            self.lcd.draw_main_panel()
+        return True
+
     def open_audio_parameter_dialog(self, parameter: Parameter, commit_callback: Callable[[str, float], None]) -> None:
         context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
         self.lcd.open_audio_parameter_dialog(context)
@@ -722,6 +741,7 @@ class Modhandler(Handler):
             self.temperature = "unknown"
 
     def poll_lcd_updates(self):
+        self._user_files.poll()
         if self._lcd is not None:
             self._lcd.update_wifi(self.wifi_status)
             self._lcd.poll_updates()
@@ -889,9 +909,7 @@ class Modhandler(Handler):
                         for diff_map in blend.segment_diff_maps:
                             diff_map.pop(iid, None)
                     logging.info(f"WebSocket: Plugin {msg.instance} removed")
-                    for panel in list(reversed(self.lcd.pstack.stack)):
-                        if panel.owns_plugin(msg.instance):
-                            self.lcd.pstack.pop_panel(panel)
+                    self._dismiss_panels_of(iid)
                     self.bind_current_pedalboard()
                     self.lcd.draw_main_panel()
                 else:
@@ -960,33 +978,40 @@ class Modhandler(Handler):
         elif isinstance(msg, PatchSetMessage):
             self._handle_patch_set(msg)
 
+    def _dismiss_panels_of(self, instance_id: str) -> None:
+        """Close a removed plugin's panels, and whatever was opened on top of them."""
+        stack = self.lcd.pstack.stack
+        lowest = next((i for i, p in enumerate(stack) if p.owns_plugin(instance_id)), None)
+        if lowest is not None:
+            for panel in reversed(stack[lowest:]):
+                self.lcd.pstack.pop_panel(panel)
+
     @staticmethod
-    def _apply_patch(plugin: Plugin, param_uri: str, value: str) -> bool:
-        """Refresh one plugin's extra_data. False if nothing owns this property
-        or the value is unchanged."""
-        extra = patch_extra_data(plugin.uri, param_uri, value)
-        if extra is None:
-            decl = plugin.customization.file_property
-            if decl is not None and decl.patch_fn is not None and decl.property_uri_fn(plugin) == param_uri:
-                extra = decl.patch_fn(plugin, param_uri, value)
-        if extra is None:
+    def _apply_patch(plugin: Plugin, msg: PatchSetMessage) -> bool:
+        """Take one property change from mod-ui. False if nothing here owns the
+        property or the value is unchanged."""
+        if msg.value_type == "p":
+            return plugin.reconcile_file_path(msg.param_uri, msg.value)
+        extra = patch_extra_data(plugin.uri, msg.param_uri, msg.value)
+        if extra is None or extra == plugin.customization.extra_data:
             return False
-        return plugin.set_extra_data(extra)
+        plugin.customization = replace(plugin.customization, extra_data=extra)
+        return True
 
     def _handle_patch_set(self, msg: PatchSetMessage) -> None:
-        """A plugin's writable property changed. This is the only source of extra
-        data for a freshly added plugin — it has no effect-N bundle on disk until
-        the board is saved."""
+        """A plugin's writable property changed. For a freshly added plugin this is
+        the only source of them — it has no effect-N bundle on disk until the board
+        is saved."""
         # Buffer for the connect-dump race, same as bypass: the dump can drain
         # before last.json reload sets current.
-        self._pending_dump_patch[(msg.instance, msg.param_uri)] = msg.value
+        self._pending_dump_patch[(msg.instance, msg.param_uri)] = msg
         if self._current is None:
             return
         plugin = next(
             (p for p in self.current.pedalboard.plugins if p.instance_id == msg.instance),
             None,
         )
-        if plugin is not None and self._apply_patch(plugin, msg.param_uri, msg.value):
+        if plugin is not None and self._apply_patch(plugin, msg):
             self.lcd.draw_main_panel()
 
     def _handle_dynamic_plugin_add(self, msg: AddPluginMessage) -> None:
@@ -1208,9 +1233,9 @@ class Modhandler(Handler):
         # made current are applied; anything else is dropped with the buffer.
         if self._pending_dump_patch:
             for plugin in pedalboard.plugins:
-                for (instance, param_uri), value in self._pending_dump_patch.items():
-                    if instance == plugin.instance_id:
-                        self._apply_patch(plugin, param_uri, value)
+                for msg in self._pending_dump_patch.values():
+                    if msg.instance == plugin.instance_id:
+                        self._apply_patch(plugin, msg)
             self._pending_dump_patch.clear()
 
         pedalboard_config = config.resolve(self.hardware.default_cfg, pedalboard.bundle)
@@ -1488,18 +1513,6 @@ class Modhandler(Handler):
         param = plugin.parameters.get(BYPASS_SYMBOL)
         if param is not None:
             plugin.toggle_bypass(self._sink_for(param))
-
-    def send_plugin_path_property(self, plugin: Plugin, property_uri: str, path: str) -> bool:
-        if self._is_pedalboard_loading or self._current is None:
-            return False
-        if not any(p is plugin for p in self.current.pedalboard.plugins):
-            return False
-        if not self.ws_bridge.send_path_property(plugin.instance_id, property_uri, path):
-            return False
-        # MOD-UI broadcasts patch_set to the other sockets, excluding the origin.
-        self._apply_patch(plugin, property_uri, path)
-        self.lcd.draw_main_panel()
-        return True
 
     def update_lcd_fs(self, footswitch=None, bypass_change=False):
         self.lcd.update_footswitch(footswitch)

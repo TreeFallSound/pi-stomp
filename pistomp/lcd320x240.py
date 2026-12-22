@@ -29,6 +29,7 @@ import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
 from modalapi.plugin import Plugin
+from modalapi.user_files import FileProperty
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
 from ui.footswitch_menu import FootswitchMenu
@@ -829,6 +830,9 @@ class Lcd:
             def _list_params(self):
                 return []
 
+            def _file_properties(self):
+                return ()
+
         panel = _BandParamWindow(
             plugin=plugin,
             handler=self.handler,
@@ -839,6 +843,18 @@ class Lcd:
             deco = panel.decorator
             assert deco is not None
             deco.title.set_text(title)
+        self.pstack.push_panel(panel)
+
+    def draw_file_picker(self, plugin: Plugin, prop: FileProperty) -> None:
+        from plugins.file_picker import FilePickerPanel
+
+        panel = FilePickerPanel(
+            plugin=plugin,
+            handler=self.handler,
+            prop=prop,
+            on_dismiss=lambda: self.pstack.pop_panel(panel),
+            badge_fn=functools.partial(self._badge_letter, plugin),
+        )
         self.pstack.push_panel(panel)
 
     def open_parameter_dialog(self, context: EditContext, timeout=None) -> Parameterdialog:

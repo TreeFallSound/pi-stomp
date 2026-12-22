@@ -44,13 +44,12 @@ pipeline owns the surface from t=0.
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 from typing import Literal
 
 import numpy as np
 import pygame
-
-from uilib.glyphs.polygon import polygon_masks as _polygon_masks
 
 
 State = Literal["nominal", "muted", "rolling", "metronome"]
@@ -78,6 +77,7 @@ _PLAY_VERTICES: tuple[tuple[float, float], tuple[float, float], tuple[float, flo
     (15.5, 6.0),
     (8.5, 11.5),
 )
+_PLAY_OUTLINE_PX = 1.5  # black eraser dilation, matching circle handle's outline band
 
 # Metronome body — isosceles trapezoid rendered as a plain filled polygon
 # (no AA outline; dilated edge-to-edge to compensate).  The body occupies
@@ -123,6 +123,69 @@ def _draw_slash(surf: pygame.Surface, color: tuple[int, int, int]) -> None:
         pygame.draw.line(surf, color, (1, 1 + off), (_SIZE - 2 - off, _SIZE - 2), width=1)
 
 
+# ── analytic anti-aliased polygon mask ───────────────────────────────────────
+#
+# Coverage for a pixel = clip(signed_dist + 0.5, 0, 1), where signed_dist is the
+# pixel centre's minimum signed perpendicular distance to any polygon edge (positive
+# inside). `dilate` shifts the boundary outward by N px so a dilated pasting of
+# the black eraser produces a rim around the un-dilated fill — same eraser/fill
+# construction the circle handle uses.
+
+
+@lru_cache(maxsize=8)
+def _polygon_masks(
+    vertices: tuple[tuple[float, float], ...],
+) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """Cached analytic coverage + dilation band for ``vertices``.
+
+    Returns ``(coverage, ring_band, paste_x, paste_y)`` where:
+
+    - ``coverage`` is the pixel-wise anti-aliased coverage of the un-dilated
+      polygon ([0.0, 1.0], shape (h, w)).
+    - ``ring_band`` is the coverage of the 1.5px outline band —
+      ``clip(dilated_coverage - coverage, 0, 1)`` — what would be visible as
+      the black rim around the filled triangle.
+    - ``paste_x, paste_y`` is the blit offset.
+
+    Separate masks (rather than two dilations pasted in sequence) avoid the
+    eraser punching through the bars underneath; the band is composited on
+    top of the EQ bars and only where the rim should show.
+    """
+    xs = [v[0] for v in vertices]
+    ys = [v[1] for v in vertices]
+    pad = int(math.ceil(_PLAY_OUTLINE_PX)) + 1
+    paste_x = int(math.floor(min(xs))) - pad
+    paste_y = int(math.floor(min(ys))) - pad
+    maxx = int(math.ceil(max(xs))) + pad
+    maxy = int(math.ceil(max(ys))) + pad
+    w = maxx - paste_x + 1
+    h = maxy - paste_y + 1
+
+    V = np.array(vertices, dtype=np.float64) - np.array([paste_x, paste_y])
+    grid_x, grid_y = np.meshgrid(np.arange(w), np.arange(h))
+    p = np.stack([grid_x, grid_y], axis=-1).astype(np.float64)  # (h, w, 2)
+
+    signed = np.full((h, w), np.inf, dtype=np.float64)
+    n = len(V)
+    for i in range(n):
+        a = V[i]
+        b = V[(i + 1) % n]
+        d = b - a
+        normal = np.array([-d[1], d[0]], dtype=np.float64)
+        norm_len = math.hypot(float(normal[0]), float(normal[1]))
+        if norm_len == 0:
+            continue
+        normal = normal / norm_len
+        c = V[(i + 2) % n] - a
+        if float(np.dot(c, normal)) < 0:
+            normal = -normal
+        signed_dist = (p - a) @ normal  # (h, w)
+        signed = np.minimum(signed, signed_dist)
+
+    cov_inner = np.clip(signed + 0.5, 0.0, 1.0)
+    cov_outer = np.clip((signed + _PLAY_OUTLINE_PX) + 0.5, 0.0, 1.0)
+    band = np.clip(cov_outer - cov_inner, 0.0, 1.0)
+    return cov_inner, band, paste_x, paste_y
 
 
 def _draw_play_triangle(surf: pygame.Surface, color: tuple[int, int, int]) -> None:

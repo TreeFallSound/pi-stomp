@@ -30,6 +30,7 @@ from common.parameter import Symbol
 if TYPE_CHECKING:
     from common.parameter import Parameter
     from modalapi.plugin import Plugin
+    from modalapi.user_files import FileProperty, OnListed
     from modalapi.websocket_bridge import AsyncWebSocketBridge
     from pistomp.hardware import Hardware
     from pistomp.tuner.source import TunerSourceFactory
@@ -125,8 +126,16 @@ class Handler(InputSink):
         reconciles it), else committed over the WebSocket."""
         raise NotImplementedError()
 
-    def send_plugin_path_property(self, plugin: "Plugin", property_uri: str, path: str) -> bool:
-        """Send a writable LV2 Path property for *plugin* over the WebSocket."""
+    def open_file_picker(self, plugin: "Plugin", prop: "FileProperty") -> None:
+        """Browse the user files that fit one of *plugin*'s file properties."""
+        raise NotImplementedError()
+
+    def list_user_files(self, file_types: tuple[str, ...], on_done: "OnListed") -> None:
+        """List user files without blocking; `on_done` runs on the UI thread."""
+        raise NotImplementedError()
+
+    def load_plugin_file(self, plugin: "Plugin", property_uri: str, path: str) -> bool:
+        """Have a plugin load the file at *path*. False if the request never left."""
         raise NotImplementedError()
 
     def open_audio_parameter_dialog(

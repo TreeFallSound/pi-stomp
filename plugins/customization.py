@@ -24,10 +24,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from common.parameter import Symbol
-from modalapi.plugin_customization import FileProperty, PluginCustomization, PluginExtraData
+from modalapi.plugin_customization import PluginCustomization, PluginExtraData
 
 __all__ = [
-    "FileProperty",
     "PluginCustomization",
     "register",
     "hide_params",
@@ -94,8 +93,7 @@ def lookup(
             return customization
         extra = parser(ttl)
         if extra is not None:
-            return replace(customization, extra_data=extra.resolve_bundle(bundlepath, instance_number))
-        return customization
+            return replace(customization, extra_data=extra)
     return customization
 
 
