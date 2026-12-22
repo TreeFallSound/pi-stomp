@@ -70,6 +70,9 @@ _STRIP_BG = (20, 26, 20)
 # Turning past files must not load each one: wait for the knob to rest.
 SETTLE_S = 0.2
 
+# A slot reported empty this soon after a load means the plugin refused the file.
+REFUSAL_WINDOW_S = 5.0
+
 
 def _name_of(path: str) -> str:
     return os.path.splitext(os.path.basename(path))[0]
@@ -177,6 +180,8 @@ class FilePickerPanel(PluginPanel[None]):
         # What Cancel returns to, and what this panel has loaded since.
         self._original = self._loaded_path
         self._auditioned: set[str] = set()
+        self._requested = ""
+        self._requested_at = 0.0
         Panel.__init__(self, box=Box.xywh(0, 0, _W, _H), auto_destroy=True, no_dim=True, opaque=True)
         self.build_widgets()
         self._start_observing()
@@ -301,6 +306,8 @@ class FilePickerPanel(PluginPanel[None]):
     def _load(self, path: str) -> bool:
         self._pending = None
         self._auditioned.add(path)
+        self._requested = path
+        self._requested_at = time.monotonic()
         self._failed = not same_file(path, self._loaded_path) and not self.handler.load_plugin_file(
             self.plugin, self._prop.uri, path
         )
@@ -310,10 +317,13 @@ class FilePickerPanel(PluginPanel[None]):
     @override
     def _on_files_changed(self) -> None:
         super()._on_files_changed()
+        loaded = self._loaded_path
+        if not loaded and self._requested and time.monotonic() - self._requested_at < REFUSAL_WINDOW_S:
+            self._failed = True
         # A snapshot or the web UI moved the plugin on: Cancel must not undo that.
         # The plugin also reports our own loads back, sometimes late.
-        if self._loaded_path not in self._auditioned:
-            self._original = self._loaded_path
+        elif loaded not in self._auditioned:
+            self._original = loaded
 
     def _load_cursor(self) -> None:
         self._load(self._list.files[self._list.cursor].path)

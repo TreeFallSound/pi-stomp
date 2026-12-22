@@ -15,7 +15,7 @@ from modalapi.plugin import Plugin
 from pistomp.controller import Controller, ControlType
 from pistomp.input.event import EncoderEvent
 from plugins.customization import lookup
-from plugins.file_picker import SETTLE_S, FilePickerPanel
+from plugins.file_picker import REFUSAL_WINDOW_S, SETTLE_S, FilePickerPanel
 from plugins.parameter_window import ParameterWindow
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click, nav_step
@@ -323,6 +323,30 @@ def test_a_late_echo_of_an_audition_is_not_what_cancel_restores(v3_system, listi
     _modui_loads(v3_system, _path("TS9", TS9[1]))
     _press(v3_system, picker, picker._btn_cancel)
     assert _sent(v3_system)[-1] == _path("TS9", TS9[0])
+
+
+def test_a_file_the_plugin_refuses_is_reported_and_cancel_still_restores(v3_system, listing) -> None:
+    original = _path("Boost", "Grind")
+    plugin = _plugin(original)
+    _, picker = _open_picker(v3_system, plugin)
+    nav_step(v3_system.handler, 1)
+    nav_click(v3_system.handler)
+    _modui_loads(v3_system, "None")  # how Ratatouille reports a model it can't read
+    assert picker._audition.text == "Couldn't load file"
+    assert plugin.file_paths[MODEL] == ""
+    _press(v3_system, picker, picker._btn_cancel)
+    assert _sent(v3_system)[-1] == original
+
+
+def test_a_slot_emptied_from_outside_is_what_cancel_keeps(v3_system, listing, clock) -> None:
+    _, picker = _open_picker(v3_system, _plugin(_path("Boost", "Grind")))
+    nav_step(v3_system.handler, 1)
+    nav_click(v3_system.handler)
+    clock.now += REFUSAL_WINDOW_S + 1
+    _modui_loads(v3_system, "")
+    assert picker._audition.text == "None"
+    _press(v3_system, picker, picker._btn_cancel)
+    assert _sent(v3_system) == [_path("Boost", "Spark")]
 
 
 def test_window_reset_restores_the_saved_file(v3_system, listing) -> None:
