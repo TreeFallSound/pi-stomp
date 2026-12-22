@@ -63,7 +63,7 @@ _ROW_MARGIN_Y = 3
 _CHECK = "✔ "
 
 _LOADED = (100, 212, 135)
-_PENDING = (110, 110, 118)
+PENDING_COLOR = (110, 110, 118)
 _ERROR = (225, 85, 85)
 _STRIP_BG = (20, 26, 20)
 
@@ -132,7 +132,7 @@ class FileList(Widget):
     def _draw(self, ctx) -> None:
         if not self.files:
             w, h = get_text_size(self._message, self._font)
-            ctx.draw_text(((ctx.width - w) // 2, (ctx.height - h) // 2), self._message, font=self._font, fill=_PENDING)
+            ctx.draw_text(((ctx.width - w) // 2, (ctx.height - h) // 2), self._message, font=self._font, fill=PENDING_COLOR)
             return
         for row, file in enumerate(self.files[self._top : self._top + self._rows]):
             check = _CHECK if same_file(file.path, self._loaded_path) else ""
@@ -216,7 +216,7 @@ class FilePickerPanel(PluginPanel[None]):
 
         RichTextWidget(
             box=Box.xywh(0, _AUDITION_Y, _W, _STRIP_H),
-            segments=[IconSeg(BadgeGlyph("1"))] if self._prop.loads_on_turn else [],
+            segments=[IconSeg(BadgeGlyph("1"))],
             font=cfg.get_font("small"),
             bkgnd_color=_STRIP_BG,
             h_margin=_STRIP_MARGIN,
@@ -272,11 +272,11 @@ class FilePickerPanel(PluginPanel[None]):
         loaded = self._loaded_path
         self._list.set_loaded(loaded)
         if self._pending is not None:
-            text, color = self._pending.name, _PENDING
+            text, color = self._pending.name, PENDING_COLOR
         elif self._failed:
             text, color = "Couldn't load file", _ERROR
         else:
-            text, color = (_name_of(loaded), _LOADED) if loaded else ("None", _PENDING)
+            text, color = (_name_of(loaded), _LOADED) if loaded else ("None", PENDING_COLOR)
         self._audition.set_text(text)
         if color != self._audition.fgnd_color:
             self._audition.set_foreground(color)
@@ -388,8 +388,7 @@ class FilePickerPanel(PluginPanel[None]):
             return
         self._list.step(rotations)
         self.sel_widget(self._list)
-        if self._prop.loads_on_turn:
-            self._set_pending(self._list.files[self._list.cursor])
+        self._set_pending(self._list.files[self._list.cursor])
 
     def _step_folder(self, rotations: int) -> None:
         if len(self._folders) < 2 or rotations == 0:
