@@ -79,7 +79,9 @@ class FileList(Widget):
     """A scrolling list that paints only its visible rows, so a folder of
     thousands of IRs costs the same as a folder of ten."""
 
-    def __init__(self, *, box: Box, parent: Widget, on_click: Callable[[], None]) -> None:
+    def __init__(
+        self, *, box: Box, parent: Widget, on_click: Callable[[], None], on_long_click: Callable[[], None]
+    ) -> None:
         self.files: tuple[UserFile, ...] = ()
         self.cursor = 0
         self._top = 0
@@ -87,6 +89,7 @@ class FileList(Widget):
         self._message = ""
         self._font = Config().get_font("small")
         self._rows = box.height // _ROW_H
+        self._on_long_click = on_long_click
         super().__init__(box=box, parent=parent, action=lambda *_: on_click())
 
     def set_files(self, files: tuple[UserFile, ...], cursor: int, message: str = "") -> None:
@@ -119,6 +122,9 @@ class FileList(Widget):
             if not 0 <= index < len(self.files):
                 return False  # let the panel move on to its neighbour
             self._move_to(index)
+            return True
+        if event == InputEvent.LONG_CLICK:
+            self._on_long_click()
             return True
         return super().input_event(event)
 
@@ -204,6 +210,7 @@ class FilePickerPanel(PluginPanel[None]):
             box=Box.xywh(0, _STRIP_H, _W, _AUDITION_Y - _STRIP_H),
             parent=self,
             on_click=self._load_cursor,
+            on_long_click=lambda: self.sel_widget(self._title),
         )
         self.add_sel_widget(self._list)
 
