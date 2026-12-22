@@ -729,8 +729,15 @@ class Modhandler(Handler):
 
     @property
     def lcd_poll_divisor(self) -> int:
+        # Tick the LCD on every 10 ms main-loop pass (~100 fps) while the top
+        # panel wants fast redraws (tuner, NAM capture, plugin panel), so its
+        # coalesced redraws flush promptly. Otherwise fall back to the
+        # SPI-clock-derived divisor computed by the LCD itself.
         if self._lcd is None:
             return 8
+        top = self._lcd.pstack.current
+        if top is not None and top.wants_fast_tick():
+            return 2
         return self._lcd.poll_divisor
 
     def _poll_ws_reconnect(self) -> None:
@@ -1937,7 +1944,7 @@ class Modhandler(Handler):
     def set_sync_mode(self, mode: SyncMode) -> None:
         """Optimistically switch the clock source; mod-ui's transport echo
         reconciles. POSTed off the UI thread so the 10ms loop never blocks
-        on HTTP (AGENTS.md)."""
+        on HTTP (CLAUDE.md trap)."""
         # Optimistic mirror so the UI updates immediately; if mod-ui rejects
         # the switch the next transport echo reverts this.
         self.sync_mode = mode

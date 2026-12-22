@@ -21,7 +21,8 @@ levels, clock source, and metronome.
 Composes the reactive ``PluginPanel`` core (via ``ModalDialog``) with a
 synthetic ``AudioMidiParamSource`` (no backing ``Plugin``) so the EQ bands
 and gain/volume reuse the same param/subscribe/step machinery as every
-plugin panel.
+plugin panel. See ``docs/audio-midi-menu.md`` §5-6 for layout and the
+declared-bindings table.
 
 Layout (``DIMMED_WINDOW`` 304×208 body + title strip + Back footer):
 - Left column: the Equalizer on/off row, the 5-band EQ bar curve (compact,
@@ -35,7 +36,7 @@ the arcs and the EQ bars carry their own value readouts inline.
 
 NAV reticule scans: Equalizer → Low → L-Mid → Mid → H-Mid → High → Clock
 Source → Metronome → Input → Output → Back. Tweak1 edits the selection;
-Tweak2 = Input Gain; Tweak3/Vol = Output Volume. Clock Source
+Tweak2 = Input Gain; Tweak3/Vol = Output Volume (per §6). Clock Source
 opens a radio submenu (Internal / Ableton Link / MIDI Clock Slave);
 Metronome toggles the click on/off; while on, Tweak1 trims its level and
 LONG_CLICK resets it. Switching the Equalizer off drops
@@ -349,7 +350,7 @@ class _BandSelectable(GraphicBandSelectable):
 
 
 class AudioMidiPanel(ModalDialog[AudioMidiState]):
-    """The Audio & MIDI menu surface."""
+    """The Audio & MIDI menu surface (§5-7 of audio-midi-menu.md)."""
 
     WIN_W = _W  # narrower than the 304 plugin window — menu-idiom, not full-bleed
     WIN_H = 208
@@ -587,7 +588,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         if first is not None:
             self.sel_widget(first)
 
-    # ── declared bindings ───────────────────────────────────────────────────
+    # ── declared bindings (§6) ──────────────────────────────────────────────
 
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         ctx = ContextRef(kind=ContextKind.PANEL, name="audio_midi")
@@ -744,6 +745,9 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
 
     def _on_vu_cal(self) -> None:
         self._handler.system_menu_vu_calibration(None)
+
+    def wants_fast_tick(self) -> bool:
+        return True
 
     def destroy(self) -> None:
         self._handler.metronome.store_level()

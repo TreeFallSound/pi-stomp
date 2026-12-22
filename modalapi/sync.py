@@ -21,7 +21,7 @@ label ("none" / "link" / "midi_clock_slave"); this module owns the
 canonical enum, the wire↔enum normalization, and the off-UI-thread POST
 that asks mod-ui to switch source.
 
-The single-writer rule (AGENTS.md) holds: we emit a `set_sync_mode` POST
+The single-writer rule (CLAUDE.md) holds: we emit a `set_sync_mode` POST
 optimistically and reconcile against the next transport echo — `sync_mode`
 on the handler is *never* written locally outside the echo path, except for
 the optimistic mirror in `set_sync_mode` which is what we expect mod-ui to
@@ -77,7 +77,7 @@ _SYNC_ROUTE = "pedalboard/transport/set_sync_mode/"
 class SyncModeSetter:
     """Off-UI-thread `POST set_sync_mode` runner.
 
-    The 10ms UI loop must not block on HTTP (AGENTS.md); this worker
+    The 10ms UI loop must not block on HTTP (CLAUDE.md trap); this worker
     drains a one-deep slot so a rapid second request cancels a queued
     (unstarted) first. The latest-wins semantic matches mod-ui's own
     last-writer-wins for sync source.
