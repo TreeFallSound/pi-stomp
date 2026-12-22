@@ -24,7 +24,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from common.color import RectBorder
-from common.param_roles import ParamRole
 from common.parameter import Symbol
 
 if TYPE_CHECKING:
@@ -71,10 +70,6 @@ class PluginCustomization:
     tile_active_color: tuple[int, int, int] | None = None
     tile_border: RectBorder | None = None
     extra_data: PluginExtraData | None = None
-
-    # Per-symbol edit-math classification, supplementing the LV2 port's
-    #  Symbols absent here are ParamRole.GENERIC.
-    param_roles: dict[Symbol, ParamRole] = field(default_factory=dict, compare=False, hash=False)
 
     # Arc-ring slots pinned to the top of the parameter window. When set, these
     # replace the heuristic (first N continuous params). None = use heuristic.

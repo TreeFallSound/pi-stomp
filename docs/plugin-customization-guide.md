@@ -51,7 +51,6 @@ class PluginCustomization:
     tile_active_color: tuple[int, int, int] | None = None
     tile_border: RectBorder | None = None
     extra_data: PluginExtraData | None = None
-    param_roles: dict[Symbol, ParamRole] = {}          # edit-math classification
     pinned_params: tuple[PinnedParam, ...] | None = None  # arc rings; None = heuristic
     hidden_params: frozenset[Symbol] = frozenset()     # ports no UI may paint
     control_label_fn: Callable[[Parameter], str] | None = None  # live label for a bound control
