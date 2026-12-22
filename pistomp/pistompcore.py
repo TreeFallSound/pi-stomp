@@ -34,8 +34,6 @@ from uilib.lcd_ili9341 import has_system_splash
 # Pins (Unless the hardware has been changed, these should not be altered)
 TOP_ENC_PIN_D = 17
 TOP_ENC_PIN_CLK = 4
-TOP_ENC_SWITCH_CHANNEL = 7
-ENC_SW_THRESHOLD = 512
 
 RELAY_RESET_PIN = 16
 RELAY_SET_PIN = 12
@@ -68,8 +66,6 @@ class Pistompcore(hardware.Hardware):
 
         self.init_analog_controls()
 
-        # self.reinit(None)
-
     def init_lcd(self):
         # 66_666_667 = lowest request selecting CDIV=6; one Hz less gives 50 MHz.
         self.mod.add_lcd(
@@ -99,9 +95,6 @@ class Pistompcore(hardware.Hardware):
             self.create_footswitches(self.config)
 
     def cleanup(self):
-        pass
-
-    def test(self):
         pass
 
     def add_encoder(self, id, type, longpress_callback, midi_channel, midi_cc):

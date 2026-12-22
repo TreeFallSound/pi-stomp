@@ -32,11 +32,6 @@ from pistomp.controller import Controller
 if TYPE_CHECKING:
     from plugins.base import PluginPanel
 
-Point = tuple[int, int]
-
-# v1 LCDs store (x, y, zone); v2+ LCDs store (xy1, xy2, zone)
-LcdPosition = tuple[int, int, int] | tuple[Point, Point, int]
-
 
 class Plugin:
     def __init__(
@@ -59,8 +54,6 @@ class Plugin:
         self.parameters: dict[Symbol, Parameter] = parameters
         self.canvas_x: float = 0.0
         self.canvas_y: float = 0.0
-        self.bypass_indicator_xy: tuple[Point, Point] = ((0, 0), (0, 0))
-        self.lcd_xyz: LcdPosition | None = None
         self.controllers: list[Controller] = []
         self.category: str | None = category
         self.uri: str | None = uri

@@ -175,12 +175,6 @@ class StubWifiManager(WifiManager):
         profile = next((p for p in self._saved if p["name"] == self._active), None)
         return profile["ssid"] if profile else None
 
-    def get_psk(self) -> Optional[str]:
-        if self._active is None:
-            return None
-        profile = next((p for p in self._saved if p["name"] == self._active), None)
-        return profile["psk"] if profile else None
-
     def enable_hotspot(self) -> None:
         self._hotspot_active = True
         self._refresh_status()

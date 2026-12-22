@@ -187,8 +187,6 @@ class Lcd:
         self.title_split = self.title_split_orig
         self.display_width = 320
         self.display_height = 240
-        self.plugin_width = 78
-        self.plugin_height = 29
         self.plugin_label_length = 7
         self.footswitch_height = 36
         self.footswitch_width = 80
@@ -196,7 +194,6 @@ class Lcd:
         # space between footswitch icons where index is the footswitch count
         #                                0    1    2    3    4   5   6   7
         self.footswitch_pitch_options = [120, 120, 120, 128, 80, 65, 65, 65]
-        self.footswitch_pitch = None
 
         # widgets
         self.w_wifi = None
@@ -257,7 +254,7 @@ class Lcd:
         self.footswitches = footswitches
 
     def draw_main_panel(self):
-        self.draw_tools(None, None, None, None)
+        self.draw_tools()
         self.draw_title()
         if self._is_pedalboard_load:
             self._is_pedalboard_load = False
@@ -289,7 +286,6 @@ class Lcd:
             self.pstack.push_panel(self.footswitch_panel, refresh=False)
             self.main_panel_pushed = True
             self.pstack.refresh()
-        # self.main_panel.refresh()
 
     def handle(self, event: ControllerEvent) -> bool:
         # Ask the top input-accepting panel first. It returns True to stop the
@@ -426,7 +422,7 @@ class Lcd:
 
     # Toolbar
     #
-    def draw_tools(self, wifi_type=None, eq_type=None, bypass_type=None, system_type=None):
+    def draw_tools(self):
         if self.w_wifi is not None:
             return
         self.w_wifi = ImageWidget(
@@ -1190,15 +1186,6 @@ class Lcd:
             self.pstack.pop_panel(self.main_panel)
         self.pstack.refresh()  # black screen; a no-op once frozen
 
-    def clear(self):
-        pass
-
-    def erase_all(self):
-        pass
-
-    def clear_select(self):
-        pass
-
     # Toolbar
     def update_wifi(self, wifi_status):
         if self.w_wifi is None:
@@ -1221,9 +1208,6 @@ class Lcd:
         else:
             img = "wifi_gray.png"
         return os.path.join(self.imagedir, img)
-
-    def update_eq(self, eq_status):
-        pass
 
     def update_audio_midi_tile(self) -> None:
         # State-reflecting toolbar tile for the Audio & MIDI menu (mute /
@@ -1271,24 +1255,9 @@ class Lcd:
         image_path = os.path.join(self.imagedir, img)
         self.w_power.replace_img(image_path)
 
-    def draw_tool_select(self, tool_type):
-        pass
-
     # Menu Screens (uses deep_edit image and draw objects)
 
-    def menu_show(self, page_title, menu_items):
-        pass
-
-    def menu_highlight(self, index):
-        pass
-
     # Parameter Value Edit
-
-    def draw_value_edit(self, plugin_name, parameter, value):
-        pass
-
-    def draw_value_edit_graph(self, parameter, value):
-        pass
 
     # Analog Assignments (Tweak, Expression Pedal, etc.)
     def draw_analog_assignments(self, controllers):
@@ -1454,15 +1423,6 @@ class Lcd:
             self.main_panel.refresh()
 
     # Plugins
-
-    def draw_plugin_select(self, plugin=None):
-        pass
-
-    def draw_bound_plugins(self, plugins, footswitches):
-        pass
-
-    def refresh_zone(self, zone_idx):
-        pass
 
     def shorten_name(self, name, width):
         text = ""

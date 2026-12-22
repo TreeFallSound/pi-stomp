@@ -563,7 +563,7 @@ class Modhandler(Handler):
                         fs.toggled = new_toggled
                         fs.toggle_relays(new_toggled)
                         fs.set_led(new_toggled)
-                        self.update_lcd_fs(bypass_change=True)
+                        self.update_lcd_fs()
                 case RawMidiCcEffect(channel=ch, cc=cc):
                     key = LongpressCcKey(channel=ch, cc=cc)
                     on = self._longpress_cc_state[key] = not self._longpress_cc_state.get(key, False)
@@ -1444,7 +1444,6 @@ class Modhandler(Handler):
 
         self.lcd.draw_info_message("Loading...")
         url = self.root_uri + "snapshot/load?id=%d" % index
-        # req.get(self.root_uri + "reset")
         resp = self._rest_get(url)
         if resp is None or resp.status_code != 200:
             logging.error("Bad Rest request: %s" % url)
@@ -1477,7 +1476,7 @@ class Modhandler(Handler):
         if param is not None:
             plugin.toggle_bypass(self._sink_for(param))
 
-    def update_lcd_fs(self, footswitch=None, bypass_change=False):
+    def update_lcd_fs(self, footswitch=None):
         self.lcd.update_footswitch(footswitch)
 
     def get_num_footswitches(self):
@@ -1564,7 +1563,6 @@ class Modhandler(Handler):
             logging.error("Cannot read build file: %s" % self.build_file)
 
         self.eq_status = self.audiocard.get_switch_parameter(self.audiocard.DAC_EQ)
-        self.lcd.update_eq(self.eq_status)
         if self.hardware.relay is not None:
             enabled = not self.hardware.relay.get()
             self.lcd.update_bypass(enabled, enabled)
