@@ -65,7 +65,6 @@ def test_pedalboard_that_clears_the_section_restores_the_base(v3_system: SystemF
     hw.reinit(adapt(merge(hw.default_cfg, overlay)))
 
     assert "previous_snapshot" in hw.footswitches[0].longpress_groups
-    assert hw.footswitches[0].lcd_color is None
     assert hw.footswitches[0].midi_CC is not None
 
 
@@ -97,31 +96,6 @@ def test_footswitch_longpress_suppress_with_none(v3_system: SystemFixture):
     assert len(hw.footswitches[0].longpress_groups) == 0
 
 
-# ---------------------------------------------------------------------------
-# Footswitch color — existing behaviour
-# ---------------------------------------------------------------------------
-
-
-def test_footswitch_color_override(v3_system: SystemFixture):
-    """Pedalboard config can set FS0 lcd_color."""
-    hw = v3_system.hw
-
-    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "color": "Red"}]))
-
-    assert hw.footswitches[0].lcd_color == "Red"
-
-
-def test_footswitch_color_cleared_without_key(v3_system: SystemFixture):
-    """A pedalboard that sets no color gets the default, not the color of the
-    pedalboard before it."""
-    hw = v3_system.hw
-
-    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "color": "Red"}]))
-    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "longpress": "toggle_bypass"}]))
-
-    assert hw.footswitches[0].lcd_color is None
-
-
 def test_footswitch_preset_cleared_without_key(v3_system: SystemFixture):
     """The same rule for preset. Nothing carries over from the last pedalboard."""
     hw = v3_system.hw
@@ -129,7 +103,7 @@ def test_footswitch_preset_cleared_without_key(v3_system: SystemFixture):
     hw.reinit(_cfg(hw, footswitches=[{"id": 0, "preset": "UP"}]))
     assert hw.footswitches[0].preset_direction == "UP"
 
-    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "color": "Red"}]))
+    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "longpress": "toggle_bypass"}]))
     assert hw.footswitches[0].preset_direction is None
 
 
@@ -161,24 +135,24 @@ def test_footswitch_binding_applies_by_id_not_position(v3_system: SystemFixture)
     kept = [fs for fs in hw.footswitches if fs.id != 1]
     hw.footswitches = kept
 
-    hw.reinit(_cfg(hw, footswitches=[{"id": 2, "color": "Red"}]))
+    hw.reinit(_cfg(hw, footswitches=[{"id": 2, "longpress": "toggle_bypass"}]))
 
     by_id = {fs.id: fs for fs in kept}
-    assert by_id[2].lcd_color == "Red"
-    assert by_id[0].lcd_color is None
-    assert by_id[3].lcd_color is None
+    assert "toggle_bypass" in by_id[2].longpress_groups
+    assert "toggle_bypass" not in by_id[0].longpress_groups
+    assert "toggle_bypass" not in by_id[3].longpress_groups
 
 
 def test_disabled_footswitch_still_takes_its_other_fields(v3_system: SystemFixture):
     """disable does not stop the rest of the entry from applying, so a disabled
-    switch cannot keep the colour of the pedalboard before it."""
+    switch cannot keep the longpress action of the pedalboard before it."""
     hw = v3_system.hw
 
-    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "color": "Red"}]))
-    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "disable": True, "color": "Blue"}]))
+    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "longpress": "next_snapshot"}]))
+    hw.reinit(_cfg(hw, footswitches=[{"id": 0, "disable": True, "longpress": "toggle_bypass"}]))
 
     assert hw.footswitches[0].disabled is True
-    assert hw.footswitches[0].lcd_color == "Blue"
+    assert "toggle_bypass" in hw.footswitches[0].longpress_groups
 
 
 # ---------------------------------------------------------------------------
