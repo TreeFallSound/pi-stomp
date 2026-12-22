@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable
 from dataclasses import replace
@@ -167,6 +168,9 @@ class Plugin:
 
     def reconcile_file_path(self, uri: str, path: str) -> bool:
         """Adopt mod-ui's path. The first one heard counts as saved when the board had none."""
+        # Plugins spell "no file" their own way; Ratatouille reports "None".
+        if not os.path.isabs(path):
+            path = ""
         self.saved_file_paths.setdefault(uri, path)
         return self.set_file_path(uri, path)
 
