@@ -383,13 +383,6 @@ class Widget:
         if refresh and old_visible and self.parent:
             self.parent.refresh()
 
-    def get_box(self, box):
-        """Return a widget boundary box"""
-        return self.box
-
-    def get_object(self):
-        return self.object
-
     def describe(self) -> str | None:
         """Human-readable description of this widget when selected.
         Default returns the static `subtitle`; subclasses may compute it."""
@@ -577,8 +570,7 @@ class Widget:
     #
     # `do_draw` always calls `_draw_badge` once, right after `_draw`/outline/
     # selection — this is the *only* badge call site in the framework. Any
-    # widget can host a fixed encoder-binding marker (docs/r4-badge-
-    # surfaces.md §5) without knowing about panels or the binding table —
+    # widget can host a fixed encoder-binding marker without knowing about panels or the binding table —
     # the panel just calls set_badge() on whichever widget the binding is
     # permanently attached to. Default placement is centred on the left edge;
     # widgets with more specific geometry (e.g. ArcDialWidget, which knows

@@ -357,9 +357,6 @@ class AsyncWebSocketBridge:
             pass
         return messages
 
-    def get_queue_depth(self) -> int:
-        return self.command_queue.qsize()
-
     def clear_queue(self) -> int:
         """Clear all pending messages from the queue, returning num cleared."""
         cleared_count = 0

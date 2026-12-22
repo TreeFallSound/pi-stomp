@@ -42,7 +42,6 @@ class _FakeHardware(Hardware):
     def init_footswitches(self): pass
     def init_relays(self): pass
     def cleanup(self): pass
-    def test(self): pass
     def add_encoder(self, id, type, longpress_callback, midi_channel, midi_cc): return None
 
 
@@ -65,7 +64,7 @@ class _LoopbackHandler(Handler):
                 return
         self.hardware.midiout.send_message(cc)
 
-    def update_lcd_fs(self, footswitch=None, bypass_change=False):
+    def update_lcd_fs(self, footswitch=None):
         pass
 
     def get_callback(self, callback_name):
@@ -158,7 +157,7 @@ def loopback():
 def _manager_for(port_name):
     """Enabled manager; port_name is the exact ALSA client device name used as the key."""
     mgr = ExternalMidiManager()
-    mgr.update_config({"enabled": True, "send_delay_ms": 0})
+    mgr.set_config({"enabled": True, "send_delay_ms": 0})
     return mgr
 
 

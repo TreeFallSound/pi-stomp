@@ -23,7 +23,7 @@ import urllib.parse
 from typing import Optional
 
 
-from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol, json_default
+from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
 from modalapi.plugin_customization import Customizer, default_customizer
@@ -97,7 +97,7 @@ class Pedalboard:
         self.title = title
         self.bundle = bundle  # TODO used?
         # Resolver injected by the composition root (handler); defaults to a
-        # no-op so headless/v1 construction degrades to standard behaviour
+        # no-op so headless construction degrades to standard behaviour
         # instead of silently depending on plugin-package import order.
         self._customizer: Customizer = customizer or default_customizer
         self.plugins = []
@@ -118,7 +118,6 @@ class Pedalboard:
         if resp.status_code != 200:
             logging.error("mod-host not able to get plugin data: %s\nStatus: %s" % (url, resp.status_code))
             return {}
-            # sys.exit()
 
         return json.loads(resp.text)
 
@@ -303,7 +302,7 @@ class Pedalboard:
         return None
 
     def _build_plugin(self, instance_id: str, uri: str, x: float, y: float, info: dict) -> Optional[Plugin.Plugin]:
-        """Build a Plugin from REST metadata (no LILV). Used for dynamic adds.
+        """Build a Plugin from REST metadata. Used for dynamic adds.
 
         Parameters start at REST defaults; bypass is set false. MIDI bindings
         arrive later via midi_map WS messages; values arrive via param_set.
@@ -366,6 +365,3 @@ class Pedalboard:
                 and c.dst.port_symbol == dst_sym
             )
         ]
-
-    def to_json(self):
-        return json.dumps(self, default=json_default, sort_keys=True, indent=4)

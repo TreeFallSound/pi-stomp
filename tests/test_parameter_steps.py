@@ -55,7 +55,6 @@ def _param(
 class _StubPlugin:
     def __init__(self, parameters: dict[Symbol, Parameter]) -> None:
         self.parameters = parameters
-        self.customization = type("C", (), {"param_roles": {}})()
         self.instance_id = "test"
         self.controllers: list[object] = []
 

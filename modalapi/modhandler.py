@@ -185,7 +185,6 @@ class Modhandler(Handler):
         self._current: Current | None = None
         self._lcd: Lcd | None = None
         self._hardware: Hardware | None = None
-        self.volume_parameter = None
 
         # Stores snapshot index from loading_end until pedalboard change is detected
         self.next_pedalboard_preset_index = None
@@ -211,7 +210,7 @@ class Modhandler(Handler):
 
         # Clock source (Ableton Link / MIDI slave / Internal). mod-ui is the
         # single writer; this field is only updated from the transport echo
-        # (and the optimistic mirror in set_sync_mode). See ableton-link.md.
+        # (and the optimistic mirror in set_sync_mode).
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
@@ -334,7 +333,6 @@ class Modhandler(Handler):
             volume_param = Parameter(info, value, None)
             volume_param.unit_symbol = "dB"
             enc.bind_to_parameter(volume_param)
-            self.volume_parameter = volume_param
             logging.info(f"Bound volume encoder to audio parameter: {volume_param.name}")
             break
 
@@ -344,7 +342,7 @@ class Modhandler(Handler):
         """Default sink. The LCD gets first crack (panels can intercept);
         blend mode gets second crack (resolved against the effective table, so
         a co-located pedalboard MIDI binding is shadowed visibly rather than
-        silently starved — R3 §7d); if neither consumes, dispatch by event type.
+        silently starved); if neither consumes, dispatch by event type.
         Returns True if handled."""
         if self._lcd is not None and self._lcd.handle(event):
             return True
@@ -567,7 +565,7 @@ class Modhandler(Handler):
                         fs.toggled = new_toggled
                         fs.toggle_relays(new_toggled)
                         fs.set_led(new_toggled)
-                        self.update_lcd_fs(bypass_change=True)
+                        self.update_lcd_fs()
                 case RawMidiCcEffect(channel=ch, cc=cc):
                     key = LongpressCcKey(channel=ch, cc=cc)
                     on = self._longpress_cc_state[key] = not self._longpress_cc_state.get(key, False)
@@ -747,15 +745,8 @@ class Modhandler(Handler):
 
     @property
     def lcd_poll_divisor(self) -> int:
-        # Tick the LCD on every 10 ms main-loop pass (~100 fps) while the top
-        # panel wants fast redraws (tuner, NAM capture, plugin panel), so its
-        # coalesced redraws flush promptly. Otherwise fall back to the
-        # SPI-clock-derived divisor computed by the LCD itself.
         if self._lcd is None:
             return 8
-        top = self._lcd.pstack.current
-        if top is not None and top.wants_fast_tick():
-            return 2
         return self._lcd.poll_divisor
 
     def _poll_ws_reconnect(self) -> None:
@@ -877,7 +868,7 @@ class Modhandler(Handler):
                     known.set_bypass(msg.bypassed)
                 elif not self._is_pedalboard_loading:
                     # During a dump every plugin arrives as unknown; suppress
-                    # REST + redraw and let the LILV reload handle them.
+                    # REST + redraw and let the board reload handle them.
                     self._handle_dynamic_plugin_add(msg)
 
         elif isinstance(msg, PluginBypassMessage):
@@ -1497,7 +1488,6 @@ class Modhandler(Handler):
 
         self.lcd.draw_info_message("Loading...")
         url = self.root_uri + "snapshot/load?id=%d" % index
-        # req.get(self.root_uri + "reset")
         resp = self._rest_get(url)
         if resp is None or resp.status_code != 200:
             logging.error("Bad Rest request: %s" % url)
@@ -1530,7 +1520,7 @@ class Modhandler(Handler):
         if param is not None:
             plugin.toggle_bypass(self._sink_for(param))
 
-    def update_lcd_fs(self, footswitch=None, bypass_change=False):
+    def update_lcd_fs(self, footswitch=None):
         self.lcd.update_footswitch(footswitch)
 
     def get_num_footswitches(self):
@@ -1617,7 +1607,6 @@ class Modhandler(Handler):
             logging.error("Cannot read build file: %s" % self.build_file)
 
         self.eq_status = self.audiocard.get_switch_parameter(self.audiocard.DAC_EQ)
-        self.lcd.update_eq(self.eq_status)
         if self.hardware.relay is not None:
             enabled = not self.hardware.relay.get()
             self.lcd.update_bypass(enabled, enabled)
@@ -1672,10 +1661,6 @@ class Modhandler(Handler):
 
     def usb_drives(self) -> list[usb.UsbDrive]:
         return usb.discover(self.backup_file)
-
-    @property
-    def usb_backup_available(self) -> bool:
-        return any(d.writable for d in self.usb_drives())
 
     @property
     def usb_restore_available(self) -> bool:
@@ -1865,26 +1850,9 @@ class Modhandler(Handler):
         self.lcd.draw_final_message("Restarting sound engine...")
         os.system("sudo systemctl restart jack")
 
-    def system_disable_eq(self):
-        self.lcd.draw_info_message("Disabling, please wait...")
-        success = self.audiocard.set_switch_parameter(self.audiocard.DAC_EQ, False)
-        if success:
-            self.eq_status = False
         # TODO self.system_info_update_eq()
 
-    def system_enable_eq(self):
-        self.lcd.draw_info_message("Enabling, please wait...")
-        success = self.audiocard.set_switch_parameter(self.audiocard.DAC_EQ, True)
-        if success:
-            self.eq_status = True
         # TODO self.system_info_update_eq()
-
-    def system_toggle_eq(self, arg):
-        to_status = not self.eq_status
-        if to_status:
-            self.system_enable_eq()
-        else:
-            self.system_disable_eq()
 
     def system_toggle_bypass(self, arg=None):
         if self.hardware.relay is not None:
@@ -1906,35 +1874,6 @@ class Modhandler(Handler):
     def change_bypass_preference(self, pref):
         self.settings.set_setting(Token.BYPASS, pref)
 
-    def _create_audio_parameter(self, name, symbol, min_val, max_val):
-        value = self.audiocard.get_volume_parameter(symbol)
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": min_val, "maximum": max_val})
-        param = Parameter(info, value, None)
-        param.unit_symbol = "dB"
-        return param
-
-    def audio_parameter_change(self, direction: int | None, parameter, commit_callback):
-        if parameter is None:
-            return
-        context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
-        d = self.lcd.open_audio_parameter_dialog(context)
-        if d is None or direction is None:
-            return
-        step = (parameter.maximum - parameter.minimum) / 127.0
-        new_value = max(parameter.minimum, min(parameter.maximum, parameter.value + direction * step))
-        commit_callback(parameter.symbol, new_value)
-        d.update_value(new_value)
-
-    def system_menu_input_gain(self, arg):
-        param = self._create_audio_parameter("Input Gain", self.audiocard.CAPTURE_VOLUME, -19.75, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_headphone_volume(self, arg):
-        param = self.volume_parameter
-        if param is None:
-            param = self._create_audio_parameter("Output Volume", self.audiocard.MASTER, -25.75, 6.0)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
     def system_menu_vu_calibration(self, arg):
         value = self.settings.get_setting("analogVU.adc_baseline")
         self.lcd.draw_vu_calibration_dialog("analogVU.adc_baseline", value, commit_callback=self.settings_file_commit)
@@ -1950,26 +1889,6 @@ class Modhandler(Handler):
     def settings_file_commit(self, symbol, value):
         self.settings.set_setting(symbol, value)
         self.hardware.recalibrateVU_baseline(value)
-
-    def system_menu_eq1_gain(self, arg):
-        param = self._create_audio_parameter("Low Band Gain", self.audiocard.EQ_1, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq2_gain(self, arg):
-        param = self._create_audio_parameter("Low-Mid Band Gain", self.audiocard.EQ_2, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq3_gain(self, arg):
-        param = self._create_audio_parameter("Mid Band Gain", self.audiocard.EQ_3, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq4_gain(self, arg):
-        param = self._create_audio_parameter("High-Mid Band Gain", self.audiocard.EQ_4, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq5_gain(self, arg):
-        param = self._create_audio_parameter("High Band Gain", self.audiocard.EQ_5, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def audio_parameter_commit(self, symbol, value):
         self.audiocard.set_volume_parameter(symbol, value)
@@ -1990,7 +1909,7 @@ class Modhandler(Handler):
     def set_sync_mode(self, mode: SyncMode) -> None:
         """Optimistically switch the clock source; mod-ui's transport echo
         reconciles. POSTed off the UI thread so the 10ms loop never blocks
-        on HTTP (CLAUDE.md trap)."""
+        on HTTP (AGENTS.md)."""
         # Optimistic mirror so the UI updates immediately; if mod-ui rejects
         # the switch the next transport echo reverts this.
         self.sync_mode = mode

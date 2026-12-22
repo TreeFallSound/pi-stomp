@@ -111,17 +111,11 @@ class Config:
         # get_color; raises KeyError on a genuinely unregistered label.
         return self.fonts[label]
 
-    def has_font(self, label: FontName) -> bool:
-        return label in self.fonts
-
     def add_color(self, label: str, rgb: Color) -> None:
         self.colors[label] = rgb
 
     def get_color(self, label: str) -> Color:
         return self.colors[label]
-
-    def has_color(self, label: str) -> bool:
-        return label in self.colors
 
     def load_config(self, json_file: str, reset_old: bool = True) -> None:
         if reset_old:

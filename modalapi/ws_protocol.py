@@ -130,8 +130,7 @@ class TransportMessage:
 
     syncMode is mod-ui's label for the clock source. We keep the raw wire
     token (see ``SyncModeWire``) so the message stays a faithful echo; the
-    consumer normalizes via ``modalapi.sync.SyncMode.parse`` (see
-    ableton-link.md §6.1)."""
+    consumer normalizes via ``modalapi.sync.SyncMode.parse``."""
 
     rolling: bool
     bpm: float

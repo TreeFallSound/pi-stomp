@@ -149,10 +149,6 @@ class RenderSpec:
         self.tick_mode = tick_mode
         self._segments = self._build_segments(tempo_changes or [], grid_restarts or [])
 
-    @property
-    def samples_per_beat(self) -> float:
-        return self.samplerate * 60.0 / self.bpm
-
     def _build_segments(
         self, tempo_changes: list[tuple[float, float]], grid_restarts: list[float]
     ) -> list[tuple[int, float, float]]:

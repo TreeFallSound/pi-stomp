@@ -19,7 +19,7 @@
 
 The audiocard's levels and global EQ have no backing `Plugin`, so they are
 modelled as reactive `Parameter`s and the menu reuses `PluginPanel` whole.
-Symbols are the ALSA mixer names (`MASTER`, `CAPTURE_VOLUME`, `EQ_1`..`EQ_5`),
+Symbols are the ALSA mixer names (`MASTER`, `CAPTURE_VOLUME`, `DAC EQ1`..`DAC EQ5`),
 which is what `audio_parameter_commit` writes; the metronome level is the
 one param that writes elsewhere. Not a `Plugin`: no bypass.
 """
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 # diagnostic only.
 INSTANCE_ID = "audio_midi"
 
-# Range mirror of modhandler._create_audio_parameter / bind_volume_encoder.
+# _OUT_VOL_RANGE mirrors modhandler.bind_volume_encoder.
 _IN_GAIN_RANGE = (-19.75, 12.0)
 _OUT_VOL_RANGE = (-25.75, 6.0)
 _EQ_BAND_RANGE = (-10.50, 12.0)
@@ -86,7 +86,6 @@ class AudioMidiParamSource:
         self._set_metronome_level = set_metronome_level
         self.instance_id: str = INSTANCE_ID
         self.parameters: dict[Symbol, Parameter] = {}
-        self._unsubs: list[Callable[[], None]] = []
         self._build()
         self.parameters[METRONOME_LEVEL] = _make_param(
             "Metronome", METRONOME_LEVEL, metronome_level_db, *METRONOME_LEVEL_RANGE, [TTL_INTEGER]
@@ -125,8 +124,7 @@ class AudioMidiParamSource:
             self._audiocard.set_volume_parameter(str(symbol), value)
         if self._audiocard.CAPTURE_VOLUME is not None and symbol == Symbol(self._audiocard.CAPTURE_VOLUME):
             if self._hardware is not None:
-                # Input-gain changes require VU recalibration, mirroring the
-                # legacy audio_parameter_commit path.
+                # Recalibrate the VU meters, as in audio_parameter_commit.
                 self._hardware.recalibrateVU_gain(value)
         p = self.parameters.get(symbol)
         if p is not None:

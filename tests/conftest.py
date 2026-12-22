@@ -31,26 +31,14 @@ _TESTS_DIR = Path(__file__).parent
 _SNAPSHOT_DIR = _TESTS_DIR / "snapshots"
 
 _PI_MODULES = [
-    "alsaaudio",
     "board",
-    "busio",
     "digitalio",
-    "gfxhat",
-    "gfxhat.backlight",
-    "gfxhat.fonts",
-    "gfxhat.lcd",
-    "gfxhat.touch",
     "gpiozero",
     "neopixel",
     "spidev",
     "matplotlib",
-    "adafruit_mcp3xxx",
-    "adafruit_mcp3xxx.analog_in",
-    "adafruit_mcp3xxx.mcp3008",
     "adafruit_rgb_display",
     "adafruit_rgb_display.ili9341",
-    "adafruit_rgb_display.st7789",
-    "adafruit_ssd1306",
 ]
 
 for _mod in _PI_MODULES:

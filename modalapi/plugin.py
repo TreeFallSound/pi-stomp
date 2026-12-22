@@ -17,25 +17,19 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from common.color import RectBorder
-from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, json_default
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from common.param_source import ParamSink
 from modalapi.plugin_customization import PluginCustomization, PluginExtraData
 from pistomp.controller import Controller
 
 if TYPE_CHECKING:
     from plugins.base import PluginPanel
-
-Point = tuple[int, int]
-
-# v1 LCDs store (x, y, zone); v2+ LCDs store (xy1, xy2, zone)
-LcdPosition = tuple[int, int, int] | tuple[Point, Point, int]
 
 
 class Plugin:
@@ -59,8 +53,6 @@ class Plugin:
         self.parameters: dict[Symbol, Parameter] = parameters
         self.canvas_x: float = 0.0
         self.canvas_y: float = 0.0
-        self.bypass_indicator_xy: tuple[Point, Point] = ((0, 0), (0, 0))
-        self.lcd_xyz: LcdPosition | None = None
         self.controllers: list[Controller] = []
         self.uri: str | None = uri
         self.pedalboard_snapshot: dict[Symbol, float] = {}
@@ -153,6 +145,3 @@ class Plugin:
                 u()
 
         return _unsub
-
-    def to_json(self) -> str:
-        return json.dumps(self, default=json_default, sort_keys=True, indent=4)

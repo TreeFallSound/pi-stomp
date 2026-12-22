@@ -100,7 +100,6 @@ class ArchiveProgressPanel(Panel):
         )
         self._job = job
         self._on_dismiss = on_dismiss
-        self._cancellable = cancellable
         self._done_label = done_label
         self._noun = noun
         self._started = time.monotonic()

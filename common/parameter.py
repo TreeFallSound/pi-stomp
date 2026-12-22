@@ -21,7 +21,6 @@ from collections import deque
 from collections.abc import Callable
 from enum import Enum
 from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING
-import json
 import math
 import time
 import common.util as util
@@ -33,8 +32,6 @@ if TYPE_CHECKING:
 TTL_ENUMERATION = "enumeration"
 TTL_INTEGER = "integer"
 TTL_LOGARITHMIC = "logarithmic"
-TTL_PROPERTIES = "properties"
-TTL_SCALEPOINTS = "scalePoints"
 TTL_TAPTEMPO = "tapTempo"
 TTL_TOGGLED = "toggled"
 
@@ -42,6 +39,7 @@ TTL_TOGGLED = "toggled"
 # edit_symbol(). Usually an LV2 port symbol (":bypass", "gain"); also an ALSA
 # mixer control ("MASTER") or a synthesized id ("external_1_7"). Never a
 # shortName — that's free text, and the two coincide often enough to hide it.
+# Cast with Symbol(...) only at ingress (raw JSON, WS parse, synthesized ids).
 Symbol = NewType("Symbol", str)
 
 BYPASS_SYMBOL = Symbol(":bypass")
@@ -178,7 +176,6 @@ class Parameter:
 
         units_info = plugin_info.get("units") or Units()
         self.unit_symbol: str | None = units_info.get("symbol")
-        self.unit_label: str | None = units_info.get("label")
 
         properties = plugin_info.get("properties") or []
         self.is_trigger = "trigger" in properties
@@ -342,24 +339,3 @@ class Parameter:
         if self.unit_symbol:
             text = f"{text} {self.unit_symbol}"
         return text
-
-    def to_json(self):
-        return json.dumps(self, default=json_default, sort_keys=True, indent=4)
-
-
-def json_default(o):
-    """``json.dumps`` default that strips reactive bookkeeping (_observers,
-    _value) from Parameter and re-injects the public ``value``. Other objects
-    serialize via __dict__ when available; types without it fall back to repr."""
-    if isinstance(o, Parameter):
-        d = {k: v for k, v in o.__dict__.items() if not k.startswith("_")}
-        d["value"] = o._value
-        return d
-    if isinstance(o, frozenset):
-        return list(o)
-    if isinstance(o, Enum):
-        return o.name
-    try:
-        return o.__dict__
-    except AttributeError:
-        return repr(o)

@@ -538,9 +538,6 @@ class NamCapturePanel(Panel):
 
     # ── Panel lifecycle ───────────────────────────────────────────────────────
 
-    def wants_fast_tick(self) -> bool:
-        return True
-
     def destroy(self) -> None:
         if self._handler is not None:
             self._handler.settings.set_setting(Token.NAM_CAPTURE_GAIN, self._gain_val)

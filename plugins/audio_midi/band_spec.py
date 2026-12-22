@@ -40,9 +40,7 @@ from plugins.eq.band_spec import GraphicBandSpec
 from plugins.eq.graphic import _graphic_palette
 from common.parameter import Symbol
 
-# Names match the existing menu labels ("Low Band Gain" etc. in
-# modhandler.system_menu_eq1_gain) so the readout reads consistently with the
-# prior flat-menu surface. Order is the ALSA mixer order (DAC EQ1..5).
+# ALSA mixer order (DAC EQ1..5).
 _BAND_NAMES: list[str] = ["Low", "L-Mid", "Mid", "H-Mid", "High"]
 
 # Datasheet Table 32. 88.2/96 kHz are listed N/A and so are absent.

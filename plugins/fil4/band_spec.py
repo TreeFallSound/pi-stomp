@@ -45,5 +45,3 @@ BAND_SPECS: tuple[BandSpec, ...] = (
              500.0, 20000.0, 0.0, 1.4, color=(240, 140, 180), q_units="q"),
 )
 
-PLUGIN_ENABLE_SYM = Symbol("enable")
-GLOBAL_GAIN_SYM = "gain"

@@ -136,12 +136,6 @@ class Footswitch(controller.StatefulController):
         return switchstate.Value.RELEASED
 
     @property
-    def drives_display(self) -> bool:
-        """True when unbound: no inbound echo will arrive, so the press updates
-        indicators itself. When bound to a plugin :bypass, the WS broadcast does."""
-        return self.parameter is None
-
-    @property
     def _toggle_extents(self) -> tuple[float, float] | None:
         """The (off, on) values this switch alternates between. None for
         :bypass and unbound, whose polarity is inverted."""
@@ -180,9 +174,6 @@ class Footswitch(controller.StatefulController):
             return 0 if toggled else 1
         lo, hi = extents
         return hi if toggled else lo
-
-    def current_toggle_state(self) -> bool:
-        return self.toggled
 
     def toggle_relays(self, enabled: bool):
         for r in self.relay_list:

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum, StrEnum
+from enum import StrEnum
 from typing import TYPE_CHECKING, TypedDict
 
 import common.util as util
@@ -39,23 +39,13 @@ class ControlType(StrEnum):
     NAV = "nav"
 
 
-class RoutingDestination(Enum):
-    VIRTUAL = "virtual"
-    EXTERNAL = "external"
-
-
 @dataclass(frozen=True)
 class RoutingInfo:
-    destination: RoutingDestination
-    port_name: str | None = None
-
-    @classmethod
-    def virtual(cls) -> "RoutingInfo":
-        return cls(destination=RoutingDestination.VIRTUAL)
+    port_name: str
 
     @classmethod
     def external(cls, port_name: str) -> "RoutingInfo":
-        return cls(destination=RoutingDestination.EXTERNAL, port_name=port_name)
+        return cls(port_name=port_name)
 
 
 class AnalogDisplayInfo(TypedDict, total=False):

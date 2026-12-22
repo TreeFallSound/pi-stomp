@@ -93,10 +93,10 @@ def test_clear_queue_on_empty_returns_zero():
 
 def test_get_queue_depth_reflects_sends():
     bridge = _make_bridge()
-    assert bridge.get_queue_depth() == 0
+    assert bridge.command_queue.qsize() == 0
     bridge.send_parameter("a", Symbol("x"), 0.0)
     bridge.send_parameter("b", Symbol("y"), 0.0)
-    assert bridge.get_queue_depth() == 2
+    assert bridge.command_queue.qsize() == 2
 
 
 def test_get_received_messages_drains_queue():
@@ -318,7 +318,7 @@ def test_notify_before_worker_starts_is_a_noop():
     # No event loop yet; notify() must not raise. Queued messages are flushed on connect.
     bridge = _make_bridge()
     bridge.send_parameter("a", Symbol("x"), 1.0)
-    assert bridge.get_queue_depth() == 1
+    assert bridge.command_queue.qsize() == 1
 
 
 # ---------------------------------------------------------------------------
@@ -331,7 +331,7 @@ def test_send_is_refused_before_the_first_connect():
     assert bridge.connected is False
     assert bridge.send_parameter("a", Symbol("x"), 1.0) is False
     assert bridge.send_bpm(120) is False
-    assert bridge.get_queue_depth() == 0
+    assert bridge.command_queue.qsize() == 0
 
 
 def test_send_is_accepted_while_connected():
@@ -345,7 +345,7 @@ def test_send_is_refused_after_the_connection_ends():
     bridge = _make_bridge()
     bridge._worker.ws = None
     assert bridge.send_parameter("a", Symbol("x"), 1.0) is False
-    assert bridge.get_queue_depth() == 0
+    assert bridge.command_queue.qsize() == 0
 
 
 def test_refusal_does_not_latch():

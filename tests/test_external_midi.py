@@ -39,31 +39,24 @@ def fake_ports(monkeypatch):
     return available_ports, created_outs
 
 
-class TestUpdateConfig:
+class TestSetConfig:
     def test_disabled_by_default(self):
         mgr = ExternalMidiManager()
         assert mgr.enabled is False
         assert mgr.send_delay_ms == 10
         assert mgr.messages == {}
 
-    def test_none_config_is_noop(self):
-        mgr = ExternalMidiManager()
-        mgr.update_config(None)
-        assert mgr.enabled is False
-
     def test_enables_and_sets_delay(self):
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True, "send_delay_ms": 25})
+        mgr.set_config({"enabled": True, "send_delay_ms": 25})
         assert mgr.enabled is True
         assert mgr.send_delay_ms == 25
 
-    def test_messages_merge_per_port(self):
-        """Per-pedalboard override updates only the named port, leaves others."""
+    def test_replaces_the_previous_boards_messages(self):
         mgr = ExternalMidiManager()
-        mgr.update_config({"messages": {"Source Audio C4 Synth": [[0xC0, 0x00]], "HX Stomp": [[0xC0, 0x01]]}})
-        mgr.update_config({"messages": {"Source Audio C4 Synth": [[0xC0, 0x05]]}})
-        assert mgr.messages["Source Audio C4 Synth"] == [[0xC0, 0x05]]
-        assert mgr.messages["HX Stomp"] == [[0xC0, 0x01]]
+        mgr.set_config({"messages": {"Source Audio C4 Synth": [[0xC0, 0x00]], "HX Stomp": [[0xC0, 0x01]]}})
+        mgr.set_config({"messages": {"Source Audio C4 Synth": [[0xC0, 0x05]]}})
+        assert mgr.messages == {"Source Audio C4 Synth": [[0xC0, 0x05]]}
 
 
 class TestPortDiscovery:
@@ -75,7 +68,7 @@ class TestPortDiscovery:
             "HX Stomp:HX Stomp MIDI 1 21:0",
         ]
         mgr = ExternalMidiManager()
-        mgr.update_config(
+        mgr.set_config(
             {
                 "enabled": True,
                 "messages": {"Source Audio C4 Synth": [[0xC0, 0x05]]},
@@ -88,7 +81,7 @@ class TestPortDiscovery:
         available, _ = fake_ports
         available[:] = ["Source Audio C4 Synth:Source Audio C4 Synth MIDI 1 20:0"]
         mgr = ExternalMidiManager()
-        mgr.update_config(
+        mgr.set_config(
             {
                 "enabled": True,
                 "messages": {"source audio c4 synth": [[0xC0, 0x05]]},
@@ -101,7 +94,7 @@ class TestPortDiscovery:
         available, _ = fake_ports
         available[:] = ["Midi Through:Midi Through Port-0 14:0"]
         mgr = ExternalMidiManager()
-        mgr.update_config(
+        mgr.set_config(
             {
                 "enabled": True,
                 "messages": {"Source Audio C4 Synth": [[0xC0, 0x05]]},
@@ -115,7 +108,7 @@ class TestPortDiscovery:
         available, _ = fake_ports
         available[:] = ["dev"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True, "messages": {"dev": [[0xC0, 0x00]]}})
+        mgr.set_config({"enabled": True, "messages": {"dev": [[0xC0, 0x00]]}})
         assert mgr.send_messages_for_pedalboard() is True
         _port(mgr, "dev").open_port.assert_called_once_with(0)
 
@@ -123,12 +116,12 @@ class TestPortDiscovery:
 class TestSendMessagesForPedalboard:
     def test_disabled_short_circuits(self, fake_ports):
         mgr = ExternalMidiManager()
-        mgr.update_config({"messages": {"dev": [[0xC0, 0]]}})
+        mgr.set_config({"messages": {"dev": [[0xC0, 0]]}})
         assert mgr.send_messages_for_pedalboard() is False
 
     def test_no_messages_returns_false(self):
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         assert mgr.send_messages_for_pedalboard() is False
 
     def test_delay_applied_between_messages(self, fake_ports, monkeypatch):
@@ -138,7 +131,7 @@ class TestSendMessagesForPedalboard:
         monkeypatch.setattr("modalapi.external_midi.time.sleep", lambda s: sleeps.append(s))
 
         mgr = ExternalMidiManager()
-        mgr.update_config(
+        mgr.set_config(
             {
                 "enabled": True,
                 "send_delay_ms": 25,
@@ -154,7 +147,7 @@ class TestSendMessagesForPedalboard:
         available, _ = fake_ports
         available[:] = ["dev"]
         mgr = ExternalMidiManager()
-        mgr.update_config(
+        mgr.set_config(
             {
                 "enabled": True,
                 "send_delay_ms": 0,
@@ -176,7 +169,7 @@ class TestSendMessagesForPedalboard:
         available, _ = fake_ports
         available[:] = ["dev"]
         mgr = ExternalMidiManager()
-        mgr.update_config(
+        mgr.set_config(
             {
                 "enabled": True,
                 "send_delay_ms": 0,
@@ -201,7 +194,7 @@ class TestInitPort:
         monkeypatch.setattr("modalapi.external_midi.rtmidi.MidiOut", lambda *a, **k: failing)
 
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         # Bypass enumeration so we reach open_port directly
         monkeypatch.setattr(mgr, "_find_port_index", lambda name: 0)
 
@@ -215,7 +208,7 @@ class TestOpenBackoff:
         available, created = fake_ports
         available[:] = ["something_else"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
 
         assert mgr._init_port("missing_device") is None
         n = len(created)
@@ -226,7 +219,7 @@ class TestOpenBackoff:
         available, _ = fake_ports
         available[:] = ["dev"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         assert mgr.open_port("dev") is True
         assert "dev" in mgr.midi_ports
 
@@ -240,14 +233,14 @@ class TestSendRaw:
         available, _ = fake_ports
         available[:] = ["something_else"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         assert mgr.send_raw("ghost", [0xB0, 10, 64]) is False
 
     def test_sends_message_and_returns_true(self, fake_ports):
         available, _ = fake_ports
         available[:] = ["dev"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         assert mgr.send_raw("dev", [0xB0, 80, 100]) is True
         _port(mgr, "dev").send_message.assert_called_once_with([0xB0, 80, 100])
 
@@ -255,7 +248,7 @@ class TestSendRaw:
         available, _ = fake_ports
         available[:] = ["dev"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         assert mgr.send_raw("dev", [0xC0, 5]) is True  # Program Change
         _port(mgr, "dev").send_message.assert_called_once_with([0xC0, 5])
 
@@ -263,12 +256,12 @@ class TestSendRaw:
         available, _ = fake_ports
         available[:] = ["something_else"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         assert mgr.send_raw("dev", [0xB0, 10, 64]) is False
 
     def test_send_failure_invalidates_port(self, fake_ports):
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         midi_out = MagicMock()
         midi_out.send_message.side_effect = RuntimeError("broken")
         mgr.midi_ports["dev"] = midi_out
@@ -281,7 +274,7 @@ class TestClose:
         available, _ = fake_ports
         available[:] = ["a", "b"]
         mgr = ExternalMidiManager()
-        mgr.update_config(
+        mgr.set_config(
             {
                 "enabled": True,
                 "messages": {"a": [[0xC0, 0]], "b": [[0xC0, 0]]},
