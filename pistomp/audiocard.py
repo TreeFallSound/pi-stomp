@@ -42,11 +42,6 @@ class Audiocard:
     # Override in subclass with the actual name.
     CAPTURE_VOLUME: str | None = None
     DAC_EQ: str | None = None
-    EQ_1: str | None = None
-    EQ_2: str | None = None
-    EQ_3: str | None = None
-    EQ_4: str | None = None
-    EQ_5: str | None = None
     MASTER: str | None = None
 
     NAME: str = "Audio"

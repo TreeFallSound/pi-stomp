@@ -17,14 +17,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from common.color import RectBorder
-from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, json_default
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from common.param_source import ParamSink
 from modalapi.plugin_customization import PluginCustomization, PluginExtraData
 from pistomp.controller import Controller
@@ -146,6 +145,3 @@ class Plugin:
                 u()
 
         return _unsub
-
-    def to_json(self) -> str:
-        return json.dumps(self, default=json_default, sort_keys=True, indent=4)

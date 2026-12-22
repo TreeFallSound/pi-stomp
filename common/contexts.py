@@ -63,7 +63,6 @@ class ControlRef:
 class ContextRef:
     kind: ContextKind
     name: str | None = None  # panel/plugin name for PANEL; None for others
-    priority: int = 0  # within-kind tiebreak; higher wins
     override_volume: bool = False  # PANEL only: opt-in to claim VOLUME rows (A3 Q4)
 
 
@@ -84,7 +83,6 @@ class ParamEffect(Effect):
     plugin: object  # PluginRef, resolved at pedalboard load
     symbol: Union[Symbol, type[SelectionSymbol]]
     commit: bool = True  # WebSocket send_parameter on fire
-    mirror: bool = True  # reconcile from inbound param_set echo
 
 
 @dataclass(frozen=True)

@@ -69,7 +69,7 @@ def routed_hw(monkeypatch):
         refresh_callback=lambda **k: None,
     )
     hw.external_midi = ExternalMidiManager()
-    hw.external_midi.update_config({"enabled": True})
+    hw.external_midi.set_config({"enabled": True})
 
     hw.encoders = [EncoderController(d_pin=None, clk_pin=None, midi_CC=70, midi_channel=13, id=1)]
     hw.analog_controls = [AnalogMidiControl(None, 0, 16, 75, 13, ControlType.KNOB, id=2)]

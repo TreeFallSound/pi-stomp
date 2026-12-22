@@ -557,7 +557,6 @@ class ParameterWindow(PluginWindow[None]):
             content_height=total_content_h if needs_scroll else None,
             parent=self,
         )
-        self._content_container = content_container
 
         for i, slot in enumerate(self.slots):
             col = i % cols

@@ -92,10 +92,6 @@ class ModalDialog(PluginPanel[TState], Dialog):
     _btn_reset: Button | None
     _btn_back: Button | None
 
-    @classmethod
-    def _chrome_overhead(cls) -> tuple[int, int]:
-        return (cls._CONTENT_PAD, BTN_H + BTN_GAP * 2 + cls._CONTENT_PAD)
-
     def _window_size(self) -> tuple[int, int]:
         return (self.WIN_W, self.WIN_H)
 

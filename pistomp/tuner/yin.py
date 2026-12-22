@@ -22,7 +22,7 @@ import numpy.typing as npt
 
 
 # Sub-sample interpolation basin width: CMND samples within this band above the trough
-# minimum are averaged (centroid) to locate the period. See detect_pitch Step 4.
+# minimum are averaged (centroid) to locate the period. See YinDetector.detect Step 4.
 _TROUGH_BAND = 0.05
 
 
@@ -53,7 +53,6 @@ class YinDetector:
         N = frame_size
         W = window if window is not None else N // 2
         self._W = W
-        self._N = N
         self._tau_min = max(2, int(sample_rate / freq_max))
         self._tau_max = min(W - 1, int(sample_rate / freq_min) + 1)
         self._n_fft = 1 << (W + N - 1).bit_length()
@@ -140,23 +139,3 @@ class YinDetector:
             return None
 
         return PitchEstimate(freq=self._sample_rate / tau_refined, yin_error=float(cmin))
-
-
-def detect_pitch(
-    frame: npt.NDArray[np.float32],
-    sample_rate: int,
-    threshold: float = 0.10,
-    freq_min: float = 30.0,
-    freq_max: float = 1300.0,
-    window: int | None = None,
-) -> PitchEstimate | None:
-    """Convenience wrapper — creates a fresh YinDetector per call. Use YinDetector
-    directly when calling repeatedly on frames of a fixed size."""
-    return YinDetector(
-        len(frame),
-        sample_rate,
-        threshold=threshold,
-        freq_min=freq_min,
-        freq_max=freq_max,
-        window=window,
-    ).detect(frame)

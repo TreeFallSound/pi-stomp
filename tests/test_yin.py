@@ -3,9 +3,15 @@
 import numpy as np
 import pytest
 
-from pistomp.tuner.yin import PitchEstimate, detect_pitch
+from pistomp.tuner.yin import PitchEstimate, YinDetector
 
 _SR = 48000
+
+
+def detect_pitch(
+    frame: np.ndarray, sample_rate: int, freq_min: float = 30.0, freq_max: float = 1300.0, window: int | None = None
+) -> PitchEstimate | None:
+    return YinDetector(len(frame), sample_rate, freq_min=freq_min, freq_max=freq_max, window=window).detect(frame)
 
 
 def _sine(freq: float, duration: float = 0.2, sr: int = _SR) -> np.ndarray:
