@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Added
-- Long-press a Neural Amp Modeler plugin to open its parameter window, then select the Model row to browse and audition `.nam` models. Folder selection, live audition and Cancel/Apply restore the original model; the selected model also renames the plugin tile.
+- Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files the web UI offers. Tweak1 auditions as you turn (soundfonts load on a click), Tweak2 changes folder, and Reset brings back the file the board was saved with.
 
 ### Changed
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.

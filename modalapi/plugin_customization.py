@@ -30,16 +30,12 @@ from common.parameter import Symbol
 if TYPE_CHECKING:
     from common.parameter import Parameter
     from modalapi.plugin import Plugin
-    from pistomp.handler import Handler
     from plugins.base import PluginPanel
 
 
 @dataclass(frozen=True)
 class PluginExtraData:
     """Base for per-instance plugin data. Subclass and narrow with `extra_data_as`."""
-
-    def resolve_bundle(self, bundlepath: str, instance_number: int | None) -> "PluginExtraData":  # noqa: ARG002
-        return self
 
 
 _TExtra = TypeVar("_TExtra", bound=PluginExtraData)
@@ -66,24 +62,6 @@ class PinnedParam:
 
 
 @dataclass(frozen=True)
-class FileProperty:
-    """An optional non-numeric file property row in the parameter window.
-
-    The plugin package owns how the property is resolved, displayed, sent and
-    which picker panel opens; the generic window only lays out the row.
-    """
-
-    label: str
-    property_uri_fn: Callable[["Plugin"], str | None]
-    path_fn: Callable[["Plugin"], str]
-    display_fn: Callable[["Plugin"], str]
-    open_fn: Callable[["Plugin", "Handler", Callable[[], None]], None]
-    patch_fn: Callable[["Plugin", str, str], PluginExtraData | None] | None = field(
-        default=None, compare=False, hash=False
-    )
-
-
-@dataclass(frozen=True)
 class PluginCustomization:
     panel_cls: type[PluginPanel] | None = None
     display_name: str | None = None
@@ -106,9 +84,6 @@ class PluginCustomization:
     # carrying no LV2 metadata to catch them. `common.parameter.is_hidden_port`
     # handles the ones that do.
     hidden_params: frozenset[Symbol] = frozenset()
-
-    # Optional non-numeric file property row (e.g. NAM's model selector).
-    file_property: FileProperty | None = None
 
     # Live label for a bound control (knob/footswitch/dialog title).
     control_label_fn: Callable[[Parameter], str] | None = field(default=None, compare=False, hash=False)

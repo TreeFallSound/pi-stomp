@@ -35,13 +35,12 @@ from common.contexts import (
     ControlRef,
     EventKind,
     NoneEffect,
-    PanelActionEffect,
     ParamEffect,
     SelectionEditEffect,
 )
 from common.param_roles import ParamRole
 from common.parameter import Symbol
-from pistomp.input.event import ControllerEvent, EncoderEvent
+from pistomp.input.event import EncoderEvent
 
 
 @runtime_checkable
@@ -68,8 +67,6 @@ class PanelOps(Protocol):
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool: ...
 
-    def perform_action(self, action: str, event: ControllerEvent) -> bool: ...
-
 
 def resolve_local(rows: tuple[BindingDecl, ...], control: ControlRef, event_kind: EventKind) -> BindingDecl | None:
     """Resolve one panel's own declared rows — no chain, no other contexts."""
@@ -80,22 +77,18 @@ def resolve_local(rows: tuple[BindingDecl, ...], control: ControlRef, event_kind
     return stack.resolve(control, event_kind)
 
 
-def fire(decl: BindingDecl, ops: PanelOps, event: ControllerEvent) -> bool:
-    rotations = event.rotations if isinstance(event, EncoderEvent) else 0
-    multiplier = event.multiplier if isinstance(event, EncoderEvent) else 1.0
+def fire(decl: BindingDecl, ops: PanelOps, event: EncoderEvent) -> bool:
     for effect in decl.effects:
         match effect:
             case SelectionEditEffect(role=role):
                 sel = ops.sel_ref
                 symbol = sel.symbol_for(role) if isinstance(sel, Selectable) else None
                 if symbol is not None:
-                    ops.edit_symbol(symbol, rotations, multiplier)
+                    ops.edit_symbol(symbol, event.rotations, event.multiplier)
             case ParamEffect(symbol=param_symbol) | AudioCardEffect(param_symbol=param_symbol) if isinstance(
                 param_symbol, str
             ):
-                ops.edit_symbol(param_symbol, rotations, multiplier)
-            case PanelActionEffect(action=action):
-                ops.perform_action(action, event)
+                ops.edit_symbol(param_symbol, event.rotations, event.multiplier)
             case NoneEffect():
                 pass
     return decl.consume
