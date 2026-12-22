@@ -921,6 +921,7 @@ dependencies = [
     { name = "python-rtmidi" },
     { name = "pyyaml" },
     { name = "qrcode" },
+    { name = "typing-extensions" },
     { name = "uvloop" },
     { name = "websockets" },
 ]
@@ -946,7 +947,6 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "soundfile" },
-    { name = "typing-extensions" },
 ]
 
 [package.metadata]
@@ -969,6 +969,7 @@ requires-dist = [
     { name = "rpi-lgpio", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=0.4" },
     { name = "rpi-ws281x", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=5.0" },
     { name = "spidev", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=3.0" },
+    { name = "typing-extensions", specifier = ">=4.15.0" },
     { name = "uvloop", specifier = ">=0.19.0" },
     { name = "websockets", specifier = ">=15.0.1" },
 ]
@@ -983,7 +984,6 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.0.0" },
     { name = "ruff", specifier = ">=0.1.0" },
     { name = "soundfile", specifier = ">=0.12" },
-    { name = "typing-extensions", specifier = ">=4.15.0" },
 ]
 
 [[package]]
