@@ -6,7 +6,7 @@ below, see `plugin-customization-guide.md`.
 
 ## Step 0: Discover the Plugin's Port Symbols
 
-Use the on-device/cache inspection commands in `CLAUDE.md` ("Finding LV2
+Use the on-device/cache inspection commands in `lv2-ttl-guide.md` ("Finding LV2
 Plugin Port Symbols") to get the `lv2:symbol` values, ranges, and URI. Skip
 audio ports and `:bypass` — the framework handles those.
 
@@ -22,7 +22,7 @@ How many parameters, and are they band-based (freq/gain/Q)?
   Up to ~10 flat parameters      → no panel at all; declare pinned_params
   Needs a bespoke visualization  → FullscreenPluginPanel subclass
   Read-only display              → FullscreenPluginPanel[None]
-  Non-parameter workflow (NAM)   → bare FullscreenPanel, not PluginPanel
+  Non-parameter workflow (NAM)   → bare Panel, not PluginPanel
 ```
 
 **Write a panel class only when you need pixels nobody else draws.** A flat set
@@ -99,7 +99,7 @@ register(
 ```
 
 `PinnedParam(symbol, label, display_fn=None)`; `display_fn` is a
-`Callable[[float], str]` for units the LV2 metadata doesn't carry. Colour is
+`Callable[[float], tuple[str, str]]` (value, unit) for units the LV2 metadata doesn't carry. Colour is
 derived from the param's unit at render time, not declared. Layout, badges,
 Tweak1 editing and LONG_CLICK reset all come from `ParameterWindow`.
 
@@ -201,15 +201,20 @@ class MyPanel(FullscreenPluginPanel[MyState]):
         self.add_sel_widget(self._widget1)
         self.add_sel_widget(self._widget2)
 
-    def on_encoder_rotation(self, encoder_id: int, rotations: int) -> bool:
-        if encoder_id == 1:
-            new_val = max(0.0, min(1.0, self._state.param1 + rotations * 0.01))
-            self.set_param("symbol1", new_val)
-            self._state = MyState(param1=new_val, param2=self._state.param2)
-            self._widget1.set_value(new_val)
-            return True
-        return False
+    def declare_bindings(self) -> tuple[BindingDecl, ...]:
+        return (
+            BindingDecl(
+                control=ControlRef(cls=ControlClass.TWEAK, id=1),
+                event_kind=EventKind.ROTATE,
+                effects=(ParamEffect(plugin=self.plugin, symbol=Symbol("symbol1")),),
+                context=ContextRef(kind=ContextKind.PANEL, name="my_panel"),
+            ),
+        )
 ```
+
+Import the binding types from `common.contexts`. The base class steps, clamps and sends the
+parameter. `plugins/tap_reverb/panel.py` is a full example, including selection-based edits
+and claiming the volume encoder.
 
 For a read-only panel with no editable state, use `FullscreenPluginPanel[None]`
 (see `plugins/notes/panel.py`) and set `intercept_shortpress=True` in the
@@ -281,6 +286,6 @@ and `uv run pytest --snapshot-update` to accept new/changed LCD baselines.
 2. **Port symbol mismatch** — use the `lv2:symbol`, not `lv2:name` or port index.
 3. **Forgetting `super().tick()`** — if you override `tick()`, the param queue
    never drains without it.
-4. **Bare `pygame.Surface((w,h))`** — see the Surface Formats note in
-   `plugin-customization-guide.md`'s UI Constraints table.
+4. **Bare `pygame.Surface((w,h))`** — see "Surface formats" in
+   `uilib/README.md`.
 5. **Not importing in `plugins/__init__.py`** — registration never runs.

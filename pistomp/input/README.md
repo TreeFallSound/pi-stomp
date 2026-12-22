@@ -4,7 +4,7 @@ Every hardware input — footswitch, encoder, knob, expression pedal — flows t
 
 ## Controllers are sources, sinks are actors
 
-A `Controller` (`controller.py`) reads one piece of hardware and holds a `sink: InputSink`. Footswitches and encoders own a separate raw detector — an `Encoder`, `GpioSwitch`, or `AdcSwitch`; knobs and expression pedals inherit `AnalogControl` and read their ADC channel directly. On each 10ms tick `poll_hw()` reads the hardware, packages what physically happened into an event, and calls `self.sink.handle(event)`. The event reports a **completed physical action, not an instruction** — a pot that reached ADC value N, an encoder that turned +3 detents.
+A `Controller` (`controller.py`) reads one piece of hardware and holds a `sink: InputSink`. Footswitches and encoders own a separate raw detector — an `Encoder`, `GpioSwitch`, or `AdcSwitch`; knobs and expression pedals inherit `AnalogControl` and read their ADC channel directly. On each 10ms tick `Hardware.poll_controls()` polls every control, which reads its hardware, packages what physically happened into an event, and calls `self.sink.handle(event)`. The event reports a **completed physical action, not an instruction** — a pot that reached ADC value N, an encoder that turned +3 detents.
 
 **A controller may own state that is intrinsically its own** — a pot's ADC reading, an encoder's detent count and timing — **but never a copy of a value that belongs to something else** (a parameter, blend's sweep position, a menu selection). That is the owner's to hold and the owner's to integrate. So a pot reports an absolute `midi_value` (its reading *is* its own fact), but an encoder reports only a **delta**. The one value an encoder does own is the unbound-CC fallback (below) — it has no owner, so it keeps its own accumulator.
 
@@ -145,17 +145,13 @@ open for the same symbol(s):
   ``Handler.open_parameter_dialog``/``open_parameter_submenu``
   (``pistomp/handler.py`` → ``Lcd320x240.open_parameter_editor``/
   ``draw_symbol_menu``).
-* Both take an `on_change` callback wired to `self.apply_state(self.
-  snapshot_state())` — the same resync call the mod-ui `ParamSetMessage` echo
-  handler uses. Needed because the generic dialog commits straight to
-  `plugin.parameters[symbol].value` with no notion of a specific panel's own
-  widget-sync methods; without the callback a panel's own widgets go stale
-  after editing through this path even though the underlying parameter
-  updated correctly.
+* Neither needs a callback to the panel. The dialog writes `parameter.value`, which fires
+  the panel's parameter subscription; `tick` then drains the dirty model into
+  `apply_state`.
 
 ## LCD push: the adaptive size gate
 
-The push to the LCD is **synchronous and blocking** (`lcd_ili9341.update` → `disp.image`), and its cost scales with the dirty-rect area: a selection highlight (~78×29px) is ~2ms — well inside the 10ms tick — while the EQ curve (up to 320×178px) is tens of ms at 24MHz, which on its own overruns the tick. Because the write blocks, *deferring* a too-large transfer to a later slot can't make it cheaper; it only moves when you pay it.
+The push to the LCD is **synchronous and blocking** (`lcd_ili9341.update` → `disp.image`), and its cost scales with the dirty-rect area: a selection highlight (~78×29px) is ~2ms — well inside the 10ms tick — while the EQ curve (up to 320×178px) overruns the tick on its own. Because the write blocks, *deferring* a too-large transfer to a later slot can't make it cheaper; it only moves when you pay it.
 
 So `PanelStack.propagate_dirty` always composes the change to its in-memory surface (cheap), then asks the LCD how long the push would take — `lcd.transfer_ms(clip)` — and gates on `PanelStack.INLINE_BUDGET_MS` (8ms, headroom under the tick):
 
@@ -164,4 +160,4 @@ So `PanelStack.propagate_dirty` always composes the change to its in-memory surf
 
 Each LCD driver answers `transfer_ms` from its own SPI clock (`LcdIli9341` from `baudrate`, the emulator's `LcdPygame` from `spi_hz`); the `LcdBase` default is 0 (stub LCDs are free → always inline). **A faster SPI clock means cheaper transfers, so more interstitial frames clear the budget and get drawn** — exactly the "draw more when we can afford it" goal.
 
-The nav encoder is capped at one detent per tick (`max_drain=1` in `pistomptre.init_encoders`); tweak encoders keep the default 8. So `enc_step` applies one selector step per detent and the small-clip gate paces the scan naturally — no separate queue or divisor override. Fullscreen plugin panels still drop `lcd_poll_divisor` to 1 so their coalesced redraws flush promptly.
+The nav encoder is capped at one detent per tick (`max_drain=1` in `pistomptre.init_encoders`); tweak encoders keep the default 8. So `enc_step` applies one selector step per detent and the small-clip gate paces the scan naturally — no separate queue or divisor override. Coalesced redraws flush every `lcd_poll_divisor` ticks: 2 (20ms) at current SPI clocks.

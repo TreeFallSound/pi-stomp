@@ -64,6 +64,7 @@ class PluginCustomization:
     param_roles: dict[Symbol, ParamRole] = {}          # edit-math classification
     pinned_params: tuple[PinnedParam, ...] | None = None  # arc rings; None = heuristic
     hidden_params: frozenset[Symbol] = frozenset()     # ports no UI may paint
+    control_label_fn: Callable[[Parameter], str] | None = None  # live label for a bound control
 ```
 
 ---
@@ -88,7 +89,7 @@ long-press. It is not subclassed — what it renders is *declared* via
 `PluginPanel` owns the plugin/handler refs, param-send coalescing queue, and
 Back/Bypass/Reset actions, but commits to no geometry. `FullscreenPluginPanel`
 and `PluginWindow` each initialise a different `uilib` panel base
-(`FullscreenPanel` vs `RoundedPanel`) and share the same bottom button row via
+(a plain opaque `Panel` vs `RoundedPanel`) and share the same bottom button row via
 `plugins/chrome.py`'s `build_bottom_row()`.
 
 ### Subclass Contract
@@ -113,15 +114,15 @@ class MyPanel(FullscreenPluginPanel[MyState]):  # or PluginWindow[MyState]
 - **Param-send coalescing**: `set_param(symbol, value)` queues a change;
   `tick()` drains it — rapid encoder spins collapse into one send per symbol.
   A subclass `tick()` override must call `super().tick()`.
-- **InputSink**: `handle(event)` dispatches EncoderEvent (id 1/2/3) to
-  `on_encoder_rotation(encoder_id, rotations) -> bool`.
+- **Encoders**: override `declare_bindings()`. The base `on_event` resolves the rows and
+  fires the winner; see `pistomp/input/README.md`.
 
 ### `PluginWindow` specifics
 
-Compact card, `WIN_W`/`WIN_H`/`WIN_RADIUS` class attrs (default 304×208),
+Compact card, `WIN_W`/`WIN_H` class attrs (default 304×208),
 title band + same chrome row, `content_box` for subclass widgets. Registered
 via `handler.show_fullscreen_panel` like a fullscreen panel — it participates
-in the same fast-poll / board-change bookkeeping via `InputSink`.
+in the same board-change bookkeeping.
 
 ### `ParameterWindow` — arc rings + scrollable list (the default)
 
@@ -246,7 +247,7 @@ rendering, encoder routing, and state.
 
 ## Special Cases
 
-- **NAM** (`pistomp/nam/panel.py`) — a bare `FullscreenPanel`, not a
+- **NAM** (`pistomp/nam/panel.py`) — a bare `Panel`, not a
   `PluginPanel`: it manages a capture session, not plugin parameters.
   `plugins/nam/__init__.py` registers cosmetic-only customization (tile
   color/border/name); the panel opens from the system menu.
@@ -262,115 +263,23 @@ rendering, encoder routing, and state.
 | Constraint | Value |
 |---|---|
 | Display | 320 × 240 pixels, 16-bit RGB |
-| SPI clock | 33 MHz (v3), 24 MHz (v2) |
-| Poll rate | ~80ms normally, ~10ms with fullscreen panel mounted |
-| Font sizes | `default` (20px), `small` (16px), `tiny` (14px), `default_title` (26px) |
+| SPI clock requested | 50 MHz (v3), 66.7 MHz (v2) |
+| LCD poll | Every 20ms |
+| Fonts | `uilib/config.py`, overridden by `ui/config.json` |
 | Chrome row | y=210-240, three buttons (`MIN_CHROME_WIDTH`=210 for windows) |
 | Nav cycle | Widgets in `add_sel_widget()` order |
 | Tweak encoders | 3 (v3) or 1 (v2), id 1/2/3 |
-| Surface format | Never bare `pygame.Surface((w,h))` — `SRCALPHA` for alpha, or `depth=32, masks=(0xFF0000, 0xFF00, 0xFF, 0)` for opaque RGB |
+| Surface format | Never bare `pygame.Surface((w,h))`; see `uilib/README.md` |
 
 ---
 
-## Plugin Coverage Status
+## What is already customized
 
-### Registered (custom UI exists)
+`plugins/__init__.py` lists every registration module; `plugins/pinned_params.py` holds the
+panel-less ones. From the repo root:
 
-| URI | Panel class | Presentation |
-|---|---|---|
-| `urn:distrho:a-comp` | `AcompPanel` | Compressor |
-| `http://moddevices.com/plugins/mod-devel/Advanced-Compressor` | `AdvancedCompressorPanel` | Compressor |
-| `http://calf.sourceforge.net/plugins/MonoCompressor` | `CalfMonoCompressorPanel` | Compressor |
-| `http://moddevices.com/plugins/caps/Compress` | `CapsCompressPanel` | Compressor |
-| `http://invadarecords.com/plugins/lv2/compressor/{mono,stereo}` | `InvadaCompressorPanel` | Compressor |
-| `http://moddevices.com/plugins/mda/Dynamics` | `MdaDynamicsPanel` | Compressor |
-| `urn:zamaudio:ZamComp` | `ZamCompPanel` | Compressor |
-| `http://moddevices.com/plugins/mod-devel/System-Compressor` | — | Pinned params (3) |
-| `http://moddevices.com/plugins/caps/Noisegate` | — | Pinned params (4) |
-| `http://moddevices.com/plugins/mda/MultiBand` | — | Pinned params (8) |
-| `http://moddevices.com/plugins/mda/Bandisto` | — | Pinned params (8) |
-| `http://distrho.sf.net/plugins/3BandEQ` | — | Pinned params (6) |
-| `http://distrho.sf.net/plugins/3BandSplitter` | — | Pinned params (6) |
-| `urn:distrho:a-eq` | `DistrhoAEqPanel` | Parametric EQ |
-| `urn:zamaudio:ZamEQ2` | `ZamEQ2Panel` | Parametric EQ |
-| `http://moddevices.com/plugins/tap/eq` | `TapEqPanel` | Parametric EQ |
-| `http://moddevices.com/plugins/tap/eqbw` | `TapEqBwPanel` | Parametric EQ |
-| `http://gareus.org/oss/lv2/fil4#{mono,stereo}` | `Fil4Panel` | Full panel |
-| `http://moddevices.com/plugins/caps/{Eq10,Eq10X2}` | `CapsEq10Panel` | Graphic EQ (identical ports; one panel serves both) |
-| `http://guitarix.sourceforge.net/plugins/gx_graphiceq_#_graphiceq_` | `GxGraphicEqPanel` | Graphic EQ |
-| `http://guitarix.sourceforge.net/plugins/gx_barkgraphiceq_#_barkgraphiceq_` | `GxBarkGraphicEqPanel` | Graphic EQ |
-| `urn:zamaudio:ZamGEQ31` | `ZamGEQ31Panel` | Graphic EQ |
-| `http://moddevices.com/plugins/tap/reverb` | `TapReverbPanel` | Full panel |
-| `http://guitarix.sourceforge.net/plugins/gx_cabinet#CABINET` | `GxCabinetPanel` | Full panel (mode selector + 3 arc knobs, same shape as `TapReverbPanel`) |
-| `http://open-music-kontrollers.ch/lv2/notes#notes` | `NotesPanel` | Full panel (intercepts short-press) |
-| NAM (`neural-amp-modeler-lv2`, `gareus.org/.../nam`, `tone3000.com/plugins/nam`) | `NamCapturePanel` | Cosmetic only, opened from system menu |
+```bash
+uv run python -c "import plugins; print(*sorted(plugins.registered_uris()), sep='\n')"
+```
 
-### Top Uncovered Plugins (by combined pedalboard frequency, GitHub + device)
-
-| Combined | URI | Category | Suggested approach |
-|---|---:|---|---|
-| 16 | `http://moddevices.com/plugins/mod-devel/BigMuffPi` | Fuzz | Pinned params (3 knobs) |
-| 14 | `http://guitarix.sourceforge.net/plugins/gx_hotbox_#_hotbox_` | Amp sim | Fullscreen (preamp+EQ) |
-| 13 | `http://moddevices.com/plugins/tap/tubewarmth` | Saturation | Pinned params (1 knob) |
-| 12 | `https://github.com/ninodewit/SHIRO-Plugins/plugins/modulay` | Modulation | Fullscreen (multi-mode) |
-| 12 | `https://ca9.eu/lv2/bolliedelay` | Delay | Pinned params (3 knobs) |
-| 12 | `http://guitarix.sourceforge.net/plugins/gx_amp#GUITARIX` | Amp sim | Fullscreen (amp head) |
-| 11 | `http://moddevices.com/plugins/tap/reverb` | Reverb | done — `TapReverbPanel` |
-| 9 | `http://distrho.sf.net/plugins/MVerb` | Reverb | Fullscreen (decay/size/mix) |
-| 9 | `http://rakarrack.sourceforge.net/effects.html#chor` | Modulation | Pinned params |
-| 9 | `http://guitarix.sourceforge.net/plugins/gx_luna_#_luna_` | Preamp | Fullscreen |
-| 8 | `http://guitarix.sourceforge.net/plugins/gx_sd1sim_#_sd1sim_` | OD | Pinned params |
-| 7 | `http://rakarrack.sourceforge.net/effects.html#eqp` | EQ | Parametric EQ |
-| 7 | `http://moddevices.com/plugins/mod-devel/mixer` | Utility | Pinned params |
-| 7 | `http://moddevices.com/plugins/tap/echo` | Delay | Pinned params |
-| 6 | `http://moddevices.com/plugins/tap/tremolo` | Modulation | Pinned params |
-| 6 | `http://moddevices.com/plugins/tap/chorusflanger` | Modulation | Pinned params |
-| 6 | `http://moddevices.com/plugins/caps/PlateX2` | Reverb | Pinned params |
-| 6 | `http://moddevices.com/plugins/caps/AmpVTS` | Amp sim | Fullscreen |
-| 6 | `http://guitarix.sourceforge.net/plugins/gxautowah#wah` | Filter | Pinned params |
-| 6 | `http://guitarix.sourceforge.net/plugins/gx_switchless_wah#wah` | Filter | Pinned params |
-| 6 | `https://github.com/brummer10/CollisionDrive` | OD | Pinned params |
-| 6 | `http://rakarrack.sourceforge.net/effects.html#StompBox_fuzz` | Fuzz | Pinned params |
-| 5 | `http://guitarix.sourceforge.net/plugins/gx_bottlerocket_#_bottlerocket_` | Boost | Pinned params |
-| 5 | `https://github.com/brummer10/Rumor` | Modulation | Pinned params |
-| 5 | `http://plugin.org.uk/swh-plugins/valve` | Saturation | Pinned params |
-| 4 | `urn:zamaudio:ZamComp` | Dynamics | done — `ZamCompPanel` |
-| 3 | `http://moddevices.com/plugins/mod-devel/LowPassFilter` | Filter | Pinned params |
-| 3 | `http://www.openavproductions.com/artyfx#roomy` | Reverb | Pinned params |
-| 3 | `http://moddevices.com/plugins/tap/reflector` | Reverb | Pinned params |
-| 3 | `http://moddevices.com/plugins/tap/doubler` | Modulation | Pinned params |
-| 3 | `http://moddevices.com/plugins/sooperlooper` | Looper | Fullscreen (special) |
-| 3 | `http://moddevices.com/plugins/mod-devel/SuperWhammy` | Pitch | Pinned params |
-| 3 | `http://moddevices.com/plugins/mod-devel/DS1` | Distortion | Pinned params |
-| 3 | `http://moddevices.com/plugins/mod-devel/Drop` | Pitch | Pinned params |
-| 3 | `http://moddevices.com/plugins/mod-devel/2Voices` | Pitch | Pinned params |
-| 2 | `urn:distrho:a-reverb` | Reverb | Fullscreen |
-| 2 | `http://moddevices.com/plugins/caps/Plate` | Reverb | Pinned params |
-| 2 | `http://moddevices.com/plugins/caps/PhaserII` | Modulation | Pinned params |
-| 2 | `http://moddevices.com/plugins/caps/Compress` | Dynamics | done — `CapsCompressPanel` |
-| 2 | `http://invadarecords.com/plugins/lv2/phaser/mono` | Modulation | Pinned params |
-| 2 | `http://www.openavproductions.com/artyfx#kuiza` | Distortion | Pinned params |
-| 2 | `http://moddevices.com/plugins/mod-devel/HighPassFilter` | Filter | Pinned params |
-| 2 | `http://moddevices.com/plugins/caps/ChorusI` | Modulation | Pinned params |
-| 2 | `http://VeJaPlugins.com/plugins/Release/cabsim` | Cab sim | Pinned params |
-| 1 | `http://calf.sourceforge.net/plugins/MonoCompressor` | Dynamics | done — `CalfMonoCompressorPanel` |
-| 1 | `http://moddevices.com/plugins/mod-devel/System-Compressor` | Dynamics | done — `SystemCompressorWindow` |
-| 1 | `http://moddevices.com/plugins/mod-devel/Advanced-Compressor` | Dynamics | done — `AdvancedCompressorPanel` |
-| 1 | `http://moddevices.com/plugins/mda/Ambience` | Reverb | Pinned params |
-| 1 | `http://moddevices.com/plugins/mda/Stereo` | Utility | Pinned params |
-| 1 | `http://moddevices.com/plugins/mda/Degrade` | Distortion | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gx_DOP250_#_DOP250_` | Distortion | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gx_guvnor_#_guvnor_` | Distortion | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gx_voodoo_#_voodoo_` | Distortion | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gx_fuzzfacefm_#_fuzzfacefm_` | Fuzz | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gx_liquiddrive_#_liquiddrive_` | OD | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gx_MicroAmp_#_MicroAmp_` | Amp sim | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gx_oc_2_#_oc_2_` | Octave | Pinned params |
-| 1 | `http://guitarix.sourceforge.net/plugins/gxts9#ts9sim` | OD | Pinned params |
-| 1 | `http://remaincalm.org/plugins/{avocado,floaty}` | Reverb | Pinned params |
-| 1 | `http://remaincalm.org/plugins/{mud,paranoia}` | Distortion | Pinned params |
-| 1 | `http://devcurmudgeon.com/alo` | Reverb | Pinned params |
-| 1 | `http://gareus.org/oss/lv2/modmeter`, `.../string-machine`, `FluidPlug_Black_Pearl_4A`, `midi-display.lv2`, `carla/plugins/audiofile` | Utility/Instrument | — (low priority, ≤1 pedalboard each) |
-
-Re-derive this ranking with the LV2-inspection commands in `CLAUDE.md` if it
-needs refreshing — usage shifts as pedalboards are added.
+A URI registered only by `plugins/redundant_ports.py` hides ports and has no custom UI.

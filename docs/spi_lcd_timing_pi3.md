@@ -5,7 +5,7 @@ Pushing a 320×240 16-bit frame to the ILI9341 over SPI on the v2 pi-stomp
 
 For the v3 hardware (Pi 5 / RP1), see [`spi_lcd_timing_pi5.md`](spi_lcd_timing_pi5.md).
 That doc also covers the device-agnostic options for getting the blocking
-`write()` off the poll loop (background thread, `panel-mipi-dbi-spi`).
+`write()` off the poll loop (background thread).
 
 All numbers here are measured on-device (`6.18.36-rpi-v8-rt`, `core_freq=400`,
 `spidev.bufsiz=163840`) by timing the pixel-payload `os.write()` inside
@@ -143,7 +143,7 @@ on this board, end-to-end through `_block` at 66.67 MHz:
 The blit source **must be opaque** — `PanelStack`'s root is XRGB for exactly this
 reason.  Blitting an `SRCALPHA` surface silently takes SDL's per-pixel
 alpha-blending path instead of a format convert, which on this A53 is *~8× slower
-than the numpy pack it replaced*.  See CLAUDE.md "Traps" and
+than the numpy pack it replaced*.  See uilib/README.md "Surface formats" and
 `tools/bench_pack_variants.py`.
 
 **`spidev.bufsiz`** matters exactly as on the Pi 5: the 4096 B default means 38

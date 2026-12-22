@@ -4,6 +4,36 @@ This document captures what we've learned about LV2 plugin bundles, Turtle (TTL)
 and how MOD-UI/pedalboard TTLs work in practice. It is not a spec — it is tribal knowledge
 earned through trial and error.
 
+## Finding LV2 Plugin Port Symbols
+
+When building a custom plugin panel you need the LV2 port symbols (`lv2:symbol`),
+ranges (`lv2:minimum`/`lv2:maximum`), and the plugin URI (`lv2:prototype`).
+
+### Preferred: on-device inspection
+
+```bash
+ssh pistomp@pistomp.local "ls ~/.lv2/"                          # list bundles
+ssh pistomp@pistomp.local "cat ~/.lv2/<name>.lv2/manifest.ttl"  # find TTL + URI
+ssh pistomp@pistomp.local "cat ~/.lv2/<name>.lv2/<name>.ttl" \
+  | grep -E "lv2:symbol|lv2:name|lv2:minimum|lv2:maximum|lv2:default"
+
+ssh pistomp@pistomp.local "ls ~/data/.pedalboards/"             # boards in use
+ssh pistomp@pistomp.local "grep 'lv2:prototype' ~/data/.pedalboards/<name>.pedalboard/*.ttl"
+```
+
+### Fallback: pi-gen-pistomp cache
+
+`../pi-gen-pistomp/cache/lv2plugins.tar.gz` holds the full archive. **Never extract the
+whole thing** — it's large and slow. Pull single files:
+
+```bash
+tar -tzf ../pi-gen-pistomp/cache/lv2plugins.tar.gz | grep '\.lv2/$' | head -20
+tar -xzf ../pi-gen-pistomp/cache/lv2plugins.tar.gz --to-stdout "<name>.lv2/<name>.ttl"
+```
+
+The device is preferred — it has the actual installed versions and pedalboard data
+showing real-world usage. Use the cache only when the device is unreachable.
+
 ## LV2 Plugin Bundle Structure
 
 An LV2 plugin lives in a `.lv2` directory (the "bundle"):

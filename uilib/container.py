@@ -119,7 +119,7 @@ class ContainerWidget(Widget):
         else:
             # Pin 32-bit XRGB, no alpha. A bare Surface inherits the display
             # format (ARGB under emulator/cocoa); a stray alpha channel breaks
-            # SRCALPHA paste compositing. See CLAUDE.md "Surface formats".
+            # SRCALPHA paste compositing. See uilib/README.md "Surface formats".
             self.surface = pygame.Surface((int(w), int(h)), depth=32,
                                           masks=(0xFF0000, 0xFF00, 0xFF, 0))
         self._dirty_region = Box(0, 0, int(w), int(h))

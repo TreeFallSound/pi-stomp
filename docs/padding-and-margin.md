@@ -1,5 +1,7 @@
 # Padding vs margin: the stance
 
+> **Status: partly built.** Rules 2 and 3 hold for arc dials. Rule 1 is not enforced anywhere.
+
 We had six names for two ideas (`_ARC_MARGIN`, `_LABEL_GAP`, `_LINE_GAP`,
 `h_margin`/`v_margin`, `BTN_GAP`, `_CONTENT_PAD`) and therefore no rule to appeal to
 when spacing broke. Each break got fixed by nudging one magic number in one widget.

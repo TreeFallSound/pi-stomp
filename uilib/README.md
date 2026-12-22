@@ -10,6 +10,20 @@ Drawing happens via `do_draw`; a `PaintContext` is passed to each widget's concr
 
 The context manager `PaintContext.painting(frame)` builds a "sub-context" for drawing children. It uses SDL's capability to drop any primitive that strays outside the clip, so drawing methods can treat their own rect as if it were the whole world.
 
+## Surface formats
+
+- **Never create a bare `pygame.Surface((w, h))`.** It inherits the display format — opaque
+  RGB when headless (device/tests), ARGB under a real window driver (the cocoa emulator) —
+  and the stray alpha breaks SRCALPHA compositing. Be explicit: `pygame.SRCALPHA` for alpha,
+  or the opaque 32-bit `masks=` construction in `container.py` for a blend destination
+  (bit-identical to the device; `depth=24` differs in AA rounding).
+- **`PanelStack`'s root surface must stay opaque.** `LcdIli9341.update` quantises it to
+  RGB565 with a convert-blit; an `SRCALPHA` source flips SDL to its per-pixel
+  alpha-blending blitter — ~7x slower, on every LCD push. The root is a blend
+  *destination*: it needs 32-bit for blend precision but no dest alpha channel. Panel
+  surfaces (`ShroudedPanel`, `RoundedPanel`) are blit *sources* and do need `RGBA`.
+  Benchmark the pack path with `tools/bench_pack_variants.py`.
+
 ## Virtual painting
 
 A container's surface is usually the same size as its box, but a virtual container can hold a surface taller (or wider) than its viewport. This is currently used for scrollable menus where content might run past the screen extents (we're working with a 320x240 LCD).
@@ -24,15 +38,15 @@ Virtual containers do, however, diverge from the standard path in a couple ways:
 
 ## Caching
 
-Each container caches its composite, keeping track of which regions are pending re-draws via `_dirty_Region: Box | None`. `None` means clean — the surface can be blitted as-is. A Box means that rectangle is stale and the rest of the cache is up-to-date.
+Each container caches its composite, keeping track of which regions are pending re-draws via `_dirty_region: Box | None`. `None` means clean — the surface can be blitted as-is. A Box means that rectangle is stale and the rest of the cache is up-to-date.
 
 When `do_draw` is called on a non-virtual container with a dirty region, it rebuilds only that slice: the `painting(frame)` clip drops everything outside it, and children whose boxes don't intersect the rect are skipped entirely. 
 
 Cache invalidation happens two ways:
 
-The first method `propagate_dirty(clip)` is called after pixels have been written somewhere (e.g. a leaf called `Widget.refresh(box)`). New pixels exist, but every cached composite is stale (for a certain rectangle) up to the tree root. The new "dirty rectangle" is unioned (after coordinate translation) with ancestors' existing `_dirty_rect`s.
+The first method `propagate_dirty(clip)` is called after pixels have been written somewhere (e.g. a leaf called `Widget.refresh(box)`). New pixels exist, but every cached composite is stale (for a certain rectangle) up to the tree root. The new "dirty rectangle" is unioned (after coordinate translation) with ancestors' existing `_dirty_region`s.
 
-The chain terminates at `PanelStack.propagate_dirty`, which is the only `propagate_dirty` that actually does something visible: it composes the stacked panels into the root surface. The LCD push is deferred — the dirty clip is unioned into `_pending_lcd_clip` and flushed as a single `lcd.update()` call by `poll_updates()` (or immediately by `refresh()`). This collapses N `propagate_dirty` calls in one tick into one SPI transfer instead of N. Structural changes (`push_panel`/`pop_panel`) set `_pending_lcd_clip = None` to request a full-screen recompose on the next flush; `propagate_dirty` treats `None` as "full screen already pending" and won't shrink it back to a partial clip.
+The chain terminates at `PanelStack.propagate_dirty`, which is the only `propagate_dirty` that actually does something visible: it composes the stacked panels into the root surface. A clip the LCD can transfer within `INLINE_BUDGET_MS` is pushed there and then; a larger one is unioned into `_pending_lcd_clip` and flushed as a single `lcd.update()` by `poll_updates()`, so N large changes cost one SPI transfer. `pistomp/input/README.md` explains the gate. Structural changes (`push_panel`/`pop_panel`) set `_pending_lcd_clip = None` to request a full-screen recompose on the next flush; `propagate_dirty` treats `None` as "full screen already pending" and won't shrink it back to a partial clip.
 
 The second method `_invalidate_cache(box)` is called when a widget is attached or detached from the widget tree; it uses the same logic to mark that area as stale.
 

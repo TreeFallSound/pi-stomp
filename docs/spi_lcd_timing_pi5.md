@@ -117,7 +117,7 @@ channel-mask pipeline.  Measured full-frame on this board:
 The blit source **must be opaque**; `PanelStack`'s root is XRGB for exactly this
 reason.  An `SRCALPHA` source silently takes SDL's per-pixel alpha-blending path
 instead of a format convert and is *slower than the numpy pack it replaced*.  See
-CLAUDE.md "Traps" and `tools/bench_pack_variants.py`.
+uilib/README.md "Surface formats" and `tools/bench_pack_variants.py`.
 
 At 50 MHz the pack is now **~1%** of a full-frame push (0.29 ms of 25 ms) — wire
 time is overwhelmingly the cost, and dirty-rect culling remains the only lever
@@ -201,66 +201,6 @@ body onto a thread and making the call-site non-blocking.
 | Visible tearing risk | None (sequential) | Low — drop-frame policy means LCD always shows a complete frame |
 | Kernel / boot changes | None | None |
 | Partial update (`box=`) | Works as-is | Works as-is |
-
----
-
-### Framebuffer via `panel-mipi-dbi-spi`
-
-The Linux `panel-mipi-dbi-spi` DRM driver presents the ILI9341 as a standard
-framebuffer (`/dev/fb0`).  A `write()` to `/dev/fb0` copies the pixel data into
-a kernel-managed framebuffer and returns immediately; the actual SPI transfer
-runs in a DRM worker thread.
-
-**Hardware path is identical.**  Wire time (~24.6 ms) and PCIe stall
-(near-zero at 50 MHz) are unchanged.
-
-**What changes:**
-
-| Metric | spidev (`os.write`) | `/dev/fb0` (mipi-dbi) |
-|--------|--------------------|-----------------------|
-| `write()` blocks caller for | ~25 ms | ~30 µs (kernel copy only) |
-| SPI transfer runs on | caller's thread | DRM worker thread |
-| Wire time | ~24.6 ms | ~24.6 ms (same hardware) |
-| Partial update | ILI9341 address window | DRM damage rect → full flush |
-| Double-buffer / tearing | N/A (sequential) | Needed for clean frames |
-
-**Implementation requirements** (all in `pistomp-arch`):
-
-1. **DC pin**: The `mipi-dbi-spi` overlay parameter must be `dtparam=dc-gpio=6`.
-   GPIO 6 is the DC line (confirmed in `lcd-splash.c:43`).  Common guides
-   incorrectly list `dc-gpio=8` (which is CE0, a chip-select line).
-
-2. **Firmware blob**: The ILI9341 init sequence must be compiled with
-   `mipi-dbi-cmd` into `panel.bin` and installed to `/lib/firmware/`.  This
-   replaces the init sequence currently in `lcd-splash.c` and
-   `LcdIli9341.__init__`.
-
-3. **`lcd-splash` conflict**: `lcd-splash.c` drives GPIO 6 (DC) and GPIO 8/0
-   (CS) directly via lgpio.  The `mipi-dbi-spi` driver claims those pins at
-   boot via device tree; both cannot coexist.  `lcd-splash` would need to be
-   rewritten as a DRM client (opening `/dev/dri/cardX`, issuing a
-   `drmModeSetCrtc`) or replaced.
-
-4. **Kernel driver availability**: `CONFIG_DRM_MIPI_DBI` must be set in the
-   running kernel.  Verify on-device: `zcat /proc/config.gz | grep MIPI_DBI`.
-   The stock `linux-rpi` kernel includes it; `linux-rpi-rt` depends on the base
-   ALARM config and should be checked before building.
-
-5. **`INIT_STAMP` / splash handoff**: `has_system_splash()` reads `/run/lcd.init`
-   to detect whether the display was already initialised this boot; callers pass
-   `LcdIli9341` a reset pin (or `None`) accordingly.  With a kernel driver the
-   init sequence runs at module load, not via lcd-splash; the stamp mechanism
-   would need redesigning.
-
-**Python-side changes**: Replace `LcdIli9341` with a thin writer that opens
-`/dev/fb0`, packs RGB565, and calls `write()`.  Rotation needs no work — the
-driver already sets `MADCTL` in `__init__` so the panel is landscape-native.
-
-**When to prefer this over the background thread**: If DRM integration is
-wanted for other reasons (console on the display, compositor, hardware
-page-flip with vsync), the mipi-dbi path is the right long-term direction.
-For the sole goal of unblocking the poll loop, the background thread is
-simpler and has no boot-infrastructure cost.
 
 ---
 

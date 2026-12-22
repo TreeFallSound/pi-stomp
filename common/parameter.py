@@ -39,6 +39,7 @@ TTL_TOGGLED = "toggled"
 # edit_symbol(). Usually an LV2 port symbol (":bypass", "gain"); also an ALSA
 # mixer control ("MASTER") or a synthesized id ("external_1_7"). Never a
 # shortName — that's free text, and the two coincide often enough to hide it.
+# Cast with Symbol(...) only at ingress (raw JSON, WS parse, synthesized ids).
 Symbol = NewType("Symbol", str)
 
 BYPASS_SYMBOL = Symbol(":bypass")
