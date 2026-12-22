@@ -105,7 +105,7 @@ Compact card, `WIN_W`/`WIN_H` class attrs (default 304×208), title band + same 
 
 Every plugin without a `panel_cls` gets this on long-press. Pinned params render as arc rings up top, the rest as a scrollable text list; height grows with row count (1-4 rings → 1 row, 5-8 → 2 rows). It handles layout, badges, Tweak1 editing of the selected ring, and LONG_CLICK reset to snapshot.
 
-Each writable `atom:Path` parameter with `mod:fileTypes` also gets a file row, which opens `FilePickerPanel` (`plugins/file_picker.py`). Nothing is registered on our side: a plugin opts in through its TTL. The declared types go to mod-ui's `GET /files/list?types=…` untouched, the same request its web UI makes, so mod-ui alone decides which folders and extensions fit. To support a new type, add it to mod-ui's `FilesList`, not here. The one local rule is pacing: `sf2` and `sfz` load on a click, never on a turn.
+Each writable `atom:Path` parameter with `mod:fileTypes` also gets a file row, which opens `FilePickerPanel` (`plugins/file_picker.py`). Nothing is registered on our side: a plugin opts in through its TTL. The declared types go to mod-ui's `GET /files/list?types=…` untouched, the same request its web UI makes, so mod-ui alone decides which folders and extensions fit. To support a new type, add it to mod-ui's `FilesList`, not here. Tweak1 loads where the knob rests, both in the picker and on the row. If a plugin ignores a file sent while it is still loading another, register it with `drops_overlapping_loads=True` and `modalapi/file_loads.py` holds the newest request until the plugin reports back.
 
 **There is no subclass.** Declare the rings on the registration:
 
