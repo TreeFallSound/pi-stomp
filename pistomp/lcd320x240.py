@@ -419,9 +419,6 @@ class Lcd:
     #
     # Toolbar
     #
-
-    # Toolbar
-    #
     def draw_tools(self):
         if self.w_wifi is not None:
             return
@@ -1254,10 +1251,6 @@ class Lcd:
             img = "power_gray.png"
         image_path = os.path.join(self.imagedir, img)
         self.w_power.replace_img(image_path)
-
-    # Menu Screens (uses deep_edit image and draw objects)
-
-    # Parameter Value Edit
 
     # Analog Assignments (Tweak, Expression Pedal, etc.)
     def draw_analog_assignments(self, controllers):
