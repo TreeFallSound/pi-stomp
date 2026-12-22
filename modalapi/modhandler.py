@@ -183,7 +183,6 @@ class Modhandler(Handler):
         self._current: Current | None = None
         self._lcd: Lcd | None = None
         self._hardware: Hardware | None = None
-        self.volume_parameter = None
 
         # Stores snapshot index from loading_end until pedalboard change is detected
         self.next_pedalboard_preset_index = None
@@ -330,7 +329,6 @@ class Modhandler(Handler):
             volume_param = Parameter(info, value, None)
             volume_param.unit_symbol = "dB"
             enc.bind_to_parameter(volume_param)
-            self.volume_parameter = volume_param
             logging.info(f"Bound volume encoder to audio parameter: {volume_param.name}")
             break
 
@@ -1619,10 +1617,6 @@ class Modhandler(Handler):
         return usb.discover(self.backup_file)
 
     @property
-    def usb_backup_available(self) -> bool:
-        return any(d.writable for d in self.usb_drives())
-
-    @property
     def usb_restore_available(self) -> bool:
         return any(d.archive for d in self.usb_drives())
 
@@ -1810,26 +1804,9 @@ class Modhandler(Handler):
         self.lcd.draw_final_message("Restarting sound engine...")
         os.system("sudo systemctl restart jack")
 
-    def system_disable_eq(self):
-        self.lcd.draw_info_message("Disabling, please wait...")
-        success = self.audiocard.set_switch_parameter(self.audiocard.DAC_EQ, False)
-        if success:
-            self.eq_status = False
         # TODO self.system_info_update_eq()
 
-    def system_enable_eq(self):
-        self.lcd.draw_info_message("Enabling, please wait...")
-        success = self.audiocard.set_switch_parameter(self.audiocard.DAC_EQ, True)
-        if success:
-            self.eq_status = True
         # TODO self.system_info_update_eq()
-
-    def system_toggle_eq(self, arg):
-        to_status = not self.eq_status
-        if to_status:
-            self.system_enable_eq()
-        else:
-            self.system_disable_eq()
 
     def system_toggle_bypass(self, arg=None):
         if self.hardware.relay is not None:
@@ -1851,35 +1828,6 @@ class Modhandler(Handler):
     def change_bypass_preference(self, pref):
         self.settings.set_setting(Token.BYPASS, pref)
 
-    def _create_audio_parameter(self, name, symbol, min_val, max_val):
-        value = self.audiocard.get_volume_parameter(symbol)
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": min_val, "maximum": max_val})
-        param = Parameter(info, value, None)
-        param.unit_symbol = "dB"
-        return param
-
-    def audio_parameter_change(self, direction: int | None, parameter, commit_callback):
-        if parameter is None:
-            return
-        context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
-        d = self.lcd.open_audio_parameter_dialog(context)
-        if d is None or direction is None:
-            return
-        step = (parameter.maximum - parameter.minimum) / 127.0
-        new_value = max(parameter.minimum, min(parameter.maximum, parameter.value + direction * step))
-        commit_callback(parameter.symbol, new_value)
-        d.update_value(new_value)
-
-    def system_menu_input_gain(self, arg):
-        param = self._create_audio_parameter("Input Gain", self.audiocard.CAPTURE_VOLUME, -19.75, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_headphone_volume(self, arg):
-        param = self.volume_parameter
-        if param is None:
-            param = self._create_audio_parameter("Output Volume", self.audiocard.MASTER, -25.75, 6.0)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
     def system_menu_vu_calibration(self, arg):
         value = self.settings.get_setting("analogVU.adc_baseline")
         self.lcd.draw_vu_calibration_dialog("analogVU.adc_baseline", value, commit_callback=self.settings_file_commit)
@@ -1895,26 +1843,6 @@ class Modhandler(Handler):
     def settings_file_commit(self, symbol, value):
         self.settings.set_setting(symbol, value)
         self.hardware.recalibrateVU_baseline(value)
-
-    def system_menu_eq1_gain(self, arg):
-        param = self._create_audio_parameter("Low Band Gain", self.audiocard.EQ_1, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq2_gain(self, arg):
-        param = self._create_audio_parameter("Low-Mid Band Gain", self.audiocard.EQ_2, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq3_gain(self, arg):
-        param = self._create_audio_parameter("Mid Band Gain", self.audiocard.EQ_3, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq4_gain(self, arg):
-        param = self._create_audio_parameter("High-Mid Band Gain", self.audiocard.EQ_4, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq5_gain(self, arg):
-        param = self._create_audio_parameter("High Band Gain", self.audiocard.EQ_5, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def audio_parameter_commit(self, symbol, value):
         self.audiocard.set_volume_parameter(symbol, value)

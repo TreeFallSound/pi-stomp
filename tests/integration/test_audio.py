@@ -26,22 +26,6 @@ def test_change_bypass_preference(modhandler_system: SystemFixture):
     handler.settings.set_setting.assert_called_with(Token.BYPASS, Token.LEFT)
 
 
-def test_system_toggle_eq_on(modhandler_system: SystemFixture):
-    handler = modhandler_system.handler
-    handler.eq_status = False
-    handler.system_toggle_eq(None)
-    handler.audiocard.set_switch_parameter.assert_called_once_with(handler.audiocard.DAC_EQ, True)
-    assert handler.eq_status is True
-
-
-def test_system_toggle_eq_off(modhandler_system: SystemFixture):
-    handler = modhandler_system.handler
-    handler.eq_status = True
-    handler.system_toggle_eq(None)
-    handler.audiocard.set_switch_parameter.assert_called_once_with(handler.audiocard.DAC_EQ, False)
-    assert handler.eq_status is False
-
-
 def test_audio_parameter_commit(modhandler_system: SystemFixture):
     handler = modhandler_system.handler
     hw = modhandler_system.hw
