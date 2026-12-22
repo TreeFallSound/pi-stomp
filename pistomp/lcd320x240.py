@@ -853,7 +853,6 @@ class Lcd:
             handler=self.handler,
             prop=prop,
             on_dismiss=lambda: self.pstack.pop_panel(panel),
-            badge_fn=functools.partial(self._badge_letter, plugin),
         )
         self.pstack.push_panel(panel)
 
