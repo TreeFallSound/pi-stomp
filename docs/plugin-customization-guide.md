@@ -1,7 +1,6 @@
 # Plugin Customization Guide
 
-Architecture reference for `plugins/`. For step-by-step instructions on
-adding a new plugin's UI, see `plugin-panel-tutorial.md`.
+Architecture reference for `plugins/`. For step-by-step instructions on adding a new plugin's UI, see `plugin-panel-tutorial.md`.
 
 ## Conceptual Dimensions
 
@@ -15,18 +14,13 @@ Every plugin customization is a point in a small space:
 | **Tile chrome** | How the tile looks in the main grid | `tile_active_color`, `tile_border`, `display_name_fn`, `subtitle_fn` |
 | **Extra data** | Per-instance state from `effect-N/` TTL | `extra_data_fn` → `PluginExtraData` subclass |
 
-A plugin can combine a panel with custom tile chrome (most EQs/compressors),
-or have only tile chrome with the real UI living elsewhere (NAM — panel opens
-from the system menu, not a tile long-press).
+A plugin can combine a panel with custom tile chrome (most EQs/compressors), or have only tile chrome with the real UI living elsewhere (NAM — panel opens from the system menu, not a tile long-press).
 
 ---
 
 ## Registry & Dispatch
 
-`plugins/customization.py` holds `dict[URI, PluginCustomization]`. Each
-`plugins/{name}/__init__.py` registers at import time, and every module is
-imported once from `plugins/__init__.py` to trigger registration — a plugin
-missing from that import list is invisible to `lookup()`.
+`plugins/customization.py` holds `dict[URI, PluginCustomization]`. Each `plugins/{name}/__init__.py` registers at import time, and every module is imported once from `plugins/__init__.py` to trigger registration — a plugin missing from that import list is invisible to `lookup()`.
 
 ```python
 register(
@@ -35,18 +29,14 @@ register(
 )
 ```
 
-The URI must match `manifest.ttl` and the pedalboard TTL's `lv2:prototype`
-exactly — no normalization.
+The URI must match `manifest.ttl` and the pedalboard TTL's `lv2:prototype` exactly — no normalization.
 
 `lcd320x240.plugin_event()` on long-press:
 
 1. `panel_cls` set → `handler.show_fullscreen_panel(plugin, panel_cls)`
 2. Else → `ParameterWindow` (pinned arc rings + scrollable list)
 
-`panel_cls` covers both fullscreen and windowed presentations — `PluginPanel`
-subclasses share one constructor signature `(*, plugin, handler, on_dismiss)`,
-so dispatch doesn't need to know which. `intercept_shortpress=True` (Notes)
-also opens the panel on short-press instead of toggling bypass.
+`panel_cls` covers both fullscreen and windowed presentations — `PluginPanel` subclasses share one constructor signature `(*, plugin, handler, on_dismiss)`, so dispatch doesn't need to know which. `intercept_shortpress=True` (Notes) also opens the panel on short-press instead of toggling bypass.
 
 ### `PluginCustomization` (`modalapi/plugin_customization.py`)
 
@@ -82,15 +72,9 @@ PluginPanel[TState]            plugins/base.py — geometry-agnostic core
     └── ParameterWindow         plugins/parameter_window.py — arc rings + list
 ```
 
-`ParameterWindow` is the default: any plugin with no `panel_cls` gets it on
-long-press. It is not subclassed — what it renders is *declared* via
-`pinned_params` (below).
+`ParameterWindow` is the default: any plugin with no `panel_cls` gets it on long-press. It is not subclassed — what it renders is *declared* via `pinned_params` (below).
 
-`PluginPanel` owns the plugin/handler refs, param-send coalescing queue, and
-Back/Bypass/Reset actions, but commits to no geometry. `FullscreenPluginPanel`
-and `PluginWindow` each initialise a different `uilib` panel base
-(a plain opaque `Panel` vs `RoundedPanel`) and share the same bottom button row via
-`plugins/chrome.py`'s `build_bottom_row()`.
+`PluginPanel` owns the plugin/handler refs, param-send coalescing queue, and Back/Bypass/Reset actions, but commits to no geometry. `FullscreenPluginPanel` and `PluginWindow` each initialise a different `uilib` panel base (a plain opaque `Panel` vs `RoundedPanel`) and share the same bottom button row via `plugins/chrome.py`'s `build_bottom_row()`.
 
 ### Subclass Contract
 
@@ -109,27 +93,17 @@ class MyPanel(FullscreenPluginPanel[MyState]):  # or PluginWindow[MyState]
 ```
 
 - **Bypass**: toggles `plugin.set_bypass()`, sends WS, refreshes style.
-- **Reset**: restores all non-bypass, non-locked symbols from
-  `plugin.pedalboard_snapshot`.
-- **Param-send coalescing**: `set_param(symbol, value)` queues a change;
-  `tick()` drains it — rapid encoder spins collapse into one send per symbol.
-  A subclass `tick()` override must call `super().tick()`.
-- **Encoders**: override `declare_bindings()`. The base `on_event` resolves the rows and
-  fires the winner; see `pistomp/input/README.md`.
+- **Reset**: restores all non-bypass, non-locked symbols from `plugin.pedalboard_snapshot`.
+- **Param-send coalescing**: `set_param(symbol, value)` queues a change; `tick()` drains it — rapid encoder spins collapse into one send per symbol. A subclass `tick()` override must call `super().tick()`.
+- **Encoders**: override `declare_bindings()`. The base `on_event` resolves the rows and fires the winner; see `pistomp/input/README.md`.
 
 ### `PluginWindow` specifics
 
-Compact card, `WIN_W`/`WIN_H` class attrs (default 304×208),
-title band + same chrome row, `content_box` for subclass widgets. Registered
-via `handler.show_fullscreen_panel` like a fullscreen panel — it participates
-in the same board-change bookkeeping.
+Compact card, `WIN_W`/`WIN_H` class attrs (default 304×208), title band + same chrome row, `content_box` for subclass widgets. Registered via `handler.show_fullscreen_panel` like a fullscreen panel — it participates in the same board-change bookkeeping.
 
 ### `ParameterWindow` — arc rings + scrollable list (the default)
 
-Every plugin without a `panel_cls` gets this on long-press. Pinned params render
-as arc rings up top, the rest as a scrollable text list; height grows with row
-count (1-4 rings → 1 row, 5-8 → 2 rows). It handles layout, badges, Tweak1
-editing of the selected ring, and LONG_CLICK reset to snapshot.
+Every plugin without a `panel_cls` gets this on long-press. Pinned params render as arc rings up top, the rest as a scrollable text list; height grows with row count (1-4 rings → 1 row, 5-8 → 2 rows). It handles layout, badges, Tweak1 editing of the selected ring, and LONG_CLICK reset to snapshot.
 
 **There is no subclass.** Declare the rings on the registration:
 
@@ -146,50 +120,31 @@ register(
 )
 ```
 
-`PinnedParam(symbol, label, display_fn=None)`. Colour is derived from the
-param's unit at render time, not declared. Declare no `pinned_params` and a
-heuristic pins the first few continuous params.
+`PinnedParam(symbol, label, display_fn=None)`. Colour is derived from the param's unit at render time, not declared. Declare no `pinned_params` and a heuristic pins the first few continuous params.
 
 ### Hiding redundant ports
 
-`Plugin.visible_parameters` is what the UI paints; `plugin.parameters` remains
-the full state. Two filters compose:
+`Plugin.visible_parameters` is what the UI paints; `plugin.parameters` remains the full state. Two filters compose:
 
-- **`common.parameter.is_hidden_port`** — automatic, from the port's own LV2
-  metadata: `notOnGUI`, or one of `HIDDEN_DESIGNATIONS` (`enabled`,
-  `freeWheeling`, the `time#` transport ports). This is the same rule mod-ui
-  applies to its own GUI, where the list is literally named `badports`. The
-  designated `enabled` port matters most: mod-host writes the *inverse of the
-  bypass value* into it, so it **is** `:bypass`, and painting it would give the
-  user a knob that desyncs bypass.
-- **`PluginCustomization.hidden_params`** — curated per-URI, in
-  `plugins/redundant_ports.py`, for the Calf/Invada plugins that roll their own
-  `bypass`/`on`/`power` port and declare no metadata to catch it by.
+- **`common.parameter.is_hidden_port`** — automatic, from the port's own LV2 metadata: `notOnGUI`, or one of `HIDDEN_DESIGNATIONS` (`enabled`, `freeWheeling`, the `time#` transport ports). This is the same rule mod-ui applies to its own GUI, where the list is literally named `badports`. The designated `enabled` port matters most: mod-host writes the *inverse of the bypass value* into it, so it **is** `:bypass`, and painting it would give the user a knob that desyncs bypass.
+- **`PluginCustomization.hidden_params`** — curated per-URI, in `plugins/redundant_ports.py`, for the Calf/Invada plugins that roll their own `bypass`/`on`/`power` port and declare no metadata to catch it by.
 
-`register()` and `hide_params()` both merge `hidden_params`, so a panel and a
-curated hide list for the same URI coexist regardless of import order.
+`register()` and `hide_params()` both merge `hidden_params`, so a panel and a curated hide list for the same URI coexist regardless of import order.
 
-Hidden is a *display* exclusion. MIDI bindings, `pedalboard_snapshot`/Reset and
-`param_set` echo reconciliation all still see the parameter.
+Hidden is a *display* exclusion. MIDI bindings, `pedalboard_snapshot`/Reset and `param_set` echo reconciliation all still see the parameter.
 
 ### `CompressorPanel` — shared compressor family (`plugins/compressor_base.py`)
 
-Fullscreen: an arc column (Threshold/Ratio/Knee/Makeup) on the left, a
-gain-reduction reticule graph + GR bar on the right, live-fed by
-`GrMeterClient` (JACK ports `effect_{n}:{in,out}_audio_sym`). A concrete panel
-is one line:
+Fullscreen: an arc column (Threshold/Ratio/Knee/Makeup) on the left, a gain-reduction reticule graph + GR bar on the right, live-fed by `GrMeterClient` (JACK ports `effect_{n}:{in,out}_audio_sym`). A concrete panel is one line:
 
 ```python
 class AcompPanel(CompressorPanel):
     SPEC = CompressorSpec(thr_sym="thr", rat_sym="rat", mak_sym="mak", kn_sym="kn")
 ```
 
-`CompressorSpec(thr_sym, rat_sym, mak_sym, kn_sym=None, in_audio_sym=..., out_audio_sym=...)` —
-`kn_sym=None` drops the Knee arc for plugins without one. Encoder routing:
-Tweak2=Threshold, Tweak3=Ratio, Tweak1=whichever arc is Nav-selected.
+`CompressorSpec(thr_sym, rat_sym, mak_sym, kn_sym=None, in_audio_sym=..., out_audio_sym=...)` — `kn_sym=None` drops the Knee arc for plugins without one. Encoder routing: Tweak2=Threshold, Tweak3=Ratio, Tweak1=whichever arc is Nav-selected.
 
-Used by: `acomp`, `advanced_compressor`, `calf_monocompressor`,
-`caps_compress`, `invadacompressor`, `mda_dynamics`, `zamcomp`.
+Used by: `acomp`, `advanced_compressor`, `calf_monocompressor`, `caps_compress`, `invadacompressor`, `mda_dynamics`, `zamcomp`.
 
 ### Encoder Convention by Family
 
@@ -204,10 +159,7 @@ Used by: `acomp`, `advanced_compressor`, `calf_monocompressor`,
 
 ## The Glyph Ecosystem
 
-All glyphs live in `uilib/glyphs/`, render to SRCALPHA pygame surfaces, and
-are blitted by widgets. Most are **alpha masks** (white RGB, coverage in
-alpha) tinted at blit time via `BLEND_RGBA_MULT`; a few bake color into
-`render()`.
+All glyphs live in `uilib/glyphs/`, render to SRCALPHA pygame surfaces, and are blitted by widgets. Most are **alpha masks** (white RGB, coverage in alpha) tinted at blit time via `BLEND_RGBA_MULT`; a few bake color into `render()`.
 
 | Glyph | File | What it draws | Used by |
 |---|---|---|---|
@@ -223,38 +175,24 @@ alpha) tinted at blit time via `BLEND_RGBA_MULT`; a few bake color into
 | `EthernetCableGlyph` | `ethernet_cable.py` | RJ45 plug silhouette | Ethernet status |
 | `KeycapCornerGlyph` | `keycap_corner.py` | Top-left rounded corner arc | Footswitch keycap outlines |
 
-Most glyphs cache their surface factory with `@lru_cache` so repeated renders
-with the same parameters share one surface.
+Most glyphs cache their surface factory with `@lru_cache` so repeated renders with the same parameters share one surface.
 
 ---
 
 ## The Two EQ Panel Families
 
-**Parametric** (`plugins/eq/parametric.py`, `ParametricEqPanel`): frequency-
-response curve across 320px with selectable band nodes. `BandSpec(name, kind,
-enable_sym, freq_sym, q_sym, gain_sym, shelf_side, freq_min, freq_max, q_min,
-q_max, color, gain_min=-18.0, gain_max=18.0)`, `kind` ∈
-`peak|shelf|hp|lp`. CLICK toggles band enable, LONG_CLICK resets.
+**Parametric** (`plugins/eq/parametric.py`, `ParametricEqPanel`): frequency- response curve across 320px with selectable band nodes. `BandSpec(name, kind, enable_sym, freq_sym, q_sym, gain_sym, shelf_side, freq_min, freq_max, q_min, q_max, color, gain_min=-18.0, gain_max=18.0)`, `kind` ∈ `peak|shelf|hp|lp`. CLICK toggles band enable, LONG_CLICK resets.
 
-**Graphic** (`plugins/eq/graphic.py`, `GraphicEqPanel`): vertical bars, 10
-visible at a time, scrollable. `GraphicBandSpec(name, freq_hz, gain_sym,
-color, gain_min=-18.0, gain_max=18.0)`.
+**Graphic** (`plugins/eq/graphic.py`, `GraphicEqPanel`): vertical bars, 10 visible at a time, scrollable. `GraphicBandSpec(name, freq_hz, gain_sym, color, gain_min=-18.0, gain_max=18.0)`.
 
-Both: a concrete panel just overrides `build_band_specs()`; the base handles
-rendering, encoder routing, and state.
+Both: a concrete panel just overrides `build_band_specs()`; the base handles rendering, encoder routing, and state.
 
 ---
 
 ## Special Cases
 
-- **NAM** (`pistomp/nam/panel.py`) — a bare `Panel`, not a
-  `PluginPanel`: it manages a capture session, not plugin parameters.
-  `plugins/nam/__init__.py` registers cosmetic-only customization (tile
-  color/border/name); the panel opens from the system menu.
-- **Notes** (`plugins/notes/panel.py`) — `FullscreenPluginPanel[None]`, no
-  editable state. Reads text via `extra_data_fn` from the `effect-N/` TTL and
-  displays it as a scrollable viewer. `intercept_shortpress=True` so a single
-  click opens the panel instead of toggling bypass.
+- **NAM** (`pistomp/nam/panel.py`) — a bare `Panel`, not a `PluginPanel`: it manages a capture session, not plugin parameters. `plugins/nam/__init__.py` registers cosmetic-only customization (tile color/border/name); the panel opens from the system menu.
+- **Notes** (`plugins/notes/panel.py`) — `FullscreenPluginPanel[None]`, no editable state. Reads text via `extra_data_fn` from the `effect-N/` TTL and displays it as a scrollable viewer. `intercept_shortpress=True` so a single click opens the panel instead of toggling bypass.
 
 ---
 
@@ -275,8 +213,7 @@ rendering, encoder routing, and state.
 
 ## What is already customized
 
-`plugins/__init__.py` lists every registration module; `plugins/pinned_params.py` holds the
-panel-less ones. From the repo root:
+`plugins/__init__.py` lists every registration module; `plugins/pinned_params.py` holds the panel-less ones. From the repo root:
 
 ```bash
 uv run python -c "import plugins; print(*sorted(plugins.registered_uris()), sep='\n')"

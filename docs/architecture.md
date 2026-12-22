@@ -1,24 +1,16 @@
 # pi-Stomp Architecture
 
-Reference for how the system fits together. Read when you need the map; the code is
-the source of truth when they disagree.
+Reference for how the system fits together. Read when you need the map; the code is the source of truth when they disagree.
 
 ## Concepts
 
-pi-Stomp is python software that runs on a raspberry pi and acts as a hardware
-controller for MOD-UI. MOD-UI is a virtual pedalboard webapp that wraps mod-host,
-which hosts LV2 plugins (effects). It runs all this on top of JACK (audio routing).
+pi-Stomp is python software that runs on a raspberry pi and acts as a hardware controller for MOD-UI. MOD-UI is a virtual pedalboard webapp that wraps mod-host, which hosts LV2 plugins (effects). It runs all this on top of JACK (audio routing).
 
-In addition to displaying graphics on a 320x240 16-bit LCD, it also reads physical
-controls (footswitches, encoders, knobs, expression pedals), sends them as MIDI CCs
-via ALSA's virtual MIDIThrough port, and reflects state back from MOD-UI to the LCD.
+In addition to displaying graphics on a 320x240 16-bit LCD, it also reads physical controls (footswitches, encoders, knobs, expression pedals), sends them as MIDI CCs via ALSA's virtual MIDIThrough port, and reflects state back from MOD-UI to the LCD.
 
-The software is structured around a polling loop that reads hardware at a 10ms
-cadence, drains inbound WebSocket messages at the same rate, and delegates slower
-work (LCD refresh, MOD sync, WiFi) to progressively-longer intervals.
+The software is structured around a polling loop that reads hardware at a 10ms cadence, drains inbound WebSocket messages at the same rate, and delegates slower work (LCD refresh, MOD sync, WiFi) to progressively-longer intervals.
 
-Two hardware variants (v2/v3) share a common `Hardware` base class, switched via YAML.
-`modalapi/modhandler.py` is the "business logic" brain for both; it subclasses `Handler`.
+Two hardware variants (v2/v3) share a common `Hardware` base class, switched via YAML. `modalapi/modhandler.py` is the "business logic" brain for both; it subclasses `Handler`.
 
 ## Entry Point & Polling Loop
 
@@ -47,59 +39,34 @@ The loop runs every 10ms, with slower tasks at multiples:
 | 2000ms | `poll_wifi()`, `poll_bluetooth()`, `poll_ethernet()` | Network status |
 | 60s | `poll_system_info()` | CPU throttling, temperature |
 
-\* LCD cadence is `period % handler.lcd_poll_divisor`: 2 ticks at the SPI clocks v2 and v3
-use, 8 at 24 MHz or below.
+\* LCD cadence is `period % handler.lcd_poll_divisor`: 2 ticks at the SPI clocks v2 and v3 use, 8 at 24 MHz or below.
 
 ## Hardware Version Selection
 
-`hardware.version` (a float) in the active YAML config selects implementations via
-factory classes:
+`hardware.version` (a float) in the active YAML config selects implementations via factory classes:
 
 | Version | Handler | Hardware | Traits |
 |---------|---------|----------|--------|
 | 2.0–2.9 | `Modhandler` (`modalapi/modhandler.py`) | `Pistompcore` (`pistomp/pistompcore.py`) | Single encoder, color LCD, relay |
 | 3.0–3.9 | `Modhandler` (`modalapi/modhandler.py`) | `Pistomptre` (`pistomp/pistomptre.py`) | 4 encoders, LED strip, VU meters |
 
-All hardware subclasses inherit from `Hardware`, which provides `reinit(cfg)`,
-`poll_controls()`, SPI/ADC communication, and the `controllers` dictionary mapping
-`"{channel}:{CC}"` to controller objects.
+All hardware subclasses inherit from `Hardware`, which provides `reinit(cfg)`, `poll_controls()`, SPI/ADC communication, and the `controllers` dictionary mapping `"{channel}:{CC}"` to controller objects.
 
-The LCD is created by each hardware subclass in `init_lcd()` and injected into the
-handler via `handler.add_lcd(...)`. The handler owns the LCD (`handler._lcd`); the LCD
-receives a handler reference for UI callbacks (pedalboard selection, parameter editing,
-system menu).
+The LCD is created by each hardware subclass in `init_lcd()` and injected into the handler via `handler.add_lcd(...)`. The handler owns the LCD (`handler._lcd`); the LCD receives a handler reference for UI callbacks (pedalboard selection, parameter editing, system menu).
 
 ## Input Dispatch
 
-Every hardware input flows through one path on all hardware versions: a `Controller`
-reads its detector, advances its own state, packages what happened into an immutable
-event, and hands it to a single sink — the handler — whose `handle` cascades
-LCD → blend mode → its own logic. That final stage is where an event becomes an
-effect: emit a MIDI CC, send a WebSocket param, set audio-card volume, or drive UI
-navigation. There is no router class.
+Every hardware input flows through one path on all hardware versions: a `Controller` reads its detector, advances its own state, packages what happened into an immutable event, and hands it to a single sink — the handler — whose `handle` cascades LCD → blend mode → its own logic. That final stage is where an event becomes an effect: emit a MIDI CC, send a WebSocket param, set audio-card volume, or drive UI navigation. There is no router class.
 
-*Which* effect a given control fires is declared data, resolved by precedence, not
-per-panel `if` chains: each control class (nav, volume, tweak encoder, pot/expression,
-footswitch) has a fixed chain of contexts consulted top-down (open panel → blend →
-pedalboard — nav is the one axiom, unbindable by any context), and the winning
-declaration is what fires. This covers encoder rotation, encoder longpress,
-and footswitch short-press; the one exception is footswitch chord longpress
-(a 400ms windowed state machine that can't express "maybe fire later" as a
-declaration, so it stays as code). This is also the single source badges render
-from, so a badge is never shown for a binding that isn't actually live.
+*Which* effect a given control fires is declared data, resolved by precedence, not per-panel `if` chains: each control class (nav, volume, tweak encoder, pot/expression, footswitch) has a fixed chain of contexts consulted top-down (open panel → blend → pedalboard — nav is the one axiom, unbindable by any context), and the winning declaration is what fires. This covers encoder rotation, encoder longpress, and footswitch short-press; the one exception is footswitch chord longpress (a 400ms windowed state machine that can't express "maybe fire later" as a declaration, so it stays as code). This is also the single source badges render from, so a badge is never shown for a binding that isn't actually live.
 
 **Full design: `pistomp/input/README.md`.**
 
 ## MIDI Routing
 
-MIDI is an *outcome* of input dispatch, not a parallel path. A control turns its raw
-reading into an event; the handler's cascade decides what that event means, and for
-most rotations/presses that means emitting a MIDI CC via `_emit_midi()`. This section
-is the transport downstream of that decision.
+MIDI is an *outcome* of input dispatch, not a parallel path. A control turns its raw reading into an event; the handler's cascade decides what that event means, and for most rotations/presses that means emitting a MIDI CC via `_emit_midi()`. This section is the transport downstream of that decision.
 
-Emitted CCs go to a single ALSA virtual port. On the deployed system, rtmidi port 0
-resolves to the "Midi Through Port-0" created by `amidithru` (ALSA client 14:0). JACK
-bridges this via `-X seq`:
+Emitted CCs go to a single ALSA virtual port. On the deployed system, rtmidi port 0 resolves to the "Midi Through Port-0" created by `amidithru` (ALSA client 14:0). JACK bridges this via `-X seq`:
 
 ```
 Handler `_emit_midi()`  ← chosen by input dispatch
@@ -119,11 +86,7 @@ Controls that send MIDI:
 | Expression pedal | CC 75 | When `autosync: true`, sends initial position on pedalboard load |
 | Encoder buttons | — | Press dispatches a `SwitchEvent`; handler routes nav/short-press to UI, not MIDI |
 
-By default every control emits to the virtual Through port. A control can instead be
-routed to an external hardware MIDI port — `hardware.external_routing` is the sole
-routing authority (configured per-pedalboard), consulted by the handler's
-`_emit_midi()` at dispatch time (`ExternalMidiManager` resolves the rtmidi port). See
-`modalapi/external_midi.py`.
+By default every control emits to the virtual Through port. A control can instead be routed to an external hardware MIDI port — `hardware.external_routing` is the sole routing authority (configured per-pedalboard), consulted by the handler's `_emit_midi()` at dispatch time (`ExternalMidiManager` resolves the rtmidi port). See `modalapi/external_midi.py`.
 
 ## Configuration Overlay
 
@@ -137,12 +100,7 @@ Per-pedalboard config ({bundle}/config.yml)
     → adapt() applies built-in defaults and converts to frozen model types
 ```
 
-`Hardware.reinit(PedalboardConfig)` applies the resolved config: MIDI routing,
-footswitch profiles, encoder type/longpress, external MIDI. It does not merge layers.
-A control that the resolved config does not name falls back to its base-config
-binding, so no state of the pedalboard before it can survive.
-`ControllerManager.bind(current)` builds the controller–parameter subscriptions onto
-the `Current`, which owns them; `current.close()` releases them.
+`Hardware.reinit(PedalboardConfig)` applies the resolved config: MIDI routing, footswitch profiles, encoder type/longpress, external MIDI. It does not merge layers. A control that the resolved config does not name falls back to its base-config binding, so no state of the pedalboard before it can survive. `ControllerManager.bind(current)` builds the controller–parameter subscriptions onto the `Current`, which owns them; `current.close()` releases them.
 
 ### Config package layers
 
@@ -164,37 +122,21 @@ Config files:
 
 ## MOD Integration
 
-REST for pedalboard/snapshot operations, WebSocket for live bypass, parameter and tempo
-state. MOD-UI is the single writer; we emit, paint optimistically, and reconcile against
-its echo. **Full protocol, including the paths that get no echo: `docs/mod-ui.md`.**
+REST for pedalboard/snapshot operations, WebSocket for live bypass, parameter and tempo state. MOD-UI is the single writer; we emit, paint optimistically, and reconcile against its echo. **Full protocol, including the paths that get no echo: `docs/mod-ui.md`.**
 
 ## Pedalboard Data Loading
 
-mod-ui parses the bundle's TTL; `Pedalboard.hydrate` reads the result over REST and builds
-`Pedalboard` → `Plugin` → `Parameter` objects. Binding maps each plugin's MIDI bindings to
-`controllers["{channel}:{CC}"]`, linking hardware controls to plugin parameters.
+mod-ui parses the bundle's TTL; `Pedalboard.hydrate` reads the result over REST and builds `Pedalboard` → `Plugin` → `Parameter` objects. Binding maps each plugin's MIDI bindings to `controllers["{channel}:{CC}"]`, linking hardware controls to plugin parameters.
 
-Change detection: `FileChangeMonitor` watches `/home/pistomp/data/last.json` mtime.
-When MOD-UI writes it (pedalboard change), pi-Stomp reloads the pedalboard and syncs
-hardware. Banks are watched similarly via `banks.json` mtime.
+Change detection: `FileChangeMonitor` watches `/home/pistomp/data/last.json` mtime. When MOD-UI writes it (pedalboard change), pi-Stomp reloads the pedalboard and syncs hardware. Banks are watched similarly via `banks.json` mtime.
 
 ## Blend Mode
 
-Blend mode interpolates between snapshots based on analog input position. Configured
-per-pedalboard in `config.yml`.
+Blend mode interpolates between snapshots based on analog input position. Configured per-pedalboard in `config.yml`.
 
-On pedalboard load, `SnapshotManager.sync_blend_snapshots()` creates or updates the
-snapshot entries in MOD, then `BlendMode.prepare()` pre-computes diff maps for every
-parameter between stops. During the 10ms polling loop, the active `BlendMode` reads
-its input controller and sends only parameters whose values have actually changed —
-MIDI-bound parameters are automatically excluded to prevent conflicts with CC control.
+On pedalboard load, `SnapshotManager.sync_blend_snapshots()` creates or updates the snapshot entries in MOD, then `BlendMode.prepare()` pre-computes diff maps for every parameter between stops. During the 10ms polling loop, the active `BlendMode` reads its input controller and sends only parameters whose values have actually changed — MIDI-bound parameters are automatically excluded to prevent conflicts with CC control.
 
-Blend is also a `BLEND`-kind layer in the input-dispatch `ContextStack` (see Input
-Dispatch above): `Modhandler` rebuilds a `_blend_layer` after every activate/deactivate,
-keyed by the attached controller's `"{channel}:{CC}"` identity, holding a `BlendEffect`
-row. Because `VOLUME`/`TWEAK`/`ANALOG`'s chains all consult `BLEND` above `PEDALBOARD`,
-a blend-claimed control now correctly wins over — and visibly shadows, rather than
-silently kills — a co-located MIDI-learned pedalboard parameter.
+Blend is also a `BLEND`-kind layer in the input-dispatch `ContextStack` (see Input Dispatch above): `Modhandler` rebuilds a `_blend_layer` after every activate/deactivate, keyed by the attached controller's `"{channel}:{CC}"` identity, holding a `BlendEffect` row. Because `VOLUME`/`TWEAK`/`ANALOG`'s chains all consult `BLEND` above `PEDALBOARD`, a blend-claimed control now correctly wins over — and visibly shadows, rather than silently kills — a co-located MIDI-learned pedalboard parameter.
 
 The blend system is in `blend/`.
 
@@ -202,14 +144,10 @@ The blend system is in `blend/`.
 
 Smaller pieces the loop drives, each self-contained — start at the named file:
 
-- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch
-  detection over a JACK audio source. Toggled by a footswitch longpress group.
-- **Local-monitor mute** (`modalapi/jack_mute.py`) — disconnects mod-monitor from
-  `system:playback` to silence the pi's output while other JACK clients still get signal.
-- **Network managers** (`modalapi/wifi/`, `modalapi/ethernet/`) — nmcli-backed
-  status/config polled at 2s. Blocking subprocess work runs off the UI thread.
-- **Audio cards** (`pistomp/audiocard*.py`, `hifiberry.py`, `iqaudiocodec.py`) —
-  per-card init/volume behind `audiocardfactory`.
+- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection over a JACK audio source. Toggled by a footswitch longpress group.
+- **Local-monitor mute** (`modalapi/jack_mute.py`) — disconnects mod-monitor from `system:playback` to silence the pi's output while other JACK clients still get signal.
+- **Network managers** (`modalapi/wifi/`, `modalapi/ethernet/`) — nmcli-backed status/config polled at 2s. Blocking subprocess work runs off the UI thread.
+- **Audio cards** (`pistomp/audiocard*.py`, `hifiberry.py`, `iqaudiocodec.py`) — per-card init/volume behind `audiocardfactory`.
 
 ## Data Flow
 
@@ -260,55 +198,27 @@ mod-ui applies bypass, broadcasts via WebSocket
 
 ### Footswitches (`pistomp/footswitch.py`)
 
-A footswitch is a Controller that emits a switch event; the binding table decides
-what the press means — plugin :bypass (`ParamEffect`), preset change (`PresetEffect`),
-tap tempo (`TapTempoEffect`), or MIDI-CC toggle (`MidiCcEffect`). `Modhandler.
-_handle_footswitch` resolves the table and fires via `_fire_row`; a longpress with no
-table row falls through to the chord resolver. Config overlay per pedalboard can change
-MIDI CC, relay binding, preset, color, and longpress groups.
+A footswitch is a Controller that emits a switch event; the binding table decides what the press means — plugin :bypass (`ParamEffect`), preset change (`PresetEffect`), tap tempo (`TapTempoEffect`), or MIDI-CC toggle (`MidiCcEffect`). `Modhandler. _handle_footswitch` resolves the table and fires via `_fire_row`; a longpress with no table row falls through to the chord resolver. Config overlay per pedalboard can change MIDI CC, relay binding, preset, color, and longpress groups.
 
-**Longpress groups** let two footswitches held together fire a shared action
-(`next_snapshot`, `toggle_tuner_enable`, …) within a 400ms window. The resolver is
-`FootswitchChords`, owned by the handler.
+**Longpress groups** let two footswitches held together fire a shared action (`next_snapshot`, `toggle_tuner_enable`, …) within a 400ms window. The resolver is `FootswitchChords`, owned by the handler.
 
 ### Encoders (`pistomp/encoder.py`, `pistomp/encoder_controller.py`)
 
-`Encoder` is the raw quadrature decoder; `EncoderController` is the Controller
-wrapping it (quantizer, parameter, absorbed push-button). The handler routes nav and
-volume by type; every other rotation emits a MIDI CC via `_emit_midi()` — the sole
-transport to mod-host, which applies its MIDI-learn mapping on receipt. The binding
-table is still resolved (for badge shadow-state), but the effect type no longer
-branches the response: `ParamEffect` and `MidiCcEffect` are both paint-only for
-encoder turns. Local `parameter.value` is written so reactive observers repaint;
-`display_parameter_value` keeps the dialog alive. Encoder longpress resolves a
-`CallbackEffect` row (built from the encoder's configured longpress name) via the
-same table, fired by `Modhandler._fire_row`.
+`Encoder` is the raw quadrature decoder; `EncoderController` is the Controller wrapping it (quantizer, parameter, absorbed push-button). The handler routes nav and volume by type; every other rotation emits a MIDI CC via `_emit_midi()` — the sole transport to mod-host, which applies its MIDI-learn mapping on receipt. The binding table is still resolved (for badge shadow-state), but the effect type no longer branches the response: `ParamEffect` and `MidiCcEffect` are both paint-only for encoder turns. Local `parameter.value` is written so reactive observers repaint; `display_parameter_value` keeps the dialog alive. Encoder longpress resolves a `CallbackEffect` row (built from the encoder's configured longpress name) via the same table, fired by `Modhandler._fire_row`.
 
 ### Analog Controls (`pistomp/analogmidicontrol.py`)
 
-Reads 10-bit ADC (0–1023) via MCP3008 SPI, converts to MIDI CC (0–127) using
-`as_midi_value()`. Threshold-based change detection prevents jitter.
-`_clamp_endpoints()` forces values near 0 or 1023 to exact endpoints, ensuring
-full-range input despite ADC noise.
+Reads 10-bit ADC (0–1023) via MCP3008 SPI, converts to MIDI CC (0–127) using `as_midi_value()`. Threshold-based change detection prevents jitter. `_clamp_endpoints()` forces values near 0 or 1023 to exact endpoints, ensuring full-range input despite ADC noise.
 
-Types: `KNOB` and `EXPRESSION` (config-driven). When `autosync: true`, `initialize()`
-reads the ADC and sends current position on pedalboard load.
+Types: `KNOB` and `EXPRESSION` (config-driven). When `autosync: true`, `initialize()` reads the ADC and sends current position on pedalboard load.
 
 ### LCD System
 
-`pistomp/lcd320x240.py` — color 320×240 display. Widget-based UI
-(`uilib/`, see its README for the paint system). Builder pattern constructs panels
-from pedalboard data. Receives handler reference for UI action callbacks. Widgets can
-carry a small badge (①②③, footswitch letters) showing what control edits them, always
-rendered from the effective binding table above — see `uilib/README.md`.
+`pistomp/lcd320x240.py` — color 320×240 display. Widget-based UI (`uilib/`, see its README for the paint system). Builder pattern constructs panels from pedalboard data. Receives handler reference for UI action callbacks. Widgets can carry a small badge (①②③, footswitch letters) showing what control edits them, always rendered from the effective binding table above — see `uilib/README.md`.
 
 ## Deployment
 
-pi-Stomp runs on a custom Raspberry Pi OS Lite image (Debian Trixie, arm64, RT kernel)
-built by [pi-gen-pistomp](https://github.com/TreeFallSound/pi-gen-pistomp). The image
-includes JACK2, mod-host, MOD-UI, and system dependencies; pi-stomp ships as an `arm64`
-Debian package built from this repo at image build time. Updates ship via an apt repo
-hosted on GitHub Pages (full OTA design in `pi-gen-pistomp/docs/OTA.md`).
+pi-Stomp runs on a custom Raspberry Pi OS Lite image (Debian Trixie, arm64, RT kernel) built by [pi-gen-pistomp](https://github.com/TreeFallSound/pi-gen-pistomp). The image includes JACK2, mod-host, MOD-UI, and system dependencies; pi-stomp ships as an `arm64` Debian package built from this repo at image build time. Updates ship via an apt repo hosted on GitHub Pages (full OTA design in `pi-gen-pistomp/docs/OTA.md`).
 
 | Path | Purpose |
 |------|---------|
@@ -320,9 +230,6 @@ hosted on GitHub Pages (full OTA design in `pi-gen-pistomp/docs/OTA.md`).
 | `/home/pistomp/data/.pedalboards/` | Pedalboard bundles |
 | `/usr/lib/systemd/system/mod-ala-pi-stomp.service` | Service unit (ships in the `.deb`) |
 
-The service runs as the `pistomp` user (not root). On first boot, `firstboot.sh` reads
-`/boot/pistomp.conf` for WiFi, hostname, audio settings, and hardware version
-(Pi 3 → v2.0, Pi 4/5 → v3.0).
+The service runs as the `pistomp` user (not root). On first boot, `firstboot.sh` reads `/boot/pistomp.conf` for WiFi, hostname, audio settings, and hardware version (Pi 3 → v2.0, Pi 4/5 → v3.0).
 
-Getting a working tree onto a device: `docs/deploying.md`. Packaging and releases:
-`docs/releasing.md`.
+Getting a working tree onto a device: `docs/deploying.md`. Packaging and releases: `docs/releasing.md`.
