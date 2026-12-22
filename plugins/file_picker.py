@@ -17,8 +17,8 @@
 
 """Full-screen picker for a plugin's file property: models, IRs, soundfonts, audio.
 
-Loading is live, as with every other parameter: the audition strip names what the
-plugin has loaded, and leaving keeps it.
+Browsing is a trial: files load as you audition them, Apply keeps the last one, and
+Cancel puts back what was loaded before.
 """
 
 from __future__ import annotations
@@ -30,20 +30,20 @@ from collections.abc import Callable
 from typing_extensions import override
 
 from common.color import RectBorder
-from common.parameter import Parameter
 from modalapi.plugin import Plugin
 from modalapi.user_files import FileProperty, Folder, UserFile, same_file
 from pistomp.controller import ControlType
 from pistomp.handler import Handler
 from pistomp.input.event import ControllerEvent, EncoderEvent
-from plugins.chrome import BTN_GAP, BTN_H
-from plugins.fullscreen import FullscreenPluginPanel
+from plugins.base import PluginPanel
 from uilib.box import Box
 from uilib.config import Config
+from uilib.footer import FooterButton, build_footer, footer_height
 from uilib.glyphs import RoundedRectGlyph
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.menu import Menu, MenuItem
 from uilib.misc import InputEvent, TextHAlign, get_text_size, truncate_middle
+from uilib.panel import Panel
 from uilib.radius import Radius
 from uilib.rich_text import IconSeg, RichTextWidget, TextSeg
 from uilib.text import ScrollingText
@@ -51,10 +51,11 @@ from uilib.widget import Widget
 
 # The title and audition strips share one geometry, so badges and names line up.
 _W = 320
+_H = 240
 _STRIP_H = 26
 _STRIP_MARGIN = 5
 _NAME_X = 24
-_AUDITION_Y = 240 - BTN_H - 2 * BTN_GAP - _STRIP_H
+_AUDITION_Y = _H - footer_height(rule=False) - _STRIP_H
 
 _ROW_H = 22
 _ROW_MARGIN_X = 5
@@ -153,8 +154,8 @@ class FileList(Widget):
         ctx.paste(reticle.render(), (0, (self.cursor - self._top) * _ROW_H))
 
 
-class FilePickerPanel(FullscreenPluginPanel[None]):
-    BTN_FONT = "small"
+class FilePickerPanel(PluginPanel[None]):
+    plugin: Plugin  # narrowing: only plugins have file properties
 
     def __init__(
         self,
@@ -163,8 +164,9 @@ class FilePickerPanel(FullscreenPluginPanel[None]):
         handler: Handler,
         prop: FileProperty,
         on_dismiss: Callable[[], None],
-        badge_fn: Callable[[Parameter], str | None] | None = None,
     ) -> None:
+        self._init_plugin_state(plugin, handler, on_dismiss)
+        self._btn_bypass = None
         self._prop = prop
         self._folders: tuple[Folder, ...] = ()
         self._folder = 0
@@ -172,8 +174,12 @@ class FilePickerPanel(FullscreenPluginPanel[None]):
         self._pending_since = 0.0
         self._failed = False
         self._destroyed = False
-        self._dismiss = on_dismiss
-        super().__init__(plugin=plugin, handler=handler, on_dismiss=self._leave, badge_fn=badge_fn)
+        # What Cancel returns to, and what this panel has loaded since.
+        self._original = self._loaded_path
+        self._auditioned: set[str] = set()
+        Panel.__init__(self, box=Box.xywh(0, 0, _W, _H), auto_destroy=True, no_dim=True, opaque=True)
+        self.build_widgets()
+        self._start_observing()
         handler.list_user_files(prop.file_types, self._on_listed)
 
     # ── layout ─────────────────────────────────────────────────────────────
@@ -222,6 +228,15 @@ class FilePickerPanel(FullscreenPluginPanel[None]):
             parent=self,
         )
         self._audition.set_selected(True)  # ScrollingText scrolls only while selected
+
+        self._btn_cancel, self._btn_apply = build_footer(
+            parent=self,
+            width=_W,
+            bottom=_H,
+            slots=[FooterButton("Cancel", self._cancel), FooterButton("Apply", self._apply)],
+        )
+        self.add_sel_widget(self._btn_cancel)
+        self.add_sel_widget(self._btn_apply)
 
         self._set_title(self._prop.label)
         self._list.set_files((), 0, "Loading…")
@@ -283,12 +298,22 @@ class FilePickerPanel(FullscreenPluginPanel[None]):
 
     # ── loading ────────────────────────────────────────────────────────────
 
-    def _load(self, path: str) -> None:
+    def _load(self, path: str) -> bool:
         self._pending = None
+        self._auditioned.add(path)
         self._failed = not same_file(path, self._loaded_path) and not self.handler.load_plugin_file(
             self.plugin, self._prop.uri, path
         )
         self.apply_state(None)
+        return not self._failed
+
+    @override
+    def _on_files_changed(self) -> None:
+        super()._on_files_changed()
+        # A snapshot or the web UI moved the plugin on: Cancel must not undo that.
+        # The plugin also reports our own loads back, sometimes late.
+        if self._loaded_path not in self._auditioned:
+            self._original = self._loaded_path
 
     def _load_cursor(self) -> None:
         self._load(self._list.files[self._list.cursor].path)
@@ -306,14 +331,13 @@ class FilePickerPanel(FullscreenPluginPanel[None]):
             self._load(self._pending.path)
         self._audition.tick()
 
-    @override
-    def _on_reset(self) -> None:
-        self._load(self.plugin.saved_file_paths.get(self._prop.uri, ""))
+    def _apply(self) -> None:
+        if self._pending is None or self._load(self._pending.path):
+            self._on_dismiss()
 
-    def _leave(self) -> None:
-        if self._pending is not None:
-            self._load(self._pending.path)
-        self._dismiss()
+    def _cancel(self) -> None:
+        if self._load(self._original):
+            self._on_dismiss()
 
     # ── input ──────────────────────────────────────────────────────────────
 

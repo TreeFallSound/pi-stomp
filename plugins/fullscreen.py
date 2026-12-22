@@ -27,7 +27,7 @@ from pistomp.handler import Handler
 from plugins.base import PluginPanel, TState
 from plugins.chrome import BTN_GAP, BTN_H, build_bottom_row
 from uilib.box import Box
-from uilib.config import Config, FontName
+from uilib.config import Config
 from uilib.misc import get_text_size
 from uilib.panel import Panel
 
@@ -53,8 +53,6 @@ class FullscreenPluginPanel(PluginPanel[TState]):
 
     plugin: Plugin  # narrowing: FullscreenPluginPanel is always a Plugin panel
 
-    BTN_FONT: FontName = "default"
-
     def __init__(
         self,
         *,
@@ -69,7 +67,7 @@ class FullscreenPluginPanel(PluginPanel[TState]):
         Panel.__init__(self, box=Box.xywh(0, 0, _W, _H), auto_destroy=True, no_dim=True, opaque=True)
 
         cfg = Config()
-        self._btn_font = cfg.get_font(self.BTN_FONT)
+        self._btn_font = cfg.get_font("default")
         _, btn_text_h = get_text_size("Bypass", self._btn_font)
         self._btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
 
