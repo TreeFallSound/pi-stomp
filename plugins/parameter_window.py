@@ -28,6 +28,7 @@ never appear in either.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Sequence
 
 from common.contexts import (
@@ -44,6 +45,7 @@ from common.parameter_editing import ParameterSteps, effective_multiplier
 from common.param_roles import ParamRole
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PinnedParam
+from modalapi.user_files import FileProperty
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
@@ -55,7 +57,7 @@ from uilib.dialog import Dialog, DialogDecorator
 from uilib.arc_dial import ArcDialWidget, dial_box_size
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
-from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color
+from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color, truncate_middle
 from uilib.widget import Widget
 
 # ── layout constants ──────────────────────────────────────────────────────────
@@ -77,6 +79,8 @@ _RIGHT_MARGIN = 4
 _BAR_LEN = 72
 _BAR_THICK = 3  # matches graphic EQ BAR_W / node diameter
 _VALUE_GAP = 5  # between bar and value readout
+_TITLE_BADGE_GAP = 8
+_FILE_NAME_GAP = 10  # between a file row's label and the file name
 _VALUE_W = 42  # fixed value-column width so the bar's right edge doesn't jump
 
 _EMPTY_LABEL = "No editable parameters"
@@ -397,6 +401,42 @@ class _ListRow(Widget):
         )
 
 
+class _FileRow(Widget):
+    """One file property: its label, and the loaded file's name. CLICK browses."""
+
+    def __init__(self, *, box: Box, prop: FileProperty, owner: PluginWindow, font, value_font, parent: Widget) -> None:
+        self.prop = prop
+        self._owner = owner
+        self._font = font
+        self._value_font = value_font
+        super().__init__(box=box, parent=parent, action=lambda *_: owner.handler.open_file_picker(owner.plugin, prop))
+
+    def _draw_erase(self, ctx) -> None:
+        ctx.draw_rectangle(ctx.bounds, fill=self.bkgnd_color)
+
+    def _draw(self, ctx) -> None:
+        shade = INACTIVE_SHADE if self._owner.plugin.is_bypassed() else 1.0
+        label_w, label_h = get_text_size(self.prop.label, self._font)
+        ctx.draw_text(
+            (_NAME_MARGIN, (ctx.height - label_h) // 2),
+            self.prop.label,
+            font=self._font,
+            fill=shade_color((255, 255, 255), shade),
+        )
+        path = self._owner.plugin.file_paths.get(self.prop.uri, "")
+        name = os.path.splitext(os.path.basename(path))[0] or "None"
+        room = ctx.width - _NAME_MARGIN - label_w - _FILE_NAME_GAP - _RIGHT_MARGIN
+        name = truncate_middle(name, self._value_font, room)
+        name_w, _ = get_text_size(name, self._value_font)
+        _, line_h = get_text_size("", self._value_font)
+        ctx.draw_text(
+            (ctx.width - _RIGHT_MARGIN - name_w, (ctx.height - line_h) // 2),
+            name,
+            font=self._value_font,
+            fill=shade_color(READOUT_COLOR, shade),
+        )
+
+
 class _EmptyRow(Widget):
     """Placeholder when every port is pinned, bypass, or hidden. Never added to
     the container's sel-widget list — there is nothing here to select."""
@@ -456,7 +496,7 @@ class ParameterWindow(PluginWindow[None]):
             self,
             width=w,
             height=h,
-            title=plugin.display_name,
+            title=self._title_text(),
             title_font=self._title_font,
             auto_destroy=True,
             scheme=scheme,
@@ -529,6 +569,13 @@ class ParameterWindow(PluginWindow[None]):
 
     # ── PluginWindow contract ───────────────────────────────────────────────
 
+    def _is_empty(self) -> bool:
+        """Every port pinned, bypass, or hidden — nothing left to list or select."""
+        return not self.slots and not self._file_properties() and not self._list_params()
+
+    def _file_properties(self) -> tuple[FileProperty, ...]:
+        return self.plugin.file_properties
+
     def _window_size(self) -> tuple[int, int]:
         self.slots = self.build_slots()
         n = len(self.slots)
@@ -536,8 +583,10 @@ class ParameterWindow(PluginWindow[None]):
         rows = (n + cols - 1) // cols if cols else 0
         ring_wh, row_h = _slot_box_size()
         list_params = self._list_params()
-        list_h = _ROW_H if not (n or list_params) else len(list_params) * _ROW_H
-        content_h = rows * row_h + list_h + BTN_H + 2 * BTN_GAP
+        ring_h = rows * row_h if rows else 0
+        list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
+        btn_h = BTN_H + BTN_GAP * 2
+        content_h = ring_h + len(self._file_properties()) * _ROW_H + list_h + btn_h
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
@@ -565,6 +614,11 @@ class ParameterWindow(PluginWindow[None]):
             w.sync()
         for w in self._list_rows:
             w.refresh()
+        for w in self._file_rows:
+            w.refresh()
+        if self._file_rows:
+            # A plugin can be named after the file it has loaded.
+            self._dialog_decorator().title.set_text(self._title_text())
 
     def _list_params(self) -> list[tuple[Symbol, Parameter]]:
         """Params not pinned, in LV2 port-index order, excluding :bypass and
@@ -586,6 +640,7 @@ class ParameterWindow(PluginWindow[None]):
 
         self._slot_widgets: list[ParamSlotWidget] = []
         self._list_rows: list[_ListRow] = []
+        self._file_rows: list[_FileRow] = []
 
         cb = self.content_box
         n = len(self.slots)
@@ -594,10 +649,12 @@ class ParameterWindow(PluginWindow[None]):
         cell_w = cb.width // cols if cols else cb.width
         ring_wh, box_h = _slot_box_size()
         ring_area_h = rows * box_h
+        file_props = self._file_properties()
+        list_y = ring_area_h + len(file_props) * _ROW_H
         list_params = self._list_params()
-        is_empty = not (n or list_params)
+        is_empty = self._is_empty()
         list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
-        content_h = ring_area_h + list_area_h
+        content_h = list_y + list_area_h
         needs_scroll = content_h > cb.height
 
         content_container = _ScrollContainer(
@@ -623,8 +680,20 @@ class ParameterWindow(PluginWindow[None]):
             self._slot_widgets.append(w)
             content_container.add_sel_widget(w)
 
+        for idx, prop in enumerate(file_props):
+            file_row = _FileRow(
+                box=Box.xywh(0, ring_area_h + idx * _ROW_H, cb.width, _ROW_H),
+                prop=prop,
+                owner=self,
+                font=row_font,
+                value_font=value_font,
+                parent=content_container,
+            )
+            self._file_rows.append(file_row)
+            content_container.add_sel_widget(file_row)
+
         for idx, (name, param) in enumerate(list_params):
-            y = ring_area_h + idx * _ROW_H
+            y = list_y + idx * _ROW_H
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
@@ -639,14 +708,28 @@ class ParameterWindow(PluginWindow[None]):
             content_container.add_sel_widget(row)
 
         if is_empty:
-            _EmptyRow(box=Box.xywh(0, ring_area_h, cb.width, _ROW_H), font=row_font, parent=content_container)
+            _EmptyRow(box=Box.xywh(0, list_y, cb.width, _ROW_H), font=row_font, parent=content_container)
 
         content_container.refresh()
         self.add_sel_widget(content_container)
 
+        self._dialog_decorator().title.set_badge(_BADGE_TWEAK1)
+
+    def _title_text(self) -> str:
+        badge_room = 2 * (_BADGE_TWEAK1.width + _TITLE_BADGE_GAP)  # both sides: the title is centred
+        return truncate_middle(self.plugin.display_name, self._title_font, self._win_w - badge_room)
+
+    def _dialog_decorator(self) -> DialogDecorator:
         deco = self.decorator
         assert isinstance(deco, DialogDecorator), "ParameterWindow is always Dialog-decorated"
-        deco.title.set_badge(_BADGE_TWEAK1)
+        return deco
+
+    def _on_reset(self) -> None:
+        super()._on_reset()
+        for prop in self._file_properties():
+            saved = self.plugin.saved_file_paths.get(prop.uri, "")
+            if saved != self.plugin.file_paths.get(prop.uri, ""):
+                self.handler.load_plugin_file(self.plugin, prop.uri, saved)
 
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         return (
@@ -682,3 +765,5 @@ class ParameterWindow(PluginWindow[None]):
             w.set_bypassed(bypassed)
         for w in self._list_rows:
             w.set_bypassed(bypassed)
+        for w in self._file_rows:
+            w.refresh()

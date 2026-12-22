@@ -29,6 +29,7 @@ import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
 from modalapi.plugin import Plugin
+from modalapi.user_files import FileProperty
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
 from ui.footswitch_menu import FootswitchMenu
@@ -641,18 +642,13 @@ class Lcd:
 
         def tile_factory(node, box, parent):
             plugin = plugins_by_id[node.id]
-            display_name = plugin.display_name
-            label = display_name[: self.plugin_label_length].replace("_", "")
-            label = self.shorten_name(label, box.width)
-            subtitle = plugin.subtitle or (f"{plugin.category}: {display_name}" if plugin.category else display_name)
             tile = PluginTile(
                 plugin=plugin,
                 box=box,
-                text=label,
+                text_fn=functools.partial(self._tile_text, plugin, box.width),
                 outline_radius=5,
                 parent=parent,
                 action=self.plugin_event,
-                subtitle=subtitle,
                 border=plugin.tile_border,
                 backdrop=self.background,
                 foreground=self.foreground,
@@ -675,6 +671,12 @@ class Lcd:
         # Repaint the grid's backing surface with the final tile colors before main_panel blits it
         self.grid_panel.refresh()
         self.main_panel.refresh()
+
+    def _tile_text(self, plugin: Plugin, width: int) -> tuple[str, str]:
+        """A tile's label and subtitle."""
+        name = plugin.display_name
+        label = self.shorten_name(name[: self.plugin_label_length].replace("_", ""), width)
+        return label, plugin.subtitle or (f"{plugin.category}: {name}" if plugin.category else name)
 
     def plugin_event(self, event, widget, plugin):
         panel_cls = plugin.panel_cls
@@ -822,6 +824,9 @@ class Lcd:
             def _list_params(self):
                 return []
 
+            def _file_properties(self):
+                return ()
+
         panel = _BandParamWindow(
             plugin=plugin,
             handler=self.handler,
@@ -832,6 +837,17 @@ class Lcd:
             deco = panel.decorator
             assert deco is not None
             deco.title.set_text(title)
+        self.pstack.push_panel(panel)
+
+    def draw_file_picker(self, plugin: Plugin, prop: FileProperty) -> None:
+        from plugins.file_picker import FilePickerPanel
+
+        panel = FilePickerPanel(
+            plugin=plugin,
+            handler=self.handler,
+            prop=prop,
+            on_dismiss=lambda: self.pstack.pop_panel(panel),
+        )
         self.pstack.push_panel(panel)
 
     def open_parameter_dialog(self, context: EditContext, timeout=None) -> Parameterdialog:
