@@ -134,11 +134,6 @@ class ContainerWidget(Widget):
         assert self.surface is not None
         return Box(0, 0, self.surface.get_width(), self.surface.get_height())
 
-    def _visible_box(self, box):
-        if box is None:
-            return False
-        return box.intersects(self.box.norm())
-
     def refresh(self, box=None):
         """Redraw the container's backing surface and notify the parent of the change."""
         trace(self, "ContainerWidget.refresh: vis=", self.visible, "parent=", self.parent)

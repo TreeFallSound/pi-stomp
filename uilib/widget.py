@@ -383,13 +383,6 @@ class Widget:
         if refresh and old_visible and self.parent:
             self.parent.refresh()
 
-    def get_box(self, box):
-        """Return a widget boundary box"""
-        return self.box
-
-    def get_object(self):
-        return self.object
-
     def describe(self) -> str | None:
         """Human-readable description of this widget when selected.
         Default returns the static `subtitle`; subclasses may compute it."""

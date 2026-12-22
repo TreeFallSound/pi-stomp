@@ -51,7 +51,6 @@ class LcdIli9341(LcdBase):
         self.disp._block = self._block_fast
 
         # transfer_ms gates inline pushes, so it must model the achieved clock.
-        self.requested_baudrate = baudrate
         self.baudrate = actual_spi_hz(baudrate)
         if self.baudrate != baudrate:
             logging.info("SPI %.2f MHz requested, %.2f MHz actual", baudrate / 1e6, self.baudrate / 1e6)

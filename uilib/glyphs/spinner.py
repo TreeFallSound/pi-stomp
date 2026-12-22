@@ -91,8 +91,6 @@ class SpinnerGlyph:
         xs = np.arange(self._size, dtype=float)
         ys = np.arange(self._size, dtype=float)
         X, Y = np.meshgrid(xs, ys)
-        self._X = X
-        self._Y = Y
 
         dx = X - self._half
         dy = Y - self._half

@@ -21,7 +21,6 @@ import logging
 from collections import deque
 from enum import Enum
 
-SAMPLE_PERIOD_MS = 10
 AVERAGE_PERIOD_SAMPLES = 4
 AVERAGE_PERIOD_OFF = 50
 

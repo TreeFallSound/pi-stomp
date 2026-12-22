@@ -23,7 +23,7 @@ import urllib.parse
 from typing import Optional
 
 
-from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol, json_default
+from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
 from modalapi.plugin_customization import Customizer, default_customizer
@@ -118,7 +118,6 @@ class Pedalboard:
         if resp.status_code != 200:
             logging.error("mod-host not able to get plugin data: %s\nStatus: %s" % (url, resp.status_code))
             return {}
-            # sys.exit()
 
         return json.loads(resp.text)
 
@@ -366,6 +365,3 @@ class Pedalboard:
                 and c.dst.port_symbol == dst_sym
             )
         ]
-
-    def to_json(self):
-        return json.dumps(self, default=json_default, sort_keys=True, indent=4)

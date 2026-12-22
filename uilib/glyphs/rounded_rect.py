@@ -49,14 +49,6 @@ def _to_rgb(color: ColorLike | None) -> ColorRGB | None:
     return (c.r, c.g, c.b)
 
 
-def _corner_color(
-    h_color: ColorLike | None,
-    v_color: ColorLike | None,
-) -> ColorLike | None:
-    """Pick the color for a corner: prefer the horizontal edge, fall back to vertical."""
-    return h_color if h_color is not None else v_color
-
-
 def _blit_rgb_alpha(surface: pygame.Surface, rgb_arr: np.ndarray, alpha_arr: np.ndarray) -> None:
     """Composite an (H, W, 3) RGB array and an (H, W) float alpha array onto a SRCALPHA surface.
 
@@ -157,8 +149,7 @@ def _render_filled_rounded_rect(
     The fill is opaque for sdf < -border_width. The border is opaque on
     its ring. The alpha falls off linearly over 1 pixel at the outer
     edge of the border (sdf = 0) and the inner edge (sdf = -border_width).
-    Per-side border colors are resolved at the corners via the
-    ``_corner_color`` rule (horizontal edge wins, vertical falls back).
+    At the corners the horizontal edge's color wins; the vertical falls back.
     """
     surf = pygame.Surface((width, height), pygame.SRCALPHA)
     has_border = any(c is not None for c in (border_top, border_right, border_bottom, border_left))

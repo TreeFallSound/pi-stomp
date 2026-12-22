@@ -19,7 +19,7 @@
 
 The audiocard's levels and global EQ have no backing `Plugin`, so they are
 modelled as reactive `Parameter`s and the menu reuses `PluginPanel` whole.
-Symbols are the ALSA mixer names (`MASTER`, `CAPTURE_VOLUME`, `EQ_1`..`EQ_5`),
+Symbols are the ALSA mixer names (`MASTER`, `CAPTURE_VOLUME`, `DAC EQ1`..`DAC EQ5`),
 which is what `audio_parameter_commit` writes; the metronome level is the
 one param that writes elsewhere. Not a `Plugin`: no bypass.
 """

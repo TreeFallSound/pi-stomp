@@ -157,7 +157,7 @@ def loopback():
 def _manager_for(port_name):
     """Enabled manager; port_name is the exact ALSA client device name used as the key."""
     mgr = ExternalMidiManager()
-    mgr.update_config({"enabled": True, "send_delay_ms": 0})
+    mgr.set_config({"enabled": True, "send_delay_ms": 0})
     return mgr
 
 

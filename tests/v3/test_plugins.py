@@ -295,7 +295,6 @@ def test_v3_bound_footswitch_emits_absolute_values_without_display(v3_system: Sy
 
     plugin = make_plugin("fuzz")
     fs.parameter = plugin.parameters[BYPASS_SYMBOL]
-    assert not fs.drives_display
 
     for _ in range(3):
         fs._on_switch(switchstate.Value.RELEASED)

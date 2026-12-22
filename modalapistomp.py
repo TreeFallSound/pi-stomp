@@ -120,7 +120,6 @@ def main():
         # TODO discover and use the thru port (seems to be 14:0 on my system)
         # shouldn't need to aconnect, just send msgs directly to the thru port
         port = 0  # TODO get this (the Midi Through port) programmatically
-        # port = sys.argv[1] if len(sys.argv) > 1 else None
         try:
             midiout, port_name = open_midioutput(port)
         except (EOFError, KeyboardInterrupt):
