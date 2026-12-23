@@ -8,12 +8,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
 - The input LEDs now follow every peak of the audio, so they no longer miss hard pick attacks. Red means the input clipped, and stays on for half a second; yellow means it came within 2 dB of clipping.
-- NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Long-press NAV to cancel. Mute is gone: leave Out 1 unplugged to capture in silence.
+- NAM Capture has a new screen: choose how hard Out2 drives your pedal, and Set levels finds the In2 gain for you.
+- Listen, in NAM Capture, plays your guitar on In1 through the pedal, so you can hear whether the pedal itself is distorting.
+- NAM Capture takes your board off both outputs while it is open, so a high-gain pedal no longer whines. Changing boards closes it.
+- NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Mute is gone: leave Out1 unplugged to capture in silence.
+- Cancelling a NAM capture stops at once and no longer leaves a partial file in Audio Recordings.
 - VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
 
 ### Fixed
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
+- Turning a dial back no longer leaves a stray dot at its right edge.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 
 ## [v3.4.2] - 2026-12-18
