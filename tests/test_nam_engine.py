@@ -252,15 +252,14 @@ def test_closing_puts_everything_back(rig, engine):
 # ── the recorder ─────────────────────────────────────────────────────────────
 
 _FRAMES = 64
+_DELAY = 192
 
 
-def _record(samples: np.ndarray, gain: float, *, latency: int = 100, clip_dbfs: float = -0.2) -> CaptureSession:
-    """Run a session through a loopback of `gain` and `latency` frames."""
+def _record(samples: np.ndarray, gain: float, *, clip_dbfs: float = -0.2) -> CaptureSession:
+    """Run a session through a loopback of `gain` that takes _DELAY frames."""
     session = CaptureSession(samples, clip_dbfs=clip_dbfs, silence_db=-15.0)
-    session._latency = latency
-    session._total = len(samples) + latency
-    session._capture = np.zeros(session._total, dtype=np.float32)
-    line = np.zeros(latency, dtype=np.float32)
+    session._capture = np.zeros(len(samples), dtype=np.float32)
+    line = np.zeros(_DELAY, dtype=np.float32)
     silence = np.zeros(_FRAMES, dtype=np.float32)
     while not session.wait(0) and not session.silence_detected and not session.clip_detected:
         in2, out = line[:_FRAMES].copy(), np.zeros(_FRAMES, dtype=np.float32)
@@ -274,10 +273,11 @@ def _tone(seconds: float) -> np.ndarray:
     return (0.5 * np.sin(np.arange(int(seconds * SAMPLE_RATE)) * 0.1)).astype(np.float32)
 
 
-def test_recording_is_aligned_with_the_sweep():
+def test_records_what_comes_back():
     tone = _tone(1.0)
     session = _record(tone, 0.5)
-    np.testing.assert_allclose(session._recorded(), tone * 0.5, atol=1e-6)
+    assert session._capture is not None
+    np.testing.assert_allclose(session._capture[_DELAY:], tone[:-_DELAY] * 0.5, atol=1e-6)
     assert session.in2_max == pytest.approx(0.25, abs=1e-3)
 
 

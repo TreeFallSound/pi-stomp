@@ -58,8 +58,6 @@ class CaptureSession:
         self._silence_ratio_sq = 10 ** (silence_db / 10)
 
         self._capture: npt.NDArray[np.float32] | None = None
-        self._latency = 0
-        self._total = 0
         self._pos = 0
         self._silent_frames = 0
 
@@ -90,12 +88,8 @@ class CaptureSession:
         out = client.outports.register("out") if self._samples is not None else None
 
         if self._samples is not None:
-            # The recording runs on by the round trip, and is trimmed by it on writing.
-            send = client.get_port_by_name(routing.OUT2)
-            ret = client.get_port_by_name(routing.IN2)
-            self._latency = send.get_latency_range(jack.PLAYBACK)[1] + ret.get_latency_range(jack.CAPTURE)[1]  # type: ignore[attr-defined]
-            self._total = len(self._samples) + self._latency
-            self._capture = np.zeros(self._total, dtype=np.float32)
+            # Not trimmed by the round trip: the NAM trainer finds the delay from the clicks in the sweep.
+            self._capture = np.zeros(len(self._samples), dtype=np.float32)
 
         @client.set_process_callback
         def process(_frames: int) -> None:
@@ -144,23 +138,20 @@ class CaptureSession:
     def _play(self, out: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
         samples, capture = self._samples, self._capture
         assert samples is not None and capture is not None
-        pos, frames, n = self._pos, len(out), len(samples)
+        pos, frames = self._pos, len(out)
 
-        take = max(0, min(frames, n - pos))
-        out[:take] = samples[pos : pos + take]
+        take = max(0, min(frames, len(samples) - pos))
+        sent = samples[pos : pos + take]
+        out[:take] = sent
         out[take:] = 0.0
-
-        take = max(0, min(frames, self._total - pos))
         capture[pos : pos + take] = in2[:take]
-
-        self._check_silence(samples[max(pos - self._latency, 0) : max(pos - self._latency + frames, 0)], in2)
+        self._check_silence(sent, in2)
 
         self._pos = pos + frames
-        if self._pos >= self._total:
+        if self._pos >= len(samples):
             self._done.set()
 
     def _check_silence(self, sent: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
-        """Compare what arrived with what was sent one round trip ago."""
         frames = len(in2)
         sent_ss = float(np.dot(sent, sent))
         if sent_ss < frames * _MIN_OUT_MS:
@@ -203,19 +194,17 @@ class CaptureSession:
         self._ran = False
         return peaks
 
-    def _recorded(self) -> npt.NDArray[np.float32]:
-        assert self._capture is not None, "nothing was recorded"
-        return self._capture[self._latency :]
-
     def noise_rms(self) -> float:
+        assert self._capture is not None, "nothing was recorded"
         start, end = (int(s * SAMPLE_RATE) for s in _NOISE_SPAN_S)
-        quiet = self._recorded()[start:end]
+        quiet = self._capture[start:end]
         return float(np.sqrt(np.mean(np.square(quiet)))) if len(quiet) else 0.0
 
     def write_wav(self, path: Path) -> None:
-        """Write the recording as 24-bit / 48 kHz / mono, aligned with the sweep."""
+        """Write the recording as 24-bit / 48 kHz / mono."""
+        assert self._capture is not None, "nothing was recorded"
         # float32 → int32 left-shifted by 8, then extract bytes [1,2,3] for 24-bit
-        int32 = np.clip(self._recorded() * (2**31), -(2**31), 2**31 - 1).astype(np.int32)
+        int32 = np.clip(self._capture * (2**31), -(2**31), 2**31 - 1).astype(np.int32)
         raw = int32.view(np.uint8).reshape(-1, 4)[:, 1:].tobytes()
         with wave.open(str(path), "wb") as wf:
             wf.setnchannels(1)
