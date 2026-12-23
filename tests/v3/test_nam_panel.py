@@ -37,6 +37,9 @@ class FakeEngine:
     def set_levels(self) -> None:
         self.calls.append("set_levels")
 
+    def listen(self) -> None:
+        self.calls.append("listen")
+
     def record(self, name: str) -> None:
         self.calls.append(f"record {name}")
 
@@ -76,6 +79,9 @@ _SCREENS = {
     "setting_levels": Status(State.SETTING_LEVELS, in2_db=-14.0),
     "too_loud": Status(State.TOO_LOUD),
     "no_signal": Status(State.NO_SIGNAL),
+    "listen": Status(State.LISTENING, in2_db=-9.0),
+    "listen_in2_clipped": Status(State.LISTENING, in2_db=0.0, in2_clipped=True),
+    "listen_in1_clipped": Status(State.LISTENING, in2_db=-9.0, in1_clipped=True),
     "recording": Status(State.RECORDING),
     "saved": _SAVED,
     "clipped": Status(State.CLIPPED, clipped_at=72.0),
@@ -105,11 +111,12 @@ def test_going_round_the_screens_leaves_nothing_behind(v3_system, snapshot):
 @pytest.mark.parametrize(
     "screen, main, other",
     [
-        ("ready", "set_levels", None),
-        ("ready_levels_set", "record capture", None),
+        ("ready", "set_levels", "listen"),
+        ("ready_levels_set", "record capture", "listen"),
         ("setting_levels", "cancel", None),
         ("too_loud", "set_levels", "cancel"),
         ("no_signal", "set_levels", "cancel"),
+        ("listen", "cancel", None),
         ("recording", "cancel", None),
         ("saved", None, "record capture"),
         ("clipped", "set_levels", "cancel"),

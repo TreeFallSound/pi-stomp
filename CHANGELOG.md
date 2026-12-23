@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Mute is gone: leave Out1 unplugged to capture in silence.
 - NAM Capture stops if the audio drops out during a take, instead of saving a damaged file.
 - Cancelling a NAM capture stops at once and no longer leaves a partial file in Audio Recordings.
+- Listen, in NAM Capture, plays your guitar on In1 through the pedal, so you can hear whether the pedal itself is distorting.
 - Compressor panels are redesigned around a transfer graph, scrollable parameter rows and a pinned GR readout, replacing the arc dial column and target reticule. The graph and values use each plugin's real units (Calf linear gain, CAPS strength, MDA signed ratios).
 - Tweak1 edits the selected row, Tweak2 is Threshold, and Tweak3/Volume is Ratio; encoder badges follow the resolved bindings.
 - Compressor rows abbreviate long enum labels, use adaptive millisecond precision and show `OFF` at the MDA gate threshold.
