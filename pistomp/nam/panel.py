@@ -936,18 +936,15 @@ class NamCapturePanel(Panel):
             self._knob_vol.set_value(self._vol_val)
 
     def _init_knob_values(self) -> None:
-        """Snapshot HW levels, then apply persisted NAM levels (defaults -10 dB)."""
+        """Snapshot HW levels, then apply persisted NAM levels."""
         if self._handler is not None:
             ac = self._handler.audiocard
-            hw_gain = ac.get_volume_parameter(ac.CAPTURE_VOLUME)
-            hw_vol = ac.get_volume_parameter(ac.MASTER)
-            self._saved_gain = hw_gain if hw_gain != 0.0 else -10.0
-            self._saved_vol = hw_vol if hw_vol != 0.0 else -10.0
-            self._gain_val = self._handler.settings.get_setting(Token.NAM_CAPTURE_GAIN) or -10.0
-            self._vol_val = min(
-                self._max_out_db,
-                self._handler.settings.get_setting(Token.NAM_OUTPUT_VOL) or -3.0,
-            )
+            self._saved_gain = ac.get_volume_parameter(ac.CAPTURE_VOLUME)
+            self._saved_vol = ac.get_volume_parameter(ac.MASTER)
+            gain = self._handler.settings.get_setting(Token.NAM_CAPTURE_GAIN)
+            vol = self._handler.settings.get_setting(Token.NAM_OUTPUT_VOL)
+            self._gain_val = -10.0 if gain is None else gain
+            self._vol_val = min(self._max_out_db, -3.0 if vol is None else vol)
             self._handler.audio_parameter_commit(ac.CAPTURE_VOLUME, self._gain_val)
             self._handler.audio_parameter_commit(ac.MASTER, self._vol_val)
         self._refresh_knob_values()

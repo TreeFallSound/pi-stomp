@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - NAM Capture no longer stops when an input LED is merely red, or when the input it is not recording is loud. It stops when input 2 actually distorts.
+- Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
 - VU Calibration takes effect right away, and changing Input Gain no longer undoes it until the next restart.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 
