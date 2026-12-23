@@ -40,14 +40,17 @@ INPUT_METER = "pistomp-inputmeter:in_2"
 Saved = list[tuple[str, str]]
 
 
-def isolate() -> Saved:
-    """Disconnect everything from the outputs, and return what restore() needs."""
+def to_isolate() -> Saved:
+    """Every connection that isolate() should remove and restore() put back."""
     saved = [(src, out) for out in (OUT1, OUT2) for src in _connections(out)]
     if INPUT_METER in _connections(IN2):
         saved.append((IN2, INPUT_METER))
+    return saved
+
+
+def isolate(saved: Saved) -> None:
     for src, dst in saved:
         disconnect(src, dst)
-    return saved
 
 
 def restore(saved: Saved) -> None:

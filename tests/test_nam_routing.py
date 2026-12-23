@@ -22,7 +22,8 @@ def test_isolate_clears_the_outputs_and_restore_puts_them_back():
         patch("subprocess.check_output", side_effect=lambda cmd, **_: _LSP[cmd[-1]]),
         patch("subprocess.call") as call,
     ):
-        saved = routing.isolate()
+        saved = routing.to_isolate()
+        routing.isolate(saved)
         removed = _commands(call)
         call.reset_mock()
         routing.restore(saved)
@@ -42,5 +43,5 @@ def test_no_jack_leaves_nothing_to_restore():
         patch("subprocess.check_output", side_effect=FileNotFoundError("jack_lsp")),
         patch("subprocess.call") as call,
     ):
-        assert routing.isolate() == []
+        assert routing.to_isolate() == []
     call.assert_not_called()

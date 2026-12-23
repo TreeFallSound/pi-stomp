@@ -30,6 +30,7 @@ import numpy.typing as npt
 from pistomp.nam import routing
 
 SAMPLE_RATE = 48000
+_SETTLE_FRAMES = SAMPLE_RATE  # joining the graph makes other clients late
 _SILENCE_ABORT_FRAMES = SAMPLE_RATE * 2  # accumulated silent frames; any other frame takes one back off
 _MIN_OUT_MS = 10 ** (-50 / 10)  # judge silence only while the sweep is above -50 dBFS RMS
 
@@ -59,13 +60,16 @@ class CaptureSession:
 
         self._capture: npt.NDArray[np.float32] | None = None
         self._pos = 0
+        self._settling = _SETTLE_FRAMES if samples is not None else 0
         self._silent_frames = 0
+        self._next_cycle: int | None = None
 
         self._client = None
         self._done = threading.Event()
         self._silent = threading.Event()
         self._clipped = threading.Event()
         self._shutdown = threading.Event()
+        self._dropped = threading.Event()
 
         # Written by the audio thread, read and reset by take_peaks().
         self._peak_in1 = 0.0
@@ -92,12 +96,17 @@ class CaptureSession:
             self._capture = np.zeros(len(self._samples), dtype=np.float32)
 
         @client.set_process_callback
-        def process(_frames: int) -> None:
+        def process(frames: int) -> None:
+            if self._settle(frames):
+                if out is not None:
+                    out.get_array()[:] = 0.0  # type: ignore[attr-defined]
+                return
             guitar = in1.get_array()  # type: ignore[attr-defined]
             pedal = in2.get_array()  # type: ignore[attr-defined]
             self._measure(guitar, pedal)
             if out is not None:
                 self._play(out.get_array(), pedal)  # type: ignore[attr-defined]
+            self._check_cycle(client.last_frame_time, client.frames_since_cycle_start, frames)
 
         @client.set_shutdown_callback
         def shutdown(_status: object, _reason: str) -> None:
@@ -125,6 +134,19 @@ class CaptureSession:
         self._client = None
 
     # ── audio thread ──────────────────────────────────────────────────────────
+
+    def _settle(self, frames: int) -> bool:
+        if self._settling <= 0:
+            return False
+        self._settling -= frames
+        return True
+
+    def _check_cycle(self, start: int, elapsed: int, frames: int) -> None:
+        """Notice a cycle we missed or finished late. JACK's xrun callback also reports other
+        clients being late, which does the recording no harm."""
+        if self._next_cycle is not None and start != self._next_cycle or elapsed >= frames:
+            self._dropped.set()
+        self._next_cycle = (start + frames) % 2**32
 
     def _measure(self, in1: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
         peak = _peak(in2)
@@ -172,6 +194,10 @@ class CaptureSession:
     @property
     def clip_detected(self) -> bool:
         return self._clipped.is_set()
+
+    @property
+    def dropped_out(self) -> bool:
+        return self._dropped.is_set()
 
     @property
     def lost_server(self) -> bool:

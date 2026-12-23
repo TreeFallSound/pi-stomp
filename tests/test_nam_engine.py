@@ -11,7 +11,7 @@ import pytest
 
 import pistomp.nam.engine as engine_module
 from pistomp.audiocard import Audiocard
-from pistomp.nam import routing
+from pistomp.nam import recovery, routing
 from pistomp.nam.capture_session import SAMPLE_RATE, CaptureSession
 from pistomp.nam.client import Exit, Reading
 from pistomp.nam.engine import NamCaptureEngine, State, Status
@@ -94,7 +94,9 @@ def rig(tmp_path, monkeypatch):
     rig = _Rig(tmp_path)
     board = [("mod-monitor:out_2", routing.OUT2)]
     monkeypatch.setattr(engine_module, "NamClient", rig.client)
-    monkeypatch.setattr(routing, "isolate", lambda: board)
+    monkeypatch.setattr(routing, "to_isolate", lambda: board)
+    monkeypatch.setattr(routing, "isolate", lambda _: None)
+    monkeypatch.setattr(recovery, "NOTE", tmp_path.parent / f"{tmp_path.name}-note.json")
     monkeypatch.setattr(routing, "restore", lambda saved: rig.connections.update(saved))
     monkeypatch.setattr(routing, "connect", lambda *pair: rig.connections.add(pair))
     monkeypatch.setattr(routing, "disconnect", lambda *pair: rig.connections.discard(pair))
@@ -220,6 +222,16 @@ class TestRecord:
         assert status.clipped_at == 72.0 and not status.levels_set
 
 
+    def test_a_dropout_keeps_the_levels_but_not_the_take(self, rig, engine):
+        ready = _set_levels(engine)
+        rig.exits = [Exit.DROPPED_OUT]
+        engine.record("amp")
+        _finished(engine, State.DROPPED_OUT)
+        engine.cancel()
+        assert engine.status() == ready
+        assert list(rig.dir.iterdir()) == []
+
+
 class TestListen:
     def test_routes_the_guitar_through_the_pedal_until_done(self, rig, engine):
         path = {(routing.IN1, routing.OUT2), (routing.IN2, routing.OUT1)}
@@ -266,6 +278,29 @@ def test_closing_puts_everything_back(rig, engine):
     engine._worker.join(timeout=3.0)
     assert rig.card.volumes == {"Aux": (-3.0, -3.0), "Headphone": (-2.0, -2.0)}
     assert rig.connections == {("mod-monitor:out_2", routing.OUT2)}
+    assert not recovery.NOTE.exists()
+
+
+def test_a_crash_with_the_page_open_is_put_right_at_the_next_start(rig, engine):
+    _set_levels(engine)
+    assert recovery.NOTE.exists()
+    after_crash = _Card()
+    after_crash.volumes = dict(rig.card.volumes)
+    recovery.recover(after_crash)
+    assert after_crash.volumes == {"Aux": (-3.0, -3.0), "Headphone": (-2.0, -2.0)}
+    assert not after_crash.stored
+    assert rig.connections == {("mod-monitor:out_2", routing.OUT2)}
+    assert not recovery.NOTE.exists()
+
+
+@pytest.mark.parametrize("note", [None, "", "[]", '{"levels": {"Master; reboot": [0, 0]}, "connections": []}'])
+def test_recovery_does_nothing_without_a_good_note(rig, note):
+    if note is not None:
+        recovery.NOTE.write_text(note)
+    recovery.recover(rig.card)
+    assert rig.card.volumes == _Card().volumes
+    assert rig.connections == set()
+    assert not recovery.NOTE.exists()
 
 
 # ── the recorder ─────────────────────────────────────────────────────────────
@@ -309,6 +344,31 @@ def test_silence_stops_the_recording_after_two_seconds():
 def test_clipping_stops_the_recording():
     session = _record(_tone(1.0), 1.0, clip_dbfs=-7.0)
     assert session.clip_detected and not session.wait(0)
+
+
+def test_waits_a_second_before_playing():
+    session = CaptureSession(_tone(1.0))
+    cycles = 0
+    while session._settle(256):
+        cycles += 1
+    assert cycles * 256 >= SAMPLE_RATE
+    assert not CaptureSession(None)._settle(256)
+
+
+@pytest.mark.parametrize(
+    "cycles, dropped",
+    [
+        ([(1000, 5), (1064, 60), (1128, 5)], False),
+        ([(2**32 - 64, 5), (0, 5)], False),
+        ([(1000, 5), (1128, 5)], True),
+        ([(1000, 64)], True),
+    ],
+)
+def test_dropouts_are_missed_or_late_cycles(cycles, dropped):
+    session = CaptureSession(_tone(1.0))
+    for start, elapsed in cycles:
+        session._check_cycle(start, elapsed, _FRAMES)
+    assert session.dropped_out is dropped
 
 
 def test_noise_ignores_the_offset_and_everything_outside_the_quiet_stretch():

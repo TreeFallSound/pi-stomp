@@ -50,12 +50,14 @@ class CodecLevels:
         self._card = audiocard
         self._saved: dict[str, tuple[float, float]] = {}
 
-    def open(self) -> None:
+    def open(self) -> dict[str, tuple[float, float]]:
+        """Note the player's levels, and return them."""
         self._card.flush_store()
         for control in (self._card.CAPTURE_VOLUME, self._card.MASTER):
             volumes = self._card.get_channel_volumes(control) if control is not None else None
             if control is not None and volumes is not None:
                 self._saved[control] = volumes
+        return dict(self._saved)
 
     def close(self) -> None:
         for control, (left, right) in self._saved.items():

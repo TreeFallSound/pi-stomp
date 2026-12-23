@@ -21,7 +21,7 @@
     READY ──Set levels──► SETTING_LEVELS ──► READY, with Record in place of Set levels
       │                         └──► TOO_LOUD, NO_SIGNAL
       ├──Listen──► LISTENING
-      └──Record──► RECORDING ──► SAVED, CLIPPED, NO_SIGNAL
+      └──Record──► RECORDING ──► SAVED, CLIPPED, NO_SIGNAL, DROPPED_OUT
 """
 
 from __future__ import annotations
@@ -83,6 +83,7 @@ _TITLES = {
     State.NO_SIGNAL: "No signal",
     State.SAVED: "Capture saved",
     State.CLIPPED: "Capture stopped",
+    State.DROPPED_OUT: "Capture stopped",
     State.FAILED: "Capture failed",
 }
 _TOO_LOUD_TEXT = "Turn down your pedal's output"
@@ -297,6 +298,10 @@ class NamCapturePanel(Panel):
                     f"Clipped at {fmt_time(status.clipped_at)}",
                     ("Turn down your pedal's", "output, or set levels again."),
                 )
+            elif state is State.DROPPED_OUT:
+                self._build_stopped(
+                    "Audio dropped out", ("If it happens again, load", "a lighter board first."), ("Retry", self._record)
+                )
             elif state is State.FAILED:
                 self._build_stopped("Something went wrong", ("Check that the audio", "is working, then try again."))
             else:
@@ -367,12 +372,14 @@ class NamCapturePanel(Panel):
             self._text(250 - get_text_size(text, self._font)[0], y, text, self._font, TEXT)
         self._footer(("Record again", self._record), ("Done", self._on_dismiss))
 
-    def _build_stopped(self, headline: str, advice: Sequence[str]) -> None:
+    def _build_stopped(
+        self, headline: str, advice: Sequence[str], retry: tuple[str, Callable[[], None]] | None = None
+    ) -> None:
         self._centre(46, headline, self._headline, RED)
         self._centre(95, "Nothing was saved.", self._font, _WHITE)
         for i, line in enumerate(advice):
             self._centre(131 + 21 * i, line, self._font, TEXT)
-        self._footer(("Back", self._engine.cancel), ("Set levels", self._engine.set_levels))
+        self._footer(("Back", self._engine.cancel), retry or ("Set levels", self._engine.set_levels))
 
     def _record(self) -> None:
         self._engine.record(self._name.text or "capture")

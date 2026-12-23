@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Listen, in NAM Capture, plays your guitar on In1 through the pedal, so you can hear whether the pedal itself is distorting.
 - NAM Capture takes your board off both outputs while it is open, so a high-gain pedal no longer whines. Changing boards closes it.
 - NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Mute is gone: leave Out1 unplugged to capture in silence.
+- NAM Capture stops if the audio drops out during a take, instead of saving a damaged file.
 - Cancelling a NAM capture stops at once and no longer leaves a partial file in Audio Recordings.
 - VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
 

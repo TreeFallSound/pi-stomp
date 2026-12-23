@@ -34,7 +34,7 @@ from pathlib import Path
 
 from pistomp.audiocard import Audiocard
 from pistomp.inputled import clip_dbfs
-from pistomp.nam import routing
+from pistomp.nam import recovery, routing
 from pistomp.nam.client import Exit, NamClient, Reading
 from pistomp.nam.levels import IN2_MAX_DB, IN2_MIN_DB, IN2_STEP_DB, CodecLevels, in2_gain_for
 
@@ -55,6 +55,7 @@ class State(Enum):
     TOO_LOUD = auto()
     NO_SIGNAL = auto()
     CLIPPED = auto()
+    DROPPED_OUT = auto()
     FAILED = auto()
 
 
@@ -182,8 +183,9 @@ class NamCaptureEngine:
         with _ports:
             saved: routing.Saved = []
             try:
-                saved = routing.isolate()
-                self._codec.open()
+                saved = routing.to_isolate()
+                recovery.remember(saved, self._codec.open())
+                routing.isolate(saved)
                 self._codec.set_in2(self._in2_gain)
                 self._apply_out2()
                 while (job := self._jobs.get()) is not None:
@@ -193,6 +195,7 @@ class NamCaptureEngine:
             finally:
                 self._codec.close()
                 routing.restore(saved)
+                recovery.forget()
                 atexit.unregister(self._close_and_wait)
 
     def _close_and_wait(self) -> None:
@@ -324,6 +327,8 @@ class NamCaptureEngine:
             self._publish(run, Status(State.CLIPPED, clipped_at=reading.seconds if reading is not None else 0.0))
         elif code is Exit.SILENCE:
             self._publish(run, Status(State.NO_SIGNAL))
+        elif code is Exit.DROPPED_OUT:
+            self._publish(run, Status(State.DROPPED_OUT))
         else:
             self._publish(run, Status(State.FAILED))
 

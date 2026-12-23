@@ -33,6 +33,7 @@ class Exit(IntEnum):
     SILENCE = 1
     CLIPPED = 2
     ERROR = 3
+    DROPPED_OUT = 4
     CANCELLED = 5
 
     @classmethod

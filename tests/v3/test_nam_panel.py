@@ -85,6 +85,7 @@ _SCREENS = {
     "recording": Status(State.RECORDING, levels_set=True, in2_db=-4.0),
     "saved": _SAVED,
     "clipped": Status(State.CLIPPED, clipped_at=72.0),
+    "dropped_out": Status(State.DROPPED_OUT),
     "failed": Status(State.FAILED),
 }
 
@@ -119,6 +120,7 @@ def test_going_round_the_screens_leaves_nothing_behind(v3_system, snapshot):
         ("recording", "cancel", None),
         ("saved", None, "record capture"),
         ("clipped", "set_levels", "cancel"),
+        ("dropped_out", "record capture", "cancel"),
         ("failed", "set_levels", "cancel"),
     ],
 )

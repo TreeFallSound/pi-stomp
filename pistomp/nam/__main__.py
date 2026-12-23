@@ -77,6 +77,8 @@ def _run(session: CaptureSession, frame: NamFrame, out: str) -> Exit:
                 return Exit.ERROR
             if session.clip_detected:
                 return Exit.CLIPPED
+            if out and session.dropped_out:
+                return Exit.DROPPED_OUT
             if session.silence_detected:
                 return Exit.SILENCE
             if finished:
