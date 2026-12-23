@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The tuner, metronome and compressor meter leave more of the Pi for your pedalboard, which matters most on a v2. On a Pi 3A+ the tuner uses 5% of a CPU core instead of 23%, and each takes less than 1 point of DSP load instead of up to 4.
 - The metronome costs nothing while it is off. It used to stay in the audio graph and hold 20 MB of memory. It now runs only while the click is on.
 - The tuner hears your guitar almost at once. On a Pi 3A+ it used to take over 3 seconds.
+- NAM Capture has a new screen: choose how hard Out2 drives your pedal, and Set levels finds the In2 gain for you.
+- NAM Capture takes your board off both outputs while it is open, so a high-gain pedal no longer whines. Changing boards closes it.
+- NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Mute is gone: leave Out1 unplugged to capture in silence.
+- NAM Capture stops if the audio drops out during a take, instead of saving a damaged file.
+- Cancelling a NAM capture stops at once and no longer leaves a partial file in Audio Recordings.
 - Compressor panels are redesigned around a transfer graph, scrollable parameter rows and a pinned GR readout, replacing the arc dial column and target reticule. The graph and values use each plugin's real units (Calf linear gain, CAPS strength, MDA signed ratios).
 - Tweak1 edits the selected row, Tweak2 is Threshold, and Tweak3/Volume is Ratio; encoder badges follow the resolved bindings.
 - Compressor rows abbreviate long enum labels, use adaptive millisecond precision and show `OFF` at the MDA gate threshold.
@@ -41,6 +46,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 - The tuner reads high, bright notes more accurately. Some around C6 could be over 20 cents off.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
+- Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
 - MDA Dynamics now shows signed ratios below Limit, and its transfer curve matches the plugin.
 - With an updated MOD-UI, the compressor panel's gain-reduction meter now works on boards saved with older versions, and on plugins you've just added.
 - pi-Stomp stops faster, most noticeably on a Pi 3A+ that has been on for a while.
