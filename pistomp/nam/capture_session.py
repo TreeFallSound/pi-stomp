@@ -16,7 +16,7 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 
-"""JACK client that plays samples to Out2 while recording In2."""
+"""JACK client that measures both inputs and, given samples, plays them to Out2 while recording In2."""
 
 from __future__ import annotations
 
@@ -46,10 +46,10 @@ def _peak(buf: npt.NDArray[np.float32]) -> float:
 class CaptureSession:
     def __init__(
         self,
-        samples: npt.NDArray[np.float32],
+        samples: npt.NDArray[np.float32] | None,
         *,
-        clip_dbfs: float,
-        silence_db: float,
+        clip_dbfs: float = 0.0,
+        silence_db: float = 0.0,
         name: str = "pistomp-nam",
     ) -> None:
         """silence_db is how far In2's RMS must sit below the sweep's to count as no signal."""
@@ -58,10 +58,9 @@ class CaptureSession:
         self._clip_level = 10 ** (clip_dbfs / 20)
         self._silence_ratio_sq = 10 ** (silence_db / 10)
 
-        # Not trimmed by the round trip: the NAM trainer finds the delay from the clicks in the sweep.
-        self._capture = np.zeros(len(samples), dtype=np.float32)
+        self._capture: npt.NDArray[np.float32] | None = None
         self._pos = 0
-        self._settling = _SETTLE_FRAMES
+        self._settling = _SETTLE_FRAMES if samples is not None else 0
         self._silent_frames = 0
         self._next_cycle: int | None = None
 
@@ -72,7 +71,8 @@ class CaptureSession:
         self._shutdown = threading.Event()
         self._dropped = threading.Event()
 
-        # Written by the audio thread, read and reset by take_peak().
+        # Written by the audio thread, read and reset by take_peaks().
+        self._peak_in1 = 0.0
         self._peak_in2 = 0.0
         self._ran = False
         self._max_in2 = 0.0
@@ -87,18 +87,25 @@ class CaptureSession:
         if client.samplerate != SAMPLE_RATE:
             raise RuntimeError(f"JACK sample rate is {client.samplerate}, expected {SAMPLE_RATE}")
 
+        in1 = client.inports.register("in_1")
         in2 = client.inports.register("in_2")
-        out = client.outports.register("out")
+        out = client.outports.register("out") if self._samples is not None else None
+
+        if self._samples is not None:
+            # Not trimmed by the round trip: the NAM trainer finds the delay from the clicks in the sweep.
+            self._capture = np.zeros(len(self._samples), dtype=np.float32)
 
         @client.set_process_callback
         def process(frames: int) -> None:
-            send = out.get_array()  # type: ignore[attr-defined]
             if self._settle(frames):
-                send[:] = 0.0
+                if out is not None:
+                    out.get_array()[:] = 0.0  # type: ignore[attr-defined]
                 return
+            guitar = in1.get_array()  # type: ignore[attr-defined]
             pedal = in2.get_array()  # type: ignore[attr-defined]
-            self._measure(pedal)
-            self._play(send, pedal)
+            self._measure(guitar, pedal)
+            if out is not None:
+                self._play(out.get_array(), pedal)  # type: ignore[attr-defined]
             self._check_cycle(client.last_frame_time, client.frames_since_cycle_start, frames)
 
         @client.set_shutdown_callback
@@ -107,8 +114,10 @@ class CaptureSession:
             self._done.set()
 
         client.activate()
+        client.connect(routing.IN1, in1)
         client.connect(routing.IN2, in2)
-        client.connect(out, routing.OUT2)
+        if out is not None:
+            client.connect(out, routing.OUT2)
 
     def wait(self, timeout: float | None = None) -> bool:
         """Block until the end of the samples or `timeout` seconds. True at the end."""
@@ -140,23 +149,25 @@ class CaptureSession:
             self._dropped.set()
         self._next_cycle = (start + frames) % 2**32
 
-    def _measure(self, in2: npt.NDArray[np.float32]) -> None:
+    def _measure(self, in1: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
         peak = _peak(in2)
+        self._peak_in1 = max(self._peak_in1, _peak(in1))
         self._peak_in2 = max(self._peak_in2, peak)
         self._max_in2 = max(self._max_in2, peak)
         self._ran = True
-        if peak >= self._clip_level:
+        if self._samples is not None and peak >= self._clip_level:
             self._clipped.set()
 
     def _play(self, out: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
-        samples = self._samples
+        samples, capture = self._samples, self._capture
+        assert samples is not None and capture is not None
         pos, frames = self._pos, len(out)
 
         take = max(0, min(frames, len(samples) - pos))
         sent = samples[pos : pos + take]
         out[:take] = sent
         out[take:] = 0.0
-        self._capture[pos : pos + take] = in2[:take]
+        capture[pos : pos + take] = in2[:take]
         self._check_silence(sent, in2)
 
         self._pos = pos + frames
@@ -201,16 +212,17 @@ class CaptureSession:
     def seconds(self) -> float:
         return self._pos / SAMPLE_RATE
 
-    def take_peak(self) -> float | None:
-        """In2's peak since the last call, or None if no audio ran."""
+    def take_peaks(self) -> tuple[float, float] | None:
+        """(in1, in2) since the last call, or None if no audio ran."""
         if not self._ran:
             return None
-        peak = self._peak_in2
-        self._peak_in2 = 0.0
+        peaks = self._peak_in1, self._peak_in2
+        self._peak_in1 = self._peak_in2 = 0.0
         self._ran = False
-        return peak
+        return peaks
 
     def noise_rms(self) -> float:
+        assert self._capture is not None, "nothing was recorded"
         start, end = (int(s * SAMPLE_RATE) for s in _NOISE_SPAN_S)
         quiet = self._capture[start:end]
         # std, not RMS: the codec's constant offset is louder than the noise, and silent.
@@ -218,6 +230,7 @@ class CaptureSession:
 
     def write_wav(self, path: Path) -> None:
         """Write the recording as 24-bit / 48 kHz / mono."""
+        assert self._capture is not None, "nothing was recorded"
         # float32 → int32 left-shifted by 8, then extract bytes [1,2,3] for 24-bit
         int32 = np.clip(self._capture * (2**31), -(2**31), 2**31 - 1).astype(np.int32)
         raw = int32.view(np.uint8).reshape(-1, 4)[:, 1:].tobytes()

@@ -18,9 +18,9 @@
 
 """NAM audio subprocess: the JACK client lives here, away from the UI's GIL.
 
-Usage: python -m pistomp.nam <shm_name> --wav=FILE --clip-dbfs=DB --silence-db=DB [--span=A,B]... [--out=FILE]
+Usage: python -m pistomp.nam <shm_name> [--wav=FILE --clip-dbfs=DB --silence-db=DB [--span=A,B]... [--out=FILE]]
 
-Plays the WAV to Out2 while recording In2.
+With --wav, plays it to Out2 while recording In2. Without, only measures the inputs.
 Send "stop" on stdin (or SIGTERM) to cancel; a cancelled recording writes nothing.
 """
 
@@ -46,12 +46,12 @@ def _on_sigterm(_sig: int, _frame: object) -> None:
 
 
 def _publish(session: CaptureSession, frame: NamFrame, noise: float = 0.0) -> None:
-    peak = session.take_peak()
-    if peak is None and noise == 0.0:
+    peaks = session.take_peaks()
+    if peaks is None and noise == 0.0:
         return
     frame.seq += 1
-    if peak is not None:
-        frame.in2 = peak
+    if peaks is not None:
+        frame.in1, frame.in2 = peaks
     frame.in2_max = session.in2_max
     frame.noise = noise
     frame.seconds = session.seconds
@@ -96,9 +96,9 @@ def _run(session: CaptureSession, frame: NamFrame, out: str) -> Exit:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("shm_name")
-    parser.add_argument("--wav", required=True)
-    parser.add_argument("--clip-dbfs", type=float, required=True)
-    parser.add_argument("--silence-db", type=float, required=True)
+    parser.add_argument("--wav")
+    parser.add_argument("--clip-dbfs", type=float, default=0.0)
+    parser.add_argument("--silence-db", type=float, default=0.0)
     parser.add_argument("--span", action="append", default=[])
     parser.add_argument("--out", default="")
     args = parser.parse_args()
@@ -110,10 +110,13 @@ def main() -> None:
     frame = NamFrame.from_buffer(shm.buf)
     code = Exit.ERROR
     try:
-        samples = load_wav_float32(args.wav)
-        if args.span:
-            samples = excerpt(samples, [[int(float(s) * SAMPLE_RATE) for s in span.split(",")] for span in args.span])
-        session = CaptureSession(samples, clip_dbfs=args.clip_dbfs, silence_db=args.silence_db)
+        if args.wav is None:
+            session = CaptureSession(None)
+        else:
+            samples = load_wav_float32(args.wav)
+            if args.span:
+                samples = excerpt(samples, [[int(float(s) * SAMPLE_RATE) for s in span.split(",")] for span in args.span])
+            session = CaptureSession(samples, clip_dbfs=args.clip_dbfs, silence_db=args.silence_db)
         code = _run(session, frame, args.out)
     except Exception as exc:
         print(f"NAM capture error: {exc}", file=sys.stderr)
