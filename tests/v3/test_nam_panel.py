@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from common import token as Token
 from pistomp.nam.engine import CaptureState
 from pistomp.nam.panel import NamCapturePanel
 
@@ -252,6 +253,24 @@ class TestNamPanelLifecycle:
         panel.tick()
         assert engine._state == CaptureState.FAILED
         assert engine.aborted_error == "Analog clipping: lower amp output"
+
+    def test_zero_db_levels_survive_opening_and_closing(self, v3_system):
+        handler = v3_system.handler
+        handler.audiocard.get_volume_parameter.return_value = 0.0
+        saved = {Token.NAM_CAPTURE_GAIN: 0.0, Token.NAM_OUTPUT_VOL: 0.0}
+        with (
+            patch.object(handler.settings, "get_setting", side_effect=saved.get),
+            patch.object(handler.settings, "set_setting"),
+            patch.object(handler, "audio_parameter_commit") as commit,
+        ):
+            panel = _make_panel(_FakeEngine())
+            panel._handler = handler
+            handler.lcd.pstack.push_panel(panel)
+            panel._init_knob_values()
+            assert [c.args[1] for c in commit.call_args_list] == [0.0, 0.0]
+            commit.reset_mock()
+            handler.lcd.pstack.pop_panel(panel)
+            assert [c.args[1] for c in commit.call_args_list] == [0.0, 0.0]
 
     def test_red_led_alone_does_not_abort(self, v3_system):
         engine = _FakeEngine(CaptureState.CAPTURING)
