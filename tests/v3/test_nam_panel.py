@@ -1,4 +1,4 @@
-"""NAM Capture panel — LCD snapshot and lifecycle tests."""
+"""NAM Capture page: its screens, and what each control does."""
 
 from __future__ import annotations
 
@@ -7,288 +7,205 @@ from unittest.mock import patch
 
 import pytest
 
-from pistomp.nam.engine import CaptureState
+from common import token as Token
+from pistomp.nam.engine import State, Status
 from pistomp.nam.panel import NamCapturePanel
+from tests.v3.nav_helpers import nav_click, nav_step
+from uilib.dialog import MessageDialog
+
+
+class FakeEngine:
+    """Records what the page asks for; tests set `current` to what it should show."""
+
+    def __init__(self, status: Status = Status()) -> None:
+        self.current = status
+        self.calls: list[str] = []
+        self.out2: float | None = None
+
+    def status(self) -> Status:
+        return self.current
+
+    def open(self) -> None:
+        self.calls.append("open")
+
+    def close(self) -> None:
+        self.calls.append("close")
+
+    def set_out2(self, db: float) -> None:
+        self.out2 = db
+
+    def set_levels(self) -> None:
+        self.calls.append("set_levels")
+
+    def record(self, name: str) -> None:
+        self.calls.append(f"record {name}")
+
+    def cancel(self) -> None:
+        self.calls.append("cancel")
+
+
+def mount(system, engine: FakeEngine, on_dismiss=lambda: None) -> NamCapturePanel:
+    handler = system.handler
+    with (
+        patch.object(NamCapturePanel, "_create_engine", return_value=engine),
+        patch.object(handler.settings, "get_setting", return_value=None),
+    ):
+        panel = NamCapturePanel("/tmp", on_dismiss, handler)
+    handler.lcd.pstack.push_panel(panel)
+    engine.calls.clear()
+    refresh(system, panel)
+    return panel
+
+
+def refresh(system, panel: NamCapturePanel) -> None:
+    panel.tick()
+    system.handler.poll_lcd_updates()
 
 
 @pytest.fixture(autouse=True)
-def _no_jack(monkeypatch):
-    """Suppress all jack_connect/jack_disconnect/jack_lsp subprocess calls."""
-    import pistomp.nam.routing as routing
-
-    monkeypatch.setattr(routing, "connect_monitor", lambda **_: None)
-    monkeypatch.setattr(routing, "disconnect_monitor", lambda **_: None)
-    monkeypatch.setattr(routing, "snapshot", lambda **_: [])
-    monkeypatch.setattr(routing, "clear", lambda **_: None)
-    monkeypatch.setattr(routing, "restore", lambda *_: None)
+def _sweep(monkeypatch):
+    """The sweep isn't in the repo."""
+    monkeypatch.setattr("pistomp.nam.panel.wav_duration", lambda _: 190.0)
 
 
-# ---------------------------------------------------------------------------
-# Fake engine for deterministic panel rendering
-# ---------------------------------------------------------------------------
+_SAVED = Status(State.SAVED, path=Path("/x/bass-fuzz.wav"), peak_dbfs=-4.2, noise_dbfs=-65.3)
+
+_SCREENS = {
+    "ready": Status(),
+    "ready_levels_set": Status(in2_db=-4.0),
+    "setting_levels": Status(State.SETTING_LEVELS, in2_db=-14.0),
+    "too_loud": Status(State.TOO_LOUD),
+    "no_signal": Status(State.NO_SIGNAL),
+    "recording": Status(State.RECORDING),
+    "saved": _SAVED,
+    "clipped": Status(State.CLIPPED, clipped_at=72.0),
+    "dropped_out": Status(State.DROPPED_OUT),
+    "failed": Status(State.FAILED),
+}
 
 
-class _FakeEngine:
-    """Stand-in for NamCaptureEngine that lets tests control state/progress."""
-
-    def __init__(self, state: CaptureState = CaptureState.IDLE, progress: float = 0.0) -> None:
-        self._state = state
-        self._progress = progress
-        self.started: list[str] = []
-        self.stopped = False
-        self.aborted_error: str | None = None
-
-    @property
-    def state(self) -> CaptureState:
-        return self._state
-
-    @property
-    def error(self) -> str | None:
-        if self.aborted_error is not None:
-            return self.aborted_error
-        return "Reduce amp output" if self._state == CaptureState.FAILED else None
-
-    def abort_with_error(self, msg: str) -> None:
-        self.aborted_error = msg
-        self._state = CaptureState.FAILED
-
-    @property
-    def output_path(self) -> Path | None:
-        return (
-            Path("/home/pistomp/data/user-files/Audio Recordings/my-amp.wav")
-            if self._state == CaptureState.DONE
-            else None
-        )
-
-    @property
-    def pending_path(self) -> Path | None:
-        return (
-            Path("/home/pistomp/data/user-files/Audio Recordings/my-amp.wav")
-            if self._state == CaptureState.CAPTURING
-            else None
-        )
-
-    def progress(self) -> float:
-        return self._progress
-
-    def start(self, name: str) -> None:
-        self.started.append(name)
-        self._state = CaptureState.CAPTURING
-
-    def stop(self) -> None:
-        self.stopped = True
-        self._state = CaptureState.ABORTED
-
-    def reset(self) -> None:
-        if self._state in (CaptureState.DONE, CaptureState.FAILED, CaptureState.ABORTED):
-            self._state = CaptureState.IDLE
-
-    def level_snapshot_db(self) -> tuple[float, float] | None:
-        return None
-
-    def set_state(self, state: CaptureState, progress: float = 0.0) -> None:
-        self._state = state
-        self._progress = progress
+@pytest.mark.parametrize("name", _SCREENS)
+def test_screen(v3_system, snapshot, name):
+    mount(v3_system, FakeEngine(_SCREENS[name]))
+    snapshot(name)
 
 
-def _make_panel(engine: _FakeEngine, on_dismiss=None) -> NamCapturePanel:
-    """Build a NamCapturePanel backed by *engine* without touching the filesystem."""
-    if on_dismiss is None:
-        on_dismiss = lambda: None  # noqa: E731
+def test_going_round_the_screens_leaves_nothing_behind(v3_system, snapshot):
+    engine = FakeEngine()
+    panel = mount(v3_system, engine)
+    snapshot("ready")
+    for status in _SCREENS.values():
+        engine.current = status
+        refresh(v3_system, panel)
+    engine.current = Status()
+    refresh(v3_system, panel)
+    snapshot("ready")
+
+
+@pytest.mark.parametrize(
+    "screen, main, other",
+    [
+        ("ready", "set_levels", None),
+        ("ready_levels_set", "record capture", None),
+        ("setting_levels", "cancel", None),
+        ("too_loud", "set_levels", "cancel"),
+        ("no_signal", "set_levels", "cancel"),
+        ("recording", "cancel", None),
+        ("saved", None, "record capture"),
+        ("clipped", "set_levels", "cancel"),
+        ("dropped_out", "record capture", "cancel"),
+        ("failed", "set_levels", "cancel"),
+    ],
+)
+def test_buttons(v3_system, screen, main, other):
+    dismissed: list[bool] = []
+    engine = FakeEngine(_SCREENS[screen])
+    mount(v3_system, engine, on_dismiss=lambda: dismissed.append(True))
+    nav_click(v3_system.handler)
+    assert engine.calls == ([main] if main else [])
+    assert dismissed == ([] if main else [True])
+    if other is not None:
+        engine.calls.clear()
+        nav_step(v3_system.handler, -1)
+        nav_click(v3_system.handler)
+        assert engine.calls == [other]
+
+
+def test_nothing_reaches_the_lcd_while_recording(v3_system, fake_lcd):
+    handler = v3_system.handler
+    engine = FakeEngine(_SCREENS["recording"])
+    panel = mount(v3_system, engine)
+    drawn = len(fake_lcd.frames)
+    tweak = next(e for e in handler.hardware.encoders if e.id == 3)
+    for i in range(200):
+        nav_step(handler, 1 if i % 2 else -1)
+        nav_click(handler, long=True)
+        _turn(handler, tweak, 1)
+        refresh(v3_system, panel)
+    assert len(fake_lcd.frames) == drawn
+    assert engine.calls == [] and engine.out2 is None
+
+
+def _turn(handler, encoder, rotations: int) -> None:
+    from pistomp.input.event import EncoderEvent
+
+    handler.handle(EncoderEvent(controller=encoder, rotations=rotations))
+
+
+def test_tweak_3_drives_out2_and_tweak_2_nothing(v3_system):
+    handler = v3_system.handler
+    engine = FakeEngine()
+    mount(v3_system, engine)
+    encoders = {e.id: e for e in handler.hardware.encoders}
+    with patch.object(handler, "audio_parameter_commit") as commit:
+        _turn(handler, encoders[2], 5)
+        assert engine.out2 is None
+        _turn(handler, encoders[3], -8)
+        commit.assert_not_called()
+    assert engine.out2 == pytest.approx(-5.0 - 8 * 31.75 / 256)
+    _turn(handler, encoders[3], 1000)
+    assert engine.out2 == 0.0
+
+
+def test_turning_out2_keeps_the_selection(v3_system):
+    engine = FakeEngine(_SCREENS["ready_levels_set"])
+    panel = mount(v3_system, engine)
+    nav_step(v3_system.handler, 2)  # wraps past Name to the dial
+    assert panel.sel_ref is panel._dial
+    engine.current = Status()
+    refresh(v3_system, panel)
+    assert panel.sel_ref is panel._dial
+
+
+def test_out2_is_remembered(v3_system):
+    handler = v3_system.handler
+    panel = mount(v3_system, FakeEngine())
+    panel._set_out2(-7.5)
+    with patch.object(handler.settings, "set_setting") as set_setting:
+        handler.lcd.pstack.pop_panel(panel)
+    set_setting.assert_called_once_with(Token.NAM_OUTPUT_VOL, -7.5)
+
+
+@pytest.mark.parametrize("screen", ["ready", "recording"])
+def test_changing_board_closes_the_page_and_says_so(v3_system, snapshot, screen):
+    handler = v3_system.handler
+    engine = FakeEngine(_SCREENS[screen])
+    mount(v3_system, engine)
+    handler.set_current_pedalboard(handler.current.pedalboard)
+    handler.poll_lcd_updates()
+    assert engine.calls == ["close"]
+    assert handler.lcd.pstack.find_panel_type(NamCapturePanel) is None
+    assert isinstance(handler.lcd.pstack.current, MessageDialog)
+    snapshot(f"closed_while_{screen}")
+    nav_click(handler)
+    assert not isinstance(handler.lcd.pstack.current, MessageDialog)
+
+
+def test_opens_from_the_menu(v3_system):
+    handler = v3_system.handler
     with (
-        patch.object(NamCapturePanel, "_create_engine", return_value=engine),
-        patch("pistomp.nam.panel.wav_duration", return_value=190.0),
+        patch.object(NamCapturePanel, "_create_engine", return_value=FakeEngine()),
+        patch("pistomp.nam.engine.Path.exists", return_value=True),
     ):
-        return NamCapturePanel(output_dir="/tmp", on_dismiss=on_dismiss)
-
-
-# ---------------------------------------------------------------------------
-# Snapshot tests
-# ---------------------------------------------------------------------------
-
-
-class TestNamPanelSnapshot:
-    def test_idle_state(self, v3_system, snapshot):
-        panel = _make_panel(_FakeEngine(CaptureState.IDLE))
-        v3_system.handler.lcd.pstack.push_panel(panel)
-        panel.tick()
-        v3_system.handler.poll_lcd_updates()
-        snapshot("idle")
-
-    def test_capturing_state(self, v3_system, snapshot):
-        panel = _make_panel(_FakeEngine(CaptureState.CAPTURING, progress=0.45))
-        v3_system.handler.lcd.pstack.push_panel(panel)
-        panel.tick()
-        v3_system.handler.poll_lcd_updates()
-        snapshot("capturing")
-
-    def test_done_state(self, v3_system, snapshot):
-        panel = _make_panel(_FakeEngine(CaptureState.DONE, progress=1.0))
-        v3_system.handler.lcd.pstack.push_panel(panel)
-        panel.tick()
-        v3_system.handler.poll_lcd_updates()
-        snapshot("done")
-
-    def test_failed_state(self, v3_system, snapshot):
-        panel = _make_panel(_FakeEngine(CaptureState.FAILED, progress=0.3))
-        v3_system.handler.lcd.pstack.push_panel(panel)
-        panel.tick()
-        v3_system.handler.poll_lcd_updates()
-        snapshot("failed")
-
-    def test_aborted_state(self, v3_system, snapshot):
-        panel = _make_panel(_FakeEngine(CaptureState.ABORTED, progress=0.6))
-        v3_system.handler.lcd.pstack.push_panel(panel)
-        panel.tick()
-        v3_system.handler.poll_lcd_updates()
-        snapshot("aborted")
-
-
-# ---------------------------------------------------------------------------
-# Lifecycle tests
-# ---------------------------------------------------------------------------
-
-
-class TestNamPanelLifecycle:
-    def test_start_button_starts_engine(self, v3_system):
-        engine = _FakeEngine(CaptureState.IDLE)
-        panel = _make_panel(engine)
-        assert panel._btn_start.action is not None
-        panel._btn_start.action()
-        assert "capture" in engine.started
-
-    def test_abort_button_shows_dialog_when_parented(self, v3_system):
-        # With no parent (tests), _on_abort falls through to immediate abort.
-        # Parented case is exercised by the integration flow below.
-        engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(engine)
-        panel.tick()
-        # Direct call to confirmed path (dialog tested via integration)
-        panel._on_confirmed_abort()
-        assert engine.stopped
-
-    def test_abort_noop_when_idle(self, v3_system):
-        engine = _FakeEngine(CaptureState.IDLE)
-        panel = _make_panel(engine)
-        panel._on_abort()
-        assert not engine.stopped
-
-    def test_close_setup_calls_on_dismiss(self, v3_system):
-        dismissed = []
-        panel = _make_panel(_FakeEngine(CaptureState.IDLE), on_dismiss=lambda: dismissed.append(True))
-        assert panel._btn_setup_close.action is not None
-        panel._btn_setup_close.action()
-        assert dismissed == [True]
-
-    def test_done_saved_button_calls_on_dismiss(self, v3_system):
-        dismissed = []
-        engine = _FakeEngine(CaptureState.DONE, progress=1.0)
-        panel = _make_panel(engine, on_dismiss=lambda: dismissed.append(True))
-        panel.tick()
-        assert panel._btn_done.action is not None
-        panel._btn_done.action()
-        assert dismissed == [True]
-
-    def test_failed_back_returns_to_idle(self, v3_system):
-        engine = _FakeEngine(CaptureState.FAILED, progress=0.3)
-        panel = _make_panel(engine)
-        panel.tick()  # switch to capture view → FAILED
-        assert panel._btn_capture_close.action is not None
-        panel._btn_capture_close.action()  # "Back"
-        assert engine.state == CaptureState.IDLE
-
-    def test_aborted_back_returns_to_idle(self, v3_system):
-        engine = _FakeEngine(CaptureState.ABORTED, progress=0.6)
-        panel = _make_panel(engine)
-        panel.tick()  # switch to capture view → ABORTED
-        assert panel._btn_capture_close.action is not None
-        panel._btn_capture_close.action()  # "Back"
-        assert engine.state == CaptureState.IDLE
-
-    def test_tick_updates_reel_progress(self, v3_system):
-        engine = _FakeEngine(CaptureState.CAPTURING, progress=0.5)
-        panel = _make_panel(engine)
-        panel._reel._total = 60.0  # override for predictable elapsed
-        panel.tick()
-        assert abs(panel._reel._elapsed - 30.0) < 1.0
-
-    def test_retry_button_restarts_engine(self, v3_system):
-        engine = _FakeEngine(CaptureState.FAILED, progress=0.3)
-        panel = _make_panel(engine)
-        panel.tick()  # switch to capture view → FAILED
-        assert panel._btn_capture_right.action is not None
-        panel._btn_capture_right.action()  # "Retry"
-        assert "capture" in engine.started
-
-    def test_reel_frozen_on_failure(self, v3_system):
-        engine = _FakeEngine(CaptureState.FAILED, progress=0.3)
-        panel = _make_panel(engine)
-        panel.tick()
-        frozen_progress = panel._reel._progress
-        panel._reel.set_progress(0.9)  # attempt to advance
-        assert panel._reel._progress == frozen_progress
-
-    def test_destroy_stops_engine(self, v3_system):
-        engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(engine)
-        v3_system.handler.lcd.pstack.push_panel(panel)
-        v3_system.handler.lcd.pstack.pop_panel(panel)  # auto_destroy → destroy()
-        assert engine.stopped
-
-    def test_analog_clipping_aborts_engine(self, v3_system):
-        from pistomp.analogVU import VuState
-
-        engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(engine)
-        panel._handler = v3_system.handler
-        vu = v3_system.handler.hardware.indicators[0]
-        vu.state = VuState.CLIP
-
-        for _ in range(4):
-            panel.tick()
-            assert engine._state == CaptureState.CAPTURING
-        panel.tick()
-        assert engine._state == CaptureState.FAILED
-        assert engine.aborted_error == "Analog clipping: lower amp output"
-
-
-class TestCaptureSessionSilence:
-    def test_silence_decay(self):
-        import numpy as np
-        from pistomp.nam.capture_session import CaptureSession
-
-        samples = np.ones(48000, dtype=np.float32)
-        session = CaptureSession(samples, "out", "in")
-        # Verify initial state
-        assert session._silent_frames == 0
-        session._silent_frames = 24000
-        # Simulate non-silent callback step with decay calculation
-        frames = 480
-        decay = int(frames * (96000 / 96000))
-        session._silent_frames = max(0, session._silent_frames - decay)
-        assert session._silent_frames == 23520
-
-
-class TestNamHandlerIntegration:
-    def test_nam_mounts_panel(self, v3_system):
-        handler = v3_system.handler
-        fake_engine = _FakeEngine(CaptureState.IDLE)
-        with (
-            patch.object(NamCapturePanel, "_create_engine", return_value=fake_engine),
-            patch("pistomp.nam.panel.wav_duration", return_value=190.0),
-            patch("pistomp.nam.panel.Path.exists", return_value=True),
-        ):
-            handler._mount_nam_capture_panel()
-        assert isinstance(handler.lcd.pstack.current, NamCapturePanel)
-
-    def test_switching_board_stops_engine(self, v3_system):
-        handler = v3_system.handler
-        fake_engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(fake_engine)
-        handler.lcd.pstack.push_panel(panel)
-
-        pb = handler.current.pedalboard
-        handler.set_current_pedalboard(pb)
-
-        assert fake_engine.stopped
-        assert handler.lcd.pstack.find_panel_type(NamCapturePanel) is None
+        handler._mount_nam_capture_panel()
+    assert isinstance(handler.lcd.pstack.current, NamCapturePanel)
