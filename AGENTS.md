@@ -36,7 +36,7 @@ Deploy with `./deploy.sh`. It skips dependencies, `setup/`, `debian/`, YAML and 
 | --- | --- |
 | Anything unfamiliar; where a subsystem lives | `docs/architecture.md` |
 | A device: deploying, logs, LCD screenshots | `docs/deploying.md` |
-| `debian/`, `build.sh`, dependencies, `CHANGELOG.md`, versions | `docs/releasing.md` |
+| `debian/`, dependencies, `CHANGELOG.md`, versions | `docs/releasing.md` |
 | WebSocket, bypass, parameter commits, pedalboard or snapshot loads | `docs/mod-ui.md` |
 | Controls, `declare_bindings()`, `common/contexts.py`, blend input | `pistomp/input/README.md` |
 | `uilib/`, any `pygame.Surface`, widget painting | `uilib/README.md` |
@@ -93,8 +93,7 @@ Under 250 words. Focus on motivation; don't restate the code.
 
 All user-visible changes must add a bullet under `## [Unreleased]` in `CHANGELOG.md`. These should be terse; the audience is the musician using this device.
 
-Merging to `main` releases nothing. Only cut a release when asked; read `docs/releasing.md` first.
+**Merging a new version to `main` releases it to pedals**; anything else becomes an unstable snapshot. Only cut a release when asked; read `docs/releasing.md` first.
 
 1. On a branch, run `uv run --no-project tools/release.py cut X.Y.Z` (`cut --pre X.Y.Z` for testers). It writes the versions and `debian/changelog`; never edit those by hand.
-2. Merge it. CI tags `vX.Y.Z` on `main`.
-3. In `pi-gen-pistomp`, open a PR pinning that tag: `./scripts/update-submodules.sh debpkgs/pi-stomp vX.Y.Z`. Merging that PR publishes to devices.
+2. Merge it. CI tags `vX.Y.Z` and has `pi-gen-pistomp` build and publish it.
