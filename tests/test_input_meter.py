@@ -44,12 +44,13 @@ def _amp(db: float) -> float:
     [
         (0.0, -60, InputState.OFF),
         (0.0, -30, InputState.SIGNAL),
-        (0.0, -5, InputState.HOT),
+        (0.0, -3, InputState.SIGNAL),
+        (0.0, -2, InputState.HOT),
         (0.0, -0.5, InputState.HOT),
         (0.0, 0, InputState.CLIPPED),
         (12.0, -0.5, InputState.HOT),
         # The input stage overloads short of full scale once Input Gain is this low.
-        (-9.0, -11, InputState.SIGNAL),
+        (-9.0, -7, InputState.SIGNAL),
         (-9.0, -4.5, InputState.HOT),
         (-9.0, -3.5, InputState.CLIPPED),
         (-19.5, -14, InputState.CLIPPED),

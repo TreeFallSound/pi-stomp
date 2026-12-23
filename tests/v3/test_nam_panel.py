@@ -271,7 +271,7 @@ class TestNamPanelLifecycle:
         engine = _FakeEngine(CaptureState.CAPTURING)
         panel = _make_panel(engine)
         panel._handler = v3_system.handler
-        _hear(v3_system.handler, 0.0, 0.8)
+        _hear(v3_system.handler, 0.0, 0.9)
         for _ in range(20):
             panel.tick()
         assert engine._state == CaptureState.CAPTURING

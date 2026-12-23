@@ -20,13 +20,14 @@ from __future__ import annotations
 import math
 from enum import IntEnum
 
-# Loopback measurements on the IQaudIO codec: 1% distortion arrives here in JACK.
+# Loopback measurements on the IQaudIO codec, with its Mixin PGA at -1.5 dB and
+# ADC at -0.75 dB as shipped: 1% distortion arrives here in JACK.
 CLIP_DBFS = -0.2
 # The codec's input stage overloads ahead of its gain control, so below this
 # gain the signal clips short of full scale by however much the gain takes off.
 MIN_HEADROOM_GAIN_DB = -5.0
 
-HOT_MARGIN_DB = 6.0
+HOT_MARGIN_DB = 2.0
 SIGNAL_DBFS = -33.6
 HOLD_S = 0.5
 
