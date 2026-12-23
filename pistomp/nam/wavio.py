@@ -30,6 +30,7 @@ runtime deps).
 from __future__ import annotations
 
 import wave
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -62,3 +63,14 @@ def load_wav_float32(path: Path | str) -> npt.NDArray[np.float32]:
     padded[:, 1:] = buf
     int32 = padded.view(np.dtype("<i4")).reshape(-1)
     return (int32.astype(np.float32)) / np.float32(2**31)
+
+
+def excerpt(samples: npt.NDArray[np.float32], spans: Sequence[Sequence[int]]) -> npt.NDArray[np.float32]:
+    """Join [start, end) spans, moving each edge on to a rising zero crossing so the joins don't click."""
+
+    def crossing(at: int) -> int:
+        tail = samples[max(at - 1, 0) :]
+        rising = (tail[:-1] < 0) & (tail[1:] >= 0)
+        return max(at - 1, 0) + 1 + int(np.argmax(rising)) if rising.any() else at
+
+    return np.concatenate([samples[crossing(start) : crossing(end)] for start, end in spans])

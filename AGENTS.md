@@ -36,10 +36,11 @@ Deploy with `./deploy.sh`. It skips dependencies, `setup/`, `debian/`, YAML and 
 | --- | --- |
 | Anything unfamiliar; where a subsystem lives | `docs/architecture.md` |
 | A device: deploying, logs, LCD screenshots | `docs/deploying.md` |
-| `debian/`, `build.sh`, dependencies, `CHANGELOG.md`, versions | `docs/releasing.md` |
+| `debian/`, dependencies, `CHANGELOG.md`, versions | `docs/releasing.md` |
 | WebSocket, bypass, parameter commits, pedalboard or snapshot loads | `docs/mod-ui.md` |
 | Controls, `declare_bindings()`, `common/contexts.py`, blend input | `pistomp/input/README.md` |
 | `uilib/`, any `pygame.Surface`, widget painting | `uilib/README.md` |
+| Spacing inside or between widgets | `docs/padding-and-margin.md` |
 | `plugins/` | `docs/plugin-panel-tutorial.md`, then `docs/plugin-customization-guide.md` |
 | LV2 port symbols, TTL, `lv2plugins.tar.gz` | `docs/lv2-ttl-guide.md` |
 | SPI speed, LCD push timing | `docs/spi_lcd_timing_pi3.md` (v2), `docs/spi_lcd_timing_pi5.md` (v3) |
@@ -88,13 +89,8 @@ Under 250 words. Focus on motivation; don't restate the code.
 - `## Why`: the problem as the player or developer meets it, and why this approach.
 - `## Reviewers`: what to try on a pedal, what was and wasn't tested, and any risk the diff doesn't show.
 - Screenshots for any UI change.
+- User-facing changes need a terse bullet for the player under `## [Unreleased]` in `CHANGELOG.md`. Use the `no-changelog` label for internal-only changes.
 
 ## Releasing
 
-All user-visible changes must add a bullet under `## [Unreleased]` in `CHANGELOG.md`. These should be terse; the audience is the musician using this device.
-
-Merging to `main` releases nothing. Only cut a release when asked; read `docs/releasing.md` first.
-
-1. On a branch, run `uv run --no-project tools/release.py cut X.Y.Z` (`cut --pre X.Y.Z` for testers). It writes the versions and `debian/changelog`; never edit those by hand.
-2. Merge it. CI tags `vX.Y.Z` on `main`.
-3. In `pi-gen-pistomp`, open a PR pinning that tag: `./scripts/update-submodules.sh debpkgs/pi-stomp vX.Y.Z`. Merging that PR publishes to devices.
+Only release when asked; read `docs/releasing.md` first. **Merging a new version to `main` releases it to pedals**; anything else becomes an unstable snapshot. `tools/release.py` writes the versions and `debian/changelog`; never edit those by hand.

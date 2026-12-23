@@ -356,7 +356,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
 
     def footer_buttons(self, btn_y: int, btn_v_margin: int) -> tuple[Button, ...]:
         w = self._win_w
-        btn_w = (w - 4 * BTN_GAP) // 3
+        btn_w = (w - 3 * BTN_GAP) // 2
         FooterRule(width=w, btn_y=btn_y, parent=self)
 
         def _btn(text: str, x: int, action: Callable[..., None]) -> Button:
@@ -376,7 +376,6 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         return (
             _btn("Back", BTN_GAP, lambda *_: self._on_dismiss()),
             mute_btn,
-            _btn("Adjust VU", BTN_GAP * 3 + btn_w * 2, lambda *_: self._on_vu_cal()),
         )
 
     def title_text(self) -> str:
@@ -741,9 +740,6 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         # Keep the home-screen tile in sync — the panel covers the tile while
         # open, but the next dismiss must show the post-toggle state.
         self._handler.lcd.update_audio_midi_tile()
-
-    def _on_vu_cal(self) -> None:
-        self._handler.system_menu_vu_calibration(None)
 
     def destroy(self) -> None:
         self._handler.metronome.store_level()

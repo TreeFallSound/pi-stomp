@@ -15,7 +15,8 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""JACK client that plays a WAV out the FX send while recording the FX return in the same RT callback."""
+
+"""JACK client that measures both inputs and, given samples, plays them to Out2 while recording In2."""
 
 from __future__ import annotations
 
@@ -26,46 +27,56 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 
-_SAMPLE_RATE = 48000
-_CLIP_THRESHOLD = 0.99  # float32 full-scale; any peak above → abort
-_SILENCE_RATIO_SQ = 10 ** (-15 / 10)  # input RMS this far (−15 dB) below latency-aligned output RMS = a silent period
-_SILENCE_ABORT_FRAMES = _SAMPLE_RATE * 2  # 2 s of accumulated silent periods → abort
-_SILENCE_DECAY_FRAMES = _SAMPLE_RATE * 2  # 2 s of non-silent input clears accumulated silent frames
-_MIN_OUT_SS_FACTOR = 10 ** (-50 / 10)  # output RMS must be ≥ -50 dBFS for silence evaluation
+from pistomp.nam import routing
+
+SAMPLE_RATE = 48000
+_SETTLE_FRAMES = SAMPLE_RATE  # joining the graph makes other clients late
+_SILENCE_ABORT_FRAMES = SAMPLE_RATE * 2  # accumulated silent frames; any other frame takes one back off
+_MIN_OUT_MS = 10 ** (-50 / 10)  # judge silence only while the sweep is above -50 dBFS RMS
+
+# T3K-sweep-v3 is silent from 7.7 s to 10.5 s. Skip the start, where the pedal is still ringing out.
+_NOISE_SPAN_S = (8.5, 10.3)
+
+
+def _peak(buf: npt.NDArray[np.float32]) -> float:
+    # Not abs().max(), which would allocate in the audio thread.
+    return max(float(np.max(buf)), float(-np.min(buf)))
 
 
 class CaptureSession:
-    """Plays samples out send_port while capturing return_port."""
-
     def __init__(
         self,
-        samples: npt.NDArray[np.float32],
-        send_port: str,
-        return_port: str,
+        samples: npt.NDArray[np.float32] | None,
         *,
+        clip_dbfs: float = 0.0,
+        silence_db: float = 0.0,
         name: str = "pistomp-nam",
     ) -> None:
+        """silence_db is how far In2's RMS must sit below the sweep's to count as no signal."""
         self._samples = samples
-        self._send_port = send_port
-        self._return_port = return_port
         self._client_name = name
+        self._clip_level = 10 ** (clip_dbfs / 20)
+        self._silence_ratio_sq = 10 ** (silence_db / 10)
 
         self._capture: npt.NDArray[np.float32] | None = None
-        self._latency: int = 0  # frames; set in start() after JACK query
-        self._total: int = 0  # n + latency; set in start()
         self._pos = 0
-        self._silent_frames: int = 0  # accumulated frames where input sat ≥15 dB below output; never cleared
+        self._settling = _SETTLE_FRAMES if samples is not None else 0
+        self._offset = 0.0  # the codec's, which is louder than some pedals at the lowest gain
+        self._silent_frames = 0
+        self._next_cycle: int | None = None
 
         self._client = None
         self._done = threading.Event()
-        self._silence_abort = threading.Event()
-        self._clip_abort = threading.Event()
+        self._silent = threading.Event()
+        self._clipped = threading.Event()
+        self._shutdown = threading.Event()
+        self._dropped = threading.Event()
 
-        # Level accumulators — written by RT callback, read+reset by display thread.
-        # Track max peak so short blips of audio register in the display window.
-        self._acc_in: float = 0.0
-        self._acc_out: float = 0.0
-        self._acc_count: int = 0  # >0 means at least one callback fired
+        # Written by the audio thread, read and reset by take_peaks().
+        self._peak_in1 = 0.0
+        self._peak_in2 = 0.0
+        self._ran = False
+        self._max_in2 = 0.0
 
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
@@ -74,146 +85,160 @@ class CaptureSession:
 
         client = jack.Client(self._client_name, no_start_server=True)
         self._client = client
-        if client.samplerate != _SAMPLE_RATE:
-            client.close()
-            self._client = None
-            raise RuntimeError(f"JACK sample rate is {client.samplerate}, expected {_SAMPLE_RATE}")
+        if client.samplerate != SAMPLE_RATE:
+            raise RuntimeError(f"JACK sample rate is {client.samplerate}, expected {SAMPLE_RATE}")
 
-        out_port = client.outports.register("out")
-        in_port = client.inports.register("in")
+        in1 = client.inports.register("in_1")
+        in2 = client.inports.register("in_2")
+        out = client.outports.register("out") if self._samples is not None else None
 
-        # Query round-trip latency from the hardware ports so we can extend the
-        # capture window and trim the result to produce an aligned WAV.
-        try:
-            send = client.get_port_by_name(self._send_port)
-            ret = client.get_port_by_name(self._return_port)
-            L = send.get_latency_range(jack.PLAYBACK)[1] + ret.get_latency_range(jack.CAPTURE)[1]  # type: ignore[attr-defined]
-        except Exception:
-            L = 0
-        self._latency = L
-
-        samples = self._samples
-        n = len(samples)
-        total = n + L
-        self._total = total
-        capture = np.zeros(total, dtype=np.float32)
-        self._capture = capture
+        if self._samples is not None:
+            # Not trimmed by the round trip: the NAM trainer finds the delay from the clicks in the sweep.
+            self._capture = np.zeros(len(self._samples), dtype=np.float32)
 
         @client.set_process_callback
         def process(frames: int) -> None:
-            pos = self._pos
+            pedal = in2.get_array()  # type: ignore[attr-defined]
+            if self._settle(pedal):
+                if out is not None:
+                    out.get_array()[:] = 0.0  # type: ignore[attr-defined]
+                return
+            guitar = in1.get_array()  # type: ignore[attr-defined]
+            self._measure(guitar, pedal)
+            if out is not None:
+                self._play(out.get_array(), pedal)  # type: ignore[attr-defined]
+            self._check_cycle(client.last_frame_time, client.frames_since_cycle_start, frames)
 
-            # ── playback — reamp signal then silence for L extra frames ────────
-            out_buf: npt.NDArray[np.float32] = out_port.get_array()  # type: ignore[attr-defined]
-            play_remain = n - pos
-            if play_remain > 0:
-                take = min(frames, play_remain)
-                out_buf[:take] = samples[pos : pos + take]
-                if take < frames:
-                    out_buf[take:] = 0.0
-            else:
-                out_buf[:] = 0.0
-
-            # ── capture — record for n + L frames ─────────────────────────────
-            in_buf: npt.NDArray[np.float32] = in_port.get_array()  # type: ignore[attr-defined]
-            cap_remain = total - pos
-            if cap_remain > 0:
-                take = min(frames, cap_remain)
-                capture[pos : pos + take] = in_buf[:take]
-
-            # ── advance position ──────────────────────────────────────────────
-            new_pos = pos + frames
-            self._pos = new_pos
-
-            # ── level checks (peak without allocating a temp array) ───────────
-            out_peak = max(float(np.max(out_buf)), float(-np.min(out_buf)))
-            in_peak = max(float(np.max(in_buf)), float(-np.min(in_buf)))
-            if in_peak > self._acc_in:
-                self._acc_in = in_peak
-            if out_peak > self._acc_out:
-                self._acc_out = out_peak
-            self._acc_count += 1
-            if in_peak >= _CLIP_THRESHOLD and not self._clip_abort.is_set():
-                self._clip_abort.set()
-
-            # ── silence — input RMS persistently far below latency-aligned output RMS ──
-            # The input this callback was produced by output sent L frames ago; compare
-            # against that slice (zeros outside the played range = real output silence).
-            # Squared domain avoids sqrt: in_ss < out_ss·r²  ⟺  in_rms < out_rms·r (same /frames).
-            if not self._silence_abort.is_set():
-                lo = max(pos - self._latency, 0)
-                hi = min(pos - self._latency + frames, n)
-                out_seg = samples[lo:hi]
-                out_ss = float(np.dot(out_seg, out_seg)) if hi > lo else 0.0
-                if out_ss >= frames * _MIN_OUT_SS_FACTOR:
-                    in_ss = float(np.dot(in_buf, in_buf))
-                    if in_ss < out_ss * _SILENCE_RATIO_SQ:
-                        self._silent_frames += frames
-                        if self._silent_frames >= _SILENCE_ABORT_FRAMES:
-                            self._silence_abort.set()
-                    else:
-                        decay = int(frames * (_SILENCE_ABORT_FRAMES / _SILENCE_DECAY_FRAMES))
-                        self._silent_frames = max(0, self._silent_frames - decay)
-
-            # ── EOF ───────────────────────────────────────────────────────────
-            if new_pos >= total and not self._done.is_set():
-                self._done.set()
+        @client.set_shutdown_callback
+        def shutdown(_status: object, _reason: str) -> None:
+            self._shutdown.set()
+            self._done.set()
 
         client.activate()
-        client.connect(out_port, self._send_port)
-        client.connect(self._return_port, in_port)
+        client.connect(routing.IN1, in1)
+        client.connect(routing.IN2, in2)
+        if out is not None:
+            client.connect(out, routing.OUT2)
 
     def wait(self, timeout: float | None = None) -> bool:
-        """Block until EOF or *timeout* seconds.  Returns True on EOF."""
+        """Block until the end of the samples or `timeout` seconds. True at the end."""
         return self._done.wait(timeout=timeout)
 
     def stop(self) -> None:
-        if self._client is not None:
+        if self._client is None:
+            return
+        try:
+            self._client.deactivate()
+            self._client.close()
+        except Exception:
+            pass
+        self._client = None
+
+    # ── audio thread ──────────────────────────────────────────────────────────
+
+    def _settle(self, in2: npt.NDArray[np.float32]) -> bool:
+        if self._settling <= 0:
+            return False
+        self._settling -= len(in2)
+        self._offset += float(np.sum(in2)) / _SETTLE_FRAMES
+        return True
+
+    def _check_cycle(self, start: int, elapsed: int, frames: int) -> None:
+        """Notice a cycle we missed or finished late. JACK's xrun callback also reports other
+        clients being late, which does the recording no harm."""
+        missed = self._next_cycle is not None and start != self._next_cycle
+        if missed or elapsed >= frames:
+            self._dropped.set()
+        self._next_cycle = (start + frames) % 2**32
+
+    def _measure(self, in1: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
+        peak = _peak(in2)
+        self._peak_in1 = max(self._peak_in1, _peak(in1))
+        self._peak_in2 = max(self._peak_in2, peak)
+        self._max_in2 = max(self._max_in2, peak)
+        self._ran = True
+        if self._samples is not None and peak >= self._clip_level:
+            self._clipped.set()
+
+    def _play(self, out: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
+        samples, capture = self._samples, self._capture
+        assert samples is not None and capture is not None
+        pos, frames = self._pos, len(out)
+
+        take = max(0, min(frames, len(samples) - pos))
+        sent = samples[pos : pos + take]
+        out[:take] = sent
+        out[take:] = 0.0
+        capture[pos : pos + take] = in2[:take]
+        self._check_silence(sent, in2)
+
+        self._pos = pos + frames
+        if self._pos >= len(samples):
             self._done.set()
-            self._silence_abort.set()
-            try:
-                self._client.deactivate()
-            except Exception:
-                pass
-            try:
-                self._client.close()
-            except Exception:
-                pass
-            self._client = None
+
+    def _check_silence(self, sent: npt.NDArray[np.float32], in2: npt.NDArray[np.float32]) -> None:
+        frames = len(in2)
+        sent_ss = float(np.dot(sent, sent))
+        if sent_ss < frames * _MIN_OUT_MS:
+            return
+        in2_ss = float(np.dot(in2, in2)) - 2 * self._offset * float(np.sum(in2)) + frames * self._offset**2
+        if in2_ss >= sent_ss * self._silence_ratio_sq:
+            self._silent_frames = max(0, self._silent_frames - frames)
+            return
+        self._silent_frames += frames
+        if self._silent_frames >= _SILENCE_ABORT_FRAMES:
+            self._silent.set()
+
+    # ── results ───────────────────────────────────────────────────────────────
 
     @property
     def silence_detected(self) -> bool:
-        return self._silence_abort.is_set()
+        return self._silent.is_set()
 
     @property
     def clip_detected(self) -> bool:
-        return self._clip_abort.is_set()
+        return self._clipped.is_set()
 
-    def level_snapshot(self) -> tuple[float, float] | None:
-        """Return (max_in_peak, max_out_peak) since last call, or None if no data yet."""
-        if self._acc_count == 0:
+    @property
+    def dropped_out(self) -> bool:
+        return self._dropped.is_set()
+
+    @property
+    def lost_server(self) -> bool:
+        return self._shutdown.is_set()
+
+    @property
+    def in2_max(self) -> float:
+        return self._max_in2
+
+    @property
+    def seconds(self) -> float:
+        return self._pos / SAMPLE_RATE
+
+    def take_peaks(self) -> tuple[float, float] | None:
+        """(in1, in2) since the last call, or None if no audio ran."""
+        if not self._ran:
             return None
-        max_in = self._acc_in
-        max_out = self._acc_out
-        self._acc_in = 0.0
-        self._acc_out = 0.0
-        self._acc_count = 0
-        return max_in, max_out
+        peaks = self._peak_in1, self._peak_in2
+        self._peak_in1 = self._peak_in2 = 0.0
+        self._ran = False
+        return peaks
 
-    # ── output ────────────────────────────────────────────────────────────────
+    def noise_rms(self) -> float:
+        assert self._capture is not None, "nothing was recorded"
+        start, end = (int(s * SAMPLE_RATE) for s in _NOISE_SPAN_S)
+        quiet = self._capture[start:end]
+        # std, not RMS: the codec's constant offset is louder than the noise, and silent.
+        return float(np.std(quiet)) if len(quiet) else 0.0
 
     def write_wav(self, path: Path) -> None:
-        """Write latency-trimmed captured audio as a 24-bit / 48 kHz / mono WAV."""
-        assert self._capture is not None, "write_wav called before start()"
-        L = self._latency
-        end = min(self._pos, self._total)
-        start = min(L, end)
-        buf = self._capture[start:end]
+        """Write the recording as 24-bit / 48 kHz / mono."""
+        assert self._capture is not None, "nothing was recorded"
         # float32 → int32 left-shifted by 8, then extract bytes [1,2,3] for 24-bit
-        int32 = np.clip(buf * (2**31), -(2**31), 2**31 - 1).astype(np.int32)
+        int32 = np.clip(self._capture * (2**31), -(2**31), 2**31 - 1).astype(np.int32)
         raw = int32.view(np.uint8).reshape(-1, 4)[:, 1:].tobytes()
         with wave.open(str(path), "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(3)
-            wf.setframerate(_SAMPLE_RATE)
+            wf.setframerate(SAMPLE_RATE)
             wf.writeframes(raw)

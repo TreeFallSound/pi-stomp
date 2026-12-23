@@ -30,6 +30,7 @@ import pistomp.taptempo as taptempo
 from abc import ABC, abstractmethod
 from modalapi.external_midi import ExternalMidiManager, EXTERNAL_INSTANCE_ID
 from pistomp.input.sink import InputSink
+from pistomp.inputled import InputLed
 from pistomp.controller import ControlType, Controller, RoutingInfo
 from pistomp.config.model import (
     AnalogBinding,
@@ -73,7 +74,7 @@ class Hardware(ABC):
         self.encoders = []
         self.controllers: dict[str, Controller] = {}
         self.footswitches: list[Footswitch.Footswitch] = []
-        self.indicators = []
+        self.input_leds: tuple[InputLed, InputLed] | None = None
         self.debounce_map = None
         self.ledstrip = None
         self.taptempo = taptempo.TapTempo(None)
@@ -152,17 +153,15 @@ class Hardware(ABC):
         info = self.external_routing.get(controller)
         return info.port_name if info is not None else None
 
-    def poll_indicators(self):
-        for i in self.indicators:
-            i.refresh()
+    def show_input_peaks(self, peaks: tuple[float, float] | None, now: float) -> None:
+        if self.input_leds is None:
+            return
+        for led, peak in zip(self.input_leds, peaks or (None, None)):
+            led.update(peak, now)
 
     def recalibrateVU_gain(self, input_gain):
-        for i in self.indicators:
-            i.recalibrate_gain(input_gain)
-
-    def recalibrateVU_baseline(self, baseline):
-        for i in self.indicators:
-            i.recalibrate_baseline(baseline)
+        for led in self.input_leds or ():
+            led.set_clip_level(self.handler.audiocard.clip_dbfs(input_gain))
 
     def reinit(self, config: PedalboardConfig) -> None:
         self.config = config

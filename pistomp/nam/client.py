@@ -15,59 +15,84 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""NamCaptureClient: spawns pistomp.nam subprocess, reads level data from shared memory."""
+
+"""NamClient: spawns the pistomp.nam subprocess and reads its telemetry from shared memory."""
 
 from __future__ import annotations
 
 import ctypes
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import IntEnum
 
 from pistomp.process_client import AudioProcessClient
 
 
-class _NamFrame(ctypes.Structure):
+class Exit(IntEnum):
+    DONE = 0
+    SILENCE = 1
+    CLIPPED = 2
+    ERROR = 3
+    DROPPED_OUT = 4
+    CANCELLED = 5
+
+    @classmethod
+    def of(cls, returncode: int) -> Exit:
+        return next((code for code in cls if code == returncode), cls.ERROR)
+
+
+class NamFrame(ctypes.Structure):
     _fields_ = [
         ("seq", ctypes.c_uint32),
         ("valid", ctypes.c_uint32),
-        ("in_peak", ctypes.c_float),
-        ("out_peak", ctypes.c_float),
+        ("in1", ctypes.c_float),
+        ("in2", ctypes.c_float),
+        ("in2_max", ctypes.c_float),
+        ("noise", ctypes.c_float),
+        ("seconds", ctypes.c_float),
     ]
 
 
-class NamCaptureClient(AudioProcessClient):
-    """Subprocess-backed NAM capture session.
+@dataclass(frozen=True)
+class Reading:
+    """Linear levels. in1 and in2 are peaks since the last reading was published."""
 
-    The subprocess handles JACK client creation, audio I/O, WAV writing, and exits with:
-        0 = done (WAV written)
-        1 = silence detected
-        2 = clip detected
-        3 = error / exception
-        5 = aborted (partial WAV written)
-    """
+    in1: float
+    in2: float
+    in2_max: float  # over the whole run
+    noise: float  # RMS with the pedal idle; 0 until a recording completes
+    seconds: float
 
+
+class NamClient(AudioProcessClient):
     _module = "pistomp.nam"
-    _frame_type = _NamFrame
+    _frame_type = NamFrame
 
-    def start(self, reamp_wav: str, output_path: str, send_port: str, return_port: str) -> None:
-        self._spawn(reamp_wav, output_path, send_port, return_port)
+    def play(
+        self, wav: str, *, clip_dbfs: float, silence_db: float, spans: Sequence[tuple[float, float]] = (), out: str = ""
+    ) -> None:
+        """Play the sweep, or only some spans of it in seconds, while recording In2 to `out` if given."""
+        args = [f"--wav={wav}", f"--clip-dbfs={clip_dbfs}", f"--silence-db={silence_db}", f"--out={out}"]
+        args += [f"--span={start},{end}" for start, end in spans]
+        self._spawn(*args)
 
-    def stop(self) -> None:
-        self._terminate(timeout=10.0)
+    def listen(self) -> None:
+        """Measure the inputs until stopped."""
+        self._spawn()
 
-    def level_snapshot(self) -> tuple[float, float] | None:
-        """Return (in_peak, out_peak) max since last subprocess display-thread write, or None."""
+    def stop(self) -> int | None:
+        return self._terminate(timeout=5.0)
+
+    def reading(self) -> Reading | None:
         frame = self._frame
-        if not isinstance(frame, _NamFrame):
+        if not isinstance(frame, NamFrame):
             return None
         for _ in range(8):
-            s1 = frame.seq
-            if s1 & 1:
+            seq = frame.seq
+            if seq & 1:
                 continue
-            if not frame.valid:
-                if frame.seq == s1:
-                    return None
-                continue
-            in_peak = frame.in_peak
-            out_peak = frame.out_peak
-            if frame.seq == s1:
-                return in_peak, out_peak
+            valid = frame.valid
+            reading = Reading(frame.in1, frame.in2, frame.in2_max, frame.noise, frame.seconds)
+            if frame.seq == seq:
+                return reading if valid else None
         return None

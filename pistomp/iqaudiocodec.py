@@ -32,6 +32,12 @@ class IQaudioCodec(audiocard.Audiocard):
         self.bypass_right = False
         self._init_bypass()
 
+    def clip_dbfs(self, input_gain: float) -> float:
+        # From loopback measurements of 1% distortion, with the Mixin PGA at -1.5 dB and the ADC
+        # at -0.75 dB as shipped. The input stage overloads ahead of its gain control, so below
+        # -5 dB the signal clips short of full scale by however much more the gain takes off.
+        return min(-0.2, input_gain + 5.0)
+
     def _init_bypass(self):
         self.bypass_left = not self.get_switch_parameter("Mixout Left DAC Left")
         self.bypass_right = not self.get_switch_parameter("Mixout Right DAC Right")

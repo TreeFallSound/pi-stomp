@@ -130,6 +130,7 @@ from pistomp.input.event import (
 from pistomp.tuner import TunerPanel, TunerSourceFactory
 from pistomp.tuner.client import TunerClient
 from pistomp.tuner.engine import TunerBackend, TunerEngine
+from pistomp.inputmeter.client import InputMeterClient
 from pistomp.metronome.service import Metronome
 from rtmidi.midiconstants import CONTROL_CHANGE
 from pathlib import Path
@@ -239,6 +240,7 @@ class Modhandler(Handler):
         self._tuner_muted: bool = False
 
         self.metronome = Metronome(self.settings, on_change=self._on_metronome_change)
+        self._input_meter: InputMeterClient | None = None
 
         # Callback function map.  Key is the user specified name, value is function from this handler
         # Used for calling handler callbacks pointed to by names which may be user set in the config file
@@ -279,6 +281,9 @@ class Modhandler(Handler):
             self._hardware.cleanup()
         self.external_midi.close()
         self.metronome.stop()
+        if self._input_meter is not None:
+            self._input_meter.stop()
+            self._input_meter = None
         self.ws_bridge.stop()
         logging.info("WebSocket bridge stopped")
         self.ethernet_manager.shutdown()
@@ -644,8 +649,8 @@ class Modhandler(Handler):
         self.chord_helper.poll()
 
     def poll_indicators(self):
-        if self.hardware:
-            self.hardware.poll_indicators()
+        if self._input_meter is not None:
+            self.hardware.show_input_peaks(self._input_meter.read(), time.monotonic())
         if self._lcd is not None:
             self.lcd.refresh_footswitch_leds()
 
@@ -1218,10 +1223,14 @@ class Modhandler(Handler):
         # Pop non-persisting panels above the first persister (e.g. a parameter
         # dialog or plugin panel is dismissed; the tuner survives).
         pstack = self.lcd.pstack
+        notices: list[str] = []
         while pstack.current is not None:
             top = pstack.current
             if top.should_persist_on_board_change():
                 break
+            notice = top.board_change_notice()
+            if notice is not None:
+                notices.append(notice)
             pstack.pop_panel(top)
 
         # Cleanup all previous blend modes if active
@@ -1319,6 +1328,9 @@ class Modhandler(Handler):
         # Caught up with mod-ui.
         self._is_pedalboard_loading = False
         self.hardware.sync_analog_controls()
+
+        for notice in notices:
+            self.lcd.draw_message_dialog(notice, title="Board changed")
 
     def bind_current_pedalboard(self):
         # "current" being the pedalboard mod-host says is current
@@ -1911,21 +1923,16 @@ class Modhandler(Handler):
     def change_bypass_preference(self, pref):
         self.settings.set_setting(Token.BYPASS, pref)
 
-    def system_menu_vu_calibration(self, arg):
-        value = self.settings.get_setting("analogVU.adc_baseline")
-        self.lcd.draw_vu_calibration_dialog("analogVU.adc_baseline", value, commit_callback=self.settings_file_commit)
-
     def start_audio_services(self) -> None:
         """Start background audio subprocesses. Call once after full handler init."""
         self.metronome.start()
+        if self.hardware.input_leds is not None:
+            self._input_meter = InputMeterClient()
+            self._input_meter.start()
 
     def _on_metronome_change(self) -> None:
         if self._lcd is not None:
             self._lcd.update_audio_midi_tile()
-
-    def settings_file_commit(self, symbol, value):
-        self.settings.set_setting(symbol, value)
-        self.hardware.recalibrateVU_baseline(value)
 
     def audio_parameter_commit(self, symbol, value):
         self.audiocard.set_volume_parameter(symbol, value)
@@ -2079,11 +2086,12 @@ class Modhandler(Handler):
     # ── NAM capture ───────────────────────────────────────────────────────────
 
     def _mount_nam_capture_panel(self) -> None:
-        from pistomp.nam.panel import _REAMP_WAV, NamCapturePanel
+        from pistomp.nam.engine import REAMP_WAV
+        from pistomp.nam.panel import NamCapturePanel
 
-        if not _REAMP_WAV.exists():
+        if not REAMP_WAV.exists():
             self.lcd.draw_message_dialog(
-                f"Reamp WAV not found:\n{_REAMP_WAV}\n\n"
+                f"Reamp WAV not found:\n{REAMP_WAV}\n\n"
                 "Download T3K-sweep-v3.wav from the NAM trainer and place it there.",
                 title="NAM Capture Unavailable",
             )
@@ -2099,7 +2107,7 @@ class Modhandler(Handler):
     def _dismiss_nam_capture(self) -> None:
         from pistomp.nam.panel import NamCapturePanel
 
-        # pop_panel → auto_destroy → panel.destroy() → engine.stop()
+        # pop_panel → auto_destroy → panel.destroy() → engine.close()
         panel = self.lcd.pstack.find_panel_type(NamCapturePanel)
         if panel is not None:
             self.lcd.pstack.pop_panel(panel)

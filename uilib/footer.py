@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing_extensions import override
 
 from uilib.box import Box
-from uilib.config import Config
+from uilib.config import Config, FontName
 from uilib.misc import get_text_size
 from uilib.text import Button
 from uilib.widget import Widget
@@ -63,7 +63,13 @@ class FooterRule(Widget):
 
 
 def build_footer(
-    *, parent: Widget, width: int, bottom: int, slots: Sequence[FooterSlot], rule: bool = False
+    *,
+    parent: Widget,
+    width: int,
+    bottom: int,
+    slots: Sequence[FooterSlot],
+    rule: bool = False,
+    font_name: FontName = "small",
 ) -> list[Button]:
     """Callers add the buttons to the selection list."""
     y = button_top(bottom)
@@ -71,7 +77,7 @@ def build_footer(
         FooterRule(width=width, btn_y=y, parent=parent)
     columns = sum(1 if slot is None else slot.span for slot in slots)
     col_w = (width - FOOTER_GAP * (columns + 1)) // columns
-    font = Config().get_font("small")
+    font = Config().get_font(font_name)
     _, text_h = get_text_size("Close", font)
     v_margin = max(0, (FOOTER_H - text_h) // 2)
     buttons = []

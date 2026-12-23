@@ -32,12 +32,10 @@ Debian revision (X.Y.Z-1, -2, ...) for a change with no user-visible notes, such
 as a Depends bump. `sync` rewrites the newest release's X.Y.Z-0 entry from its
 CHANGELOG.md section, in place.
 
-Merging to main publishes nothing. CI on main tags each new release vX.Y.Z and
-each pre-release vX.Y.Z-pre.N, on the main commit that added its version; a
-revision gets no tag, since v* tags name app versions for `git describe`. The
-release happens when pi-gen-pistomp pins it:
-
-    ./scripts/update-submodules.sh debpkgs/pi-stomp v3.4.3
+Merging a new version to main releases it: CI there has pi-gen-pistomp build and
+publish the main commit that added the version. CI also tags that commit vX.Y.Z,
+or vX.Y.Z-pre.N for a pre-release; a revision gets no tag, since v* tags name app
+versions for `git describe`.
 """
 
 from __future__ import annotations
@@ -62,7 +60,6 @@ UV_LOCK = ROOT / "uv.lock"
 
 PACKAGE = "pi-stomp"
 UNRELEASED = "Unreleased"
-PIN = "./scripts/update-submodules.sh debpkgs/pi-stomp {ref}"
 WIDTH = 80
 
 _SECTION = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$")
@@ -396,13 +393,8 @@ def tag() -> str | None:
 
 
 def _next_steps(version: str) -> str:
-    name = DebVersion.parse(version).tag
-    if name is None:
-        return (
-            "Merge this. A revision gets no tag; to release it, pin the main commit it lands as:\n"
-            f"    {PIN.format(ref='<sha>')}"
-        )
-    return f"Merge this; CI on main tags {name}. Then release it from pi-gen-pistomp:\n    {PIN.format(ref=name)}"
+    who = "testers" if DebVersion.parse(version).pre is not None else "every pedal"
+    return f"Merging this to main releases {version} to {who}."
 
 
 def main(argv: list[str] | None = None) -> int:
