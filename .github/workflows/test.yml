@@ -89,7 +89,7 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           dpkg-buildpackage -b -us -uc
-          mkdir deb && mv ../*.deb deb/
+          mkdir deb && mv ../pi-stomp_*.deb deb/
           dpkg-deb --info deb/*.deb
 
       - uses: actions/upload-artifact@v4
