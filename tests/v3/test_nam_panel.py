@@ -10,6 +10,7 @@ import pytest
 from common import token as Token
 from pistomp.nam.engine import CaptureState
 from pistomp.nam.panel import NamCapturePanel
+from tests.v3.nav_helpers import nav_click, nav_step
 
 
 @pytest.fixture(autouse=True)
@@ -29,10 +30,6 @@ def _no_jack(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def _hear(handler, first: float, second: float) -> None:
-    handler.hardware.show_input_peaks((first, second), 0.0)
-
-
 class _FakeEngine:
     """Stand-in for NamCaptureEngine that lets tests control state/progress."""
 
@@ -41,7 +38,8 @@ class _FakeEngine:
         self._progress = progress
         self.started: list[str] = []
         self.stopped = False
-        self.aborted_error: str | None = None
+        self.clip_dbfs: float | None = None
+        self.levels: tuple[float, float] | None = None
 
     @property
     def state(self) -> CaptureState:
@@ -49,13 +47,7 @@ class _FakeEngine:
 
     @property
     def error(self) -> str | None:
-        if self.aborted_error is not None:
-            return self.aborted_error
         return "Reduce amp output" if self._state == CaptureState.FAILED else None
-
-    def abort_with_error(self, msg: str) -> None:
-        self.aborted_error = msg
-        self._state = CaptureState.FAILED
 
     @property
     def output_path(self) -> Path | None:
@@ -76,7 +68,8 @@ class _FakeEngine:
     def progress(self) -> float:
         return self._progress
 
-    def start(self, name: str) -> None:
+    def start(self, name: str, clip_dbfs: float) -> None:
+        self.clip_dbfs = clip_dbfs
         self.started.append(name)
         self._state = CaptureState.CAPTURING
 
@@ -89,7 +82,7 @@ class _FakeEngine:
             self._state = CaptureState.IDLE
 
     def level_snapshot_db(self) -> tuple[float, float] | None:
-        return None
+        return self.levels
 
     def set_state(self, state: CaptureState, progress: float = 0.0) -> None:
         self._state = state
@@ -162,15 +155,44 @@ class TestNamPanelLifecycle:
         panel._btn_start.action()
         assert "capture" in engine.started
 
-    def test_abort_button_shows_dialog_when_parented(self, v3_system):
-        # With no parent (tests), _on_abort falls through to immediate abort.
-        # Parented case is exercised by the integration flow below.
+    def test_only_a_nav_longpress_cancels(self, v3_system):
+        handler = v3_system.handler
         engine = _FakeEngine(CaptureState.CAPTURING)
         panel = _make_panel(engine)
+        handler.lcd.pstack.push_panel(panel)
         panel.tick()
-        # Direct call to confirmed path (dialog tested via integration)
-        panel._on_confirmed_abort()
+        nav_click(handler)
+        assert engine.state == CaptureState.CAPTURING
+        nav_click(handler, long=True)
         assert engine.stopped
+        assert engine.state == CaptureState.IDLE
+
+    def test_nothing_reaches_the_lcd_while_recording(self, v3_system, fake_lcd):
+        handler = v3_system.handler
+        engine = _FakeEngine(CaptureState.CAPTURING)
+        engine.levels = (-12.0, -6.0)
+        panel = _make_panel(engine)
+        handler.lcd.pstack.push_panel(panel)
+        panel.tick()
+        handler.poll_lcd_updates()
+        drawn = len(fake_lcd.frames)
+        for i in range(200):
+            engine.set_state(CaptureState.CAPTURING, progress=i / 200)
+            engine.levels = (-i / 4, -i / 8)
+            nav_step(handler, 1 if i % 2 else -1)
+            nav_click(handler)
+            panel.tick()
+            handler.poll_lcd_updates()
+        assert len(fake_lcd.frames) == drawn
+
+    @pytest.mark.parametrize("gain, clips_at", [(0.0, -0.2), (-10.5, -5.5)])
+    def test_clip_level_follows_input_gain(self, v3_system, gain, clips_at):
+        engine = _FakeEngine(CaptureState.IDLE)
+        panel = _make_panel(engine)
+        panel._handler = v3_system.handler
+        panel._handler.audiocard.get_volume_parameter.return_value = gain
+        panel._on_start()
+        assert engine.clip_dbfs == pytest.approx(clips_at)
 
     def test_abort_noop_when_idle(self, v3_system):
         engine = _FakeEngine(CaptureState.IDLE)
@@ -240,15 +262,6 @@ class TestNamPanelLifecycle:
         v3_system.handler.lcd.pstack.pop_panel(panel)  # auto_destroy → destroy()
         assert engine.stopped
 
-    def test_analog_clipping_aborts_engine(self, v3_system):
-        engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(engine)
-        panel._handler = v3_system.handler
-        _hear(v3_system.handler, 0.0, 1.0)
-        panel.tick()
-        assert engine._state == CaptureState.FAILED
-        assert engine.aborted_error == "Analog clipping: lower amp output"
-
     def test_zero_db_levels_survive_opening_and_closing(self, v3_system):
         handler = v3_system.handler
         handler.audiocard.get_volume_parameter.return_value = 0.0
@@ -267,24 +280,6 @@ class TestNamPanelLifecycle:
             handler.lcd.pstack.pop_panel(panel)
             assert [c.args[1] for c in commit.call_args_list] == [0.0, 0.0]
 
-    def test_hot_but_clean_does_not_abort(self, v3_system):
-        engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(engine)
-        panel._handler = v3_system.handler
-        _hear(v3_system.handler, 0.0, 0.9)
-        for _ in range(20):
-            panel.tick()
-        assert engine._state == CaptureState.CAPTURING
-
-    def test_overload_on_the_other_input_does_not_abort(self, v3_system):
-        engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(engine)
-        panel._handler = v3_system.handler
-        _hear(v3_system.handler, 1.0, 0.0)
-        for _ in range(20):
-            panel.tick()
-        assert engine._state == CaptureState.CAPTURING
-
 
 class TestCaptureSessionSilence:
     def test_silence_decay(self):
@@ -292,7 +287,7 @@ class TestCaptureSessionSilence:
         from pistomp.nam.capture_session import CaptureSession
 
         samples = np.ones(48000, dtype=np.float32)
-        session = CaptureSession(samples, "out", "in")
+        session = CaptureSession(samples, "out", "in", clip_dbfs=-0.2)
         # Verify initial state
         assert session._silent_frames == 0
         session._silent_frames = 24000

@@ -27,7 +27,6 @@ import numpy as np
 import numpy.typing as npt
 
 _SAMPLE_RATE = 48000
-_CLIP_THRESHOLD = 0.99  # float32 full-scale; any peak above → abort
 _SILENCE_RATIO_SQ = 10 ** (-15 / 10)  # input RMS this far (−15 dB) below latency-aligned output RMS = a silent period
 _SILENCE_ABORT_FRAMES = _SAMPLE_RATE * 2  # 2 s of accumulated silent periods → abort
 _SILENCE_DECAY_FRAMES = _SAMPLE_RATE * 2  # 2 s of non-silent input clears accumulated silent frames
@@ -43,12 +42,14 @@ class CaptureSession:
         send_port: str,
         return_port: str,
         *,
+        clip_dbfs: float,
         name: str = "pistomp-nam",
     ) -> None:
         self._samples = samples
         self._send_port = send_port
         self._return_port = return_port
         self._client_name = name
+        self._clip_level = 10 ** (clip_dbfs / 20)  # any peak above → abort
 
         self._capture: npt.NDArray[np.float32] | None = None
         self._latency: int = 0  # frames; set in start() after JACK query
@@ -133,7 +134,7 @@ class CaptureSession:
             if out_peak > self._acc_out:
                 self._acc_out = out_peak
             self._acc_count += 1
-            if in_peak >= _CLIP_THRESHOLD and not self._clip_abort.is_set():
+            if in_peak >= self._clip_level and not self._clip_abort.is_set():
                 self._clip_abort.set()
 
             # ── silence — input RMS persistently far below latency-aligned output RMS ──

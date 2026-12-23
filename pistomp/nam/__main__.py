@@ -17,7 +17,7 @@
 
 """NAM capture subprocess entry point.
 
-Usage: python -m pistomp.nam <shm_name> <reamp_wav> <output_path> <send_port> <return_port>
+Usage: python -m pistomp.nam <shm_name> <reamp_wav> <output_path> <send_port> <return_port> <clip_dbfs>
 
 Exit codes:
     0  done, WAV written to output_path
@@ -72,9 +72,9 @@ def _level_writer(session: CaptureSession, frame: _NamFrame, stop: threading.Eve
 
 
 def main() -> None:
-    if len(sys.argv) < 6:
+    if len(sys.argv) < 7:
         print(
-            f"Usage: {sys.argv[0]} <shm_name> <reamp_wav> <output_path> <send_port> <return_port>",
+            f"Usage: {sys.argv[0]} <shm_name> <reamp_wav> <output_path> <send_port> <return_port> <clip_dbfs>",
             file=sys.stderr,
         )
         sys.exit(3)
@@ -84,6 +84,7 @@ def main() -> None:
     output_path = Path(sys.argv[3])
     send_port = sys.argv[4]
     return_port = sys.argv[5]
+    clip_dbfs = float(sys.argv[6])
 
     signal.signal(signal.SIGTERM, _on_sigterm)
 
@@ -99,7 +100,7 @@ def main() -> None:
             print(f"Failed to load reamp WAV: {exc}", file=sys.stderr)
             sys.exit(3)
 
-        session = CaptureSession(samples, send_port, return_port)
+        session = CaptureSession(samples, send_port, return_port, clip_dbfs=clip_dbfs)
         stop_writer = threading.Event()
         writer = threading.Thread(target=_level_writer, args=(session, frame, stop_writer), daemon=True)
 

@@ -66,7 +66,7 @@ def test_gain_change_moves_the_clip_point() -> None:
     led, _ = _led()
     led.set_input_gain(-9.0)
     led.update(_amp(-3.5), 0.0)
-    assert led.clipped
+    assert led.state is InputState.CLIPPED
 
 
 def test_one_clipped_period_stays_red_then_falls_to_the_current_level() -> None:

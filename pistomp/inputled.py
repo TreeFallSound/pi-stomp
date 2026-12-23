@@ -32,6 +32,11 @@ SIGNAL_DBFS = -33.6
 HOLD_S = 0.5
 
 
+def clip_dbfs(input_gain: float) -> float:
+    """Level in JACK at which the input clips, for an Input Gain in dB."""
+    return min(CLIP_DBFS, input_gain - MIN_HEADROOM_GAIN_DB)
+
+
 class InputState(IntEnum):
     OFF = 0
     SIGNAL = 1
@@ -53,11 +58,7 @@ class InputLed:
         self.set_input_gain(input_gain)
 
     def set_input_gain(self, input_gain: float) -> None:
-        self._clip_dbfs = min(CLIP_DBFS, input_gain - MIN_HEADROOM_GAIN_DB)
-
-    @property
-    def clipped(self) -> bool:
-        return self.state is InputState.CLIPPED
+        self._clip_dbfs = clip_dbfs(input_gain)
 
     def _classify(self, peak: float) -> InputState:
         level = 20 * math.log10(peak) if peak > 0 else -math.inf

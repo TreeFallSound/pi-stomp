@@ -32,14 +32,16 @@ Two distinct layouts:
   │ [ Close ]                         [ Start ]   │
   └───────────────────────────────────────────────┘
 
-  CAPTURE VIEW (CAPTURING / DONE / FAILED / ABORTED)
+  While CAPTURING the screen is static text: LCD writes are audible at the input.
+
+  RESULT VIEW (DONE / FAILED / ABORTED)
   ┌─ ● NAM Capture              my-fender-clean ──┐
   │  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░  │
   │  0:52                                  −1:18  │
   │                                               │
   │ OUT ████████████░░░░░░  -9.1dB                │
   │  IN ████████████████░░  -3.1dB                │
-  │                              [ Abort ]        │
+  │ [ Back ]                        [ Retry ]     │
   └───────────────────────────────────────────────┘
 
 Levels freeze on failure (FAILED/ABORTED) so the screen serves as a
@@ -51,7 +53,6 @@ adjusts silently).
 from __future__ import annotations
 
 import math
-import time
 from pathlib import Path
 from typing import Callable
 
@@ -60,7 +61,7 @@ from uilib.config import Config
 from uilib.arc_dial import ArcDialWidget, DialVariant
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.label import Label
-from uilib.misc import TextHAlign, get_text_bbox, get_text_size
+from uilib.misc import InputEvent, TextHAlign, get_text_bbox, get_text_size
 from uilib.paint import PaintContext
 from uilib.progress_bar import ProgressBarWidget, fmt_time
 from uilib.pygame_init import font as _make_font
@@ -84,6 +85,7 @@ from common.parameter import Parameter, PortInfo, Symbol
 from uilib.panel import Panel
 from pistomp.input.dispatch import Selectable, fire, resolve_local
 from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent
+from pistomp.inputled import clip_dbfs
 from pistomp.nam import routing
 from pistomp.nam.engine import CaptureState, NamCaptureEngine
 from pistomp.nam.wavio import wav_duration
@@ -153,9 +155,6 @@ _KNOB_ARC_FG = (195, 135, 40)  # amber — filled arc
 _KNOB_ARC_BG = (38, 30, 14)  # dim warm dark — empty arc track
 _KNOB_LABEL_FG = (115, 115, 125)
 _KNOB_VALUE_FG = (175, 175, 195)
-
-# Mute button active state
-_BTN_MUTE_ACTIVE_COLOR: tuple[int, int, int] = (140, 50, 0)
 
 # Misc
 _DIM = (75, 75, 82)
@@ -318,6 +317,15 @@ class StatusLed(Widget):
         ctx.draw_ellipse(ctx.bounds, fill=color)
 
 
+class CancelNotice(Button):
+    """The only selectable while recording. Ignores NAV turns, which would redraw it."""
+
+    def input_event(self, event: InputEvent) -> bool:
+        if event == InputEvent.LONG_CLICK:
+            return super().input_event(event)
+        return True
+
+
 # ── Main panel ────────────────────────────────────────────────────────────────
 
 
@@ -336,14 +344,9 @@ class NamCapturePanel(Panel):
         self._handler = handler
         self._engine = self._create_engine(output_dir, reamp_wav)
         self._last_state = CaptureState.IDLE
-        self._last_blink: float = 0.0
-        self._last_tick: float | None = None
-        self._meter_tick: int = 0
         self._in_capture_view: bool = False
-        self._pending_path_shown: bool = False
         self._duration = wav_duration(reamp_wav)
         self._max_out_db: float = 0  # works for the sweep file we have
-        self._muted: bool = False
         self._gain_val: float = -10.0
         self._vol_val: float = -3.0
         self._saved_gain: float | None = None
@@ -480,20 +483,26 @@ class NamCapturePanel(Panel):
         )
         self._btn_capture_right = Button(
             box=Box.xywh(_BTN_X_ACTION, _BTN_Y, _BTN_W, _BTN_H),
-            text="Abort",
+            text="Restart",
+            font=font,
+            outline_radius=4,
+            parent=self,
+            action=lambda *_: self._on_start(),
+        )
+        self._recording_lbl = Label(0, _H // 2 - 20, title_font, parent=self)
+        recording = f"Recording ({fmt_time(self._duration)})"
+        self._recording_lbl.set_text(recording, (255, 255, 255), x=_centred_x(recording, title_font, _W))
+        self._cancel_notice = CancelNotice(
+            box=Box.xywh(_BTN_GAP, _BTN_Y, _W - 2 * _BTN_GAP, _BTN_H),
+            text="Long-press NAV to cancel",
             font=font,
             outline_radius=4,
             parent=self,
             action=lambda *_: self._on_abort(),
         )
-        self._btn_mute = Button(
-            box=Box.xywh(_BTN_X_CLOSE, _BTN_Y, _BTN_W, _BTN_H),
-            text="Mute",
-            font=font,
-            outline_radius=4,
-            parent=self,
-            action=lambda *_: self._toggle_mute(),
-        )
+        # LCD writes leak into the input, so nothing here may change while recording.
+        self._recording_group = [self._recording_lbl, self._cancel_notice]
+        self._live_group = [self._status_led, self._reel, self._meter_out, self._meter_in]
 
         # Full-width "Saved as …" button shown only in DONE state
         self._btn_done = Button(
@@ -514,10 +523,10 @@ class NamCapturePanel(Panel):
             self._meter_out,
             self._meter_in,
             self._error_lbl,
-            self._btn_mute,
             self._btn_capture_close,
             self._btn_capture_right,
             self._btn_done,
+            *self._recording_group,
         ]
 
         # Initially hide the whole capture group
@@ -663,63 +672,20 @@ class NamCapturePanel(Panel):
 
     # ── Polling ───────────────────────────────────────────────────────────────
 
-    # Meters are the only content that changes every tick; coalesce them into
-    # one SPI transfer. LED and progress bar refresh themselves when they change.
-    _METER_ANIM_BOX = Box.xywh(0, _METER_OUT_Y, _W, _METER_IN_Y + _METER_H - _METER_OUT_Y)
-
     def tick(self) -> None:
-        now = time.monotonic()
-        dt = 0.0 if self._last_tick is None else now - self._last_tick
-        self._last_tick = now
-
         state = self._engine.state
-
-        self._tick_body(now, dt, state)
-
-    def _tick_body(self, now: float, dt: float, state: CaptureState) -> None:
         if state != self._last_state:
             self._apply_state(state)
             self._last_state = state
 
         if state == CaptureState.CAPTURING:
-            if not self._pending_path_shown:
-                pending = self._engine.pending_path
-                if pending is not None:
-                    self._update_cap_name_label(pending.name)
-                    self._pending_path_shown = True
-
-            self._reel.advance_rotation(dt)
+            # Hidden while recording; these are what the result screen shows.
             self._reel.set_progress(self._engine.progress())
-
-            # Analog overload ahead of the codec's gain never reaches full scale in JACK.
-            if self._handler is not None:
-                hw = self._handler.hardware
-                if hw is not None:
-                    if hw.input_leds is not None and hw.input_leds[1].clipped:
-                        self._engine.abort_with_error("Analog clipping: lower amp output")
-                        return
-
             snap = self._engine.level_snapshot_db()
             if snap is not None:
                 in_db, out_db = snap
                 self._meter_in.set_level(in_db)
-                self._meter_in.set_clip(in_db > -1.0)
                 self._meter_out.set_level(out_db)
-            else:
-                self._meter_in.set_level(None)
-                self._meter_out.set_level(None)
-
-            if now - self._last_blink >= 1.0:
-                self._last_blink = now
-                self._status_led.flash()
-            else:
-                self._status_led.decay_step(dt)
-
-            self._meter_tick += 1
-            if self._meter_tick >= 10:
-                self._meter_tick = 0
-                self._meter_out.refresh()
-                self._meter_in.refresh()
 
     # ── Private ───────────────────────────────────────────────────────────────
 
@@ -733,51 +699,18 @@ class NamCapturePanel(Panel):
             return
         name = self._name_btn.text or "capture"
         self._update_cap_name_label(name)
-        self._pending_path_shown = False
-        self._engine.start(name)
+        gain = self._gain_val
+        if self._handler is not None:
+            # The codec rounds to its own steps, which moves the clip point.
+            gain = self._handler.audiocard.get_volume_parameter(self._handler.audiocard.CAPTURE_VOLUME)
+        self._engine.start(name, clip_dbfs(gain))
 
     def _on_abort(self) -> None:
-        """Show a confirmation dialog before aborting."""
+        """Abort the running capture and return to IDLE setup view."""
         if self._engine.state != CaptureState.CAPTURING:
             return
-        if self.parent is None:
-            # No display (e.g. unit tests) — abort immediately.
-            self._on_confirmed_abort()
-            return
-        from uilib.dialog import ConfirmDialog
-
-        d = ConfirmDialog(
-            self.parent,
-            message="Discard this recording?",
-            title="Abort Capture",
-            on_confirm=self._on_confirmed_abort,
-            confirm_text="Abort",
-            cancel_text="Cancel",
-        )
-        try:
-            self.parent.push_panel(d)  # type: ignore[attr-defined]
-        except AttributeError:
-            self._on_confirmed_abort()
-
-    def _on_confirmed_abort(self) -> None:
-        """Abort the running capture and return to IDLE setup view."""
         self._engine.stop()
         self._engine.reset()
-
-    def _toggle_mute(self) -> None:
-        self._muted = not self._muted
-        if self._muted:
-            routing.disconnect_monitor()
-        else:
-            routing.connect_monitor()
-        self._btn_mute.set_background(_BTN_MUTE_ACTIVE_COLOR if self._muted else (0, 0, 0))
-        self._btn_mute.refresh()
-
-    def _unmute(self) -> None:
-        if self._muted:
-            self._muted = False
-            routing.connect_monitor()
-            self._btn_mute.set_background((0, 0, 0))
 
     def _on_reset(self) -> None:
         """Return to IDLE (setup view) from FAILED or ABORTED."""
@@ -817,10 +750,8 @@ class NamCapturePanel(Panel):
         # Reel
         if state == CaptureState.DONE:
             self._reel.set_done()
-            self._unmute()
         elif state in (CaptureState.FAILED, CaptureState.ABORTED):
             self._reel.freeze()
-            self._unmute()
 
         # Error label — single short line, centred
         if state == CaptureState.FAILED:
@@ -834,18 +765,19 @@ class NamCapturePanel(Panel):
             self._error_lbl.hide(refresh=False)
 
         # Buttons — rebuild sel list for capture view
-        for w in (self._btn_mute, self._btn_capture_close, self._btn_capture_right, self._btn_done):
+        for w in (self._cancel_notice, self._btn_capture_close, self._btn_capture_right, self._btn_done):
             if w in self.sel_list:
                 self.del_sel_widget(w)
             w.hide(refresh=False)
 
-        if state == CaptureState.CAPTURING:
-            self._btn_mute.show(refresh=False)
-            self.add_sel_widget(self._btn_mute)
-            self._btn_capture_right.set_text("Abort")
-            self._btn_capture_right.set_action(lambda *_: self._on_abort())
-            self._btn_capture_right.show(refresh=False)
-            self.add_sel_widget(self._btn_capture_right)
+        recording = state == CaptureState.CAPTURING
+        for w in self._live_group:
+            w.hide(refresh=False) if recording else w.show(refresh=False)
+        for w in self._recording_group:
+            w.show(refresh=False) if recording else w.hide(refresh=False)
+
+        if recording:
+            self.add_sel_widget(self._cancel_notice)
 
         elif state == CaptureState.DONE:
             path = self._engine.output_path
@@ -889,7 +821,7 @@ class NamCapturePanel(Panel):
         self._in_capture_view = True
 
     def _switch_to_setup_view(self) -> None:
-        for w in (self._btn_capture_close, self._btn_capture_right, self._btn_done):
+        for w in (self._cancel_notice, self._btn_capture_close, self._btn_capture_right, self._btn_done):
             if w in self.sel_list:
                 self.del_sel_widget(w)
         for w in self._capture_group:

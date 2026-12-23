@@ -47,8 +47,8 @@ class NamCaptureClient(AudioProcessClient):
     _module = "pistomp.nam"
     _frame_type = _NamFrame
 
-    def start(self, reamp_wav: str, output_path: str, send_port: str, return_port: str) -> None:
-        self._spawn(reamp_wav, output_path, send_port, return_port)
+    def start(self, reamp_wav: str, output_path: str, send_port: str, return_port: str, clip_dbfs: float) -> None:
+        self._spawn(reamp_wav, output_path, send_port, return_port, repr(clip_dbfs))
 
     def stop(self) -> None:
         self._terminate(timeout=10.0)
