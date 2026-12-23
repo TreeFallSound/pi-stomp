@@ -25,25 +25,12 @@ INDEX_MASK = 0xFFFFFFFF
 
 
 class PeakFrame(ctypes.Structure):
+    """Written by inputmeter.c, which must agree on this layout."""
+
     _fields_ = [
         ("write_index", ctypes.c_uint32),
         ("peaks", ctypes.c_float * (SLOTS * INPUTS)),
     ]
-
-
-class PeakWriter:
-    """Runs in the JACK callback."""
-
-    def __init__(self, frame: PeakFrame) -> None:
-        self._frame = frame
-
-    def write(self, first: float, second: float) -> None:
-        f = self._frame
-        w = f.write_index
-        slot = (w % SLOTS) * INPUTS
-        f.peaks[slot] = first
-        f.peaks[slot + 1] = second
-        f.write_index = (w + 1) & INDEX_MASK
 
 
 class PeakReader:

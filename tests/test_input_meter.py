@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import numpy as np
 import pytest
 
 from pistomp.inputled import HOLD_S, InputLed, InputState
-from pistomp.inputmeter.__main__ import peak
 from pistomp.inputmeter.client import RETRY_S, InputMeterClient
-from pistomp.inputmeter.ring import INDEX_MASK, SLOTS, PeakFrame, PeakReader, PeakWriter
+from pistomp.inputmeter.ring import INDEX_MASK, SLOTS, PeakFrame, PeakReader
 
 
 class _Pixel:
@@ -87,17 +85,18 @@ def test_led_goes_dark_when_audio_stops() -> None:
     assert not pixel.enabled
 
 
-def test_peak_finds_either_polarity() -> None:
-    assert peak(np.array([0.0, 0.25, -0.5], np.float32)) == 0.5
-    assert peak(np.array([0.75, 0.25, -0.5], np.float32)) == 0.75
+def _write(frame: PeakFrame, first: float, second: float) -> None:
+    slot = frame.write_index % SLOTS * 2
+    frame.peaks[slot], frame.peaks[slot + 1] = first, second
+    frame.write_index = (frame.write_index + 1) & INDEX_MASK
 
 
 def test_reader_reports_the_highest_peak_since_the_last_read() -> None:
     frame = PeakFrame()
-    writer, reader = PeakWriter(frame), PeakReader(frame)
+    reader = PeakReader(frame)
     assert reader.read() is None
     for pair in ((0.25, 0.0), (1.0, 0.5), (0.125, 0.25)):
-        writer.write(*pair)
+        _write(frame, *pair)
     assert reader.read() == (1.0, 0.5)
     assert reader.read() is None
 
@@ -105,9 +104,9 @@ def test_reader_reports_the_highest_peak_since_the_last_read() -> None:
 def test_reader_survives_index_wrap_and_overrun() -> None:
     frame = PeakFrame()
     frame.write_index = INDEX_MASK - 2
-    writer, reader = PeakWriter(frame), PeakReader(frame)
+    reader = PeakReader(frame)
     for _ in range(SLOTS * 2):
-        writer.write(0.5, 0.25)
+        _write(frame, 0.5, 0.25)
     assert reader.read() == (0.5, 0.25)
 
 
@@ -128,3 +127,11 @@ def test_dead_client_is_restarted_after_a_pause() -> None:
         client.read()
         assert popen.call_count == 2
         client.stop()
+
+
+def test_missing_binary_leaves_nothing_behind() -> None:
+    client = InputMeterClient()
+    with patch("pistomp.process_client.subprocess.Popen", side_effect=FileNotFoundError("inputmeter")):
+        client.start()
+    assert client.read() is None
+    assert client._shm is None
