@@ -198,7 +198,8 @@ class CaptureSession:
         assert self._capture is not None, "nothing was recorded"
         start, end = (int(s * SAMPLE_RATE) for s in _NOISE_SPAN_S)
         quiet = self._capture[start:end]
-        return float(np.sqrt(np.mean(np.square(quiet)))) if len(quiet) else 0.0
+        # std, not RMS: the codec's constant offset is louder than the noise, and silent.
+        return float(np.std(quiet)) if len(quiet) else 0.0
 
     def write_wav(self, path: Path) -> None:
         """Write the recording as 24-bit / 48 kHz / mono."""

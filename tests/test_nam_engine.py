@@ -311,8 +311,9 @@ def test_clipping_stops_the_recording():
     assert session.clip_detected and not session.wait(0)
 
 
-def test_noise_ignores_everything_outside_the_quiet_stretch():
+def test_noise_ignores_the_offset_and_everything_outside_the_quiet_stretch():
     session = CaptureSession(np.zeros(0, dtype=np.float32))
     session._capture = np.ones(11 * SAMPLE_RATE, dtype=np.float32)
-    session._capture[8 * SAMPLE_RATE : int(10.4 * SAMPLE_RATE)] = 0.001
-    assert session.noise_rms() == pytest.approx(0.001)
+    quiet = session._capture[8 * SAMPLE_RATE : int(10.4 * SAMPLE_RATE)]
+    quiet[::2], quiet[1::2] = 0.004, 0.002
+    assert session.noise_rms() == pytest.approx(0.001, rel=1e-3)
