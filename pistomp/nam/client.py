@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import ctypes
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -67,12 +68,11 @@ class NamClient(AudioProcessClient):
     _frame_type = NamFrame
 
     def play(
-        self, wav: str, *, clip_dbfs: float, silence_db: float, span: tuple[float, float] | None = None, out: str = ""
+        self, wav: str, *, clip_dbfs: float, silence_db: float, spans: Sequence[tuple[float, float]] = (), out: str = ""
     ) -> None:
-        """Play the sweep, or a span of it in seconds, while recording In2 to `out` if given."""
+        """Play the sweep, or only some spans of it in seconds, while recording In2 to `out` if given."""
         args = [f"--wav={wav}", f"--clip-dbfs={clip_dbfs}", f"--silence-db={silence_db}", f"--out={out}"]
-        if span is not None:
-            args.append(f"--span={span[0]},{span[1]}")
+        args += [f"--span={start},{end}" for start, end in spans]
         self._spawn(*args)
 
     def listen(self) -> None:

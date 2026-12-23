@@ -18,7 +18,7 @@
 
 """NAM audio subprocess: the JACK client lives here, away from the UI's GIL.
 
-Usage: python -m pistomp.nam <shm_name> [--wav=FILE --clip-dbfs=DB --silence-db=DB [--span=A,B] [--out=FILE]]
+Usage: python -m pistomp.nam <shm_name> [--wav=FILE --clip-dbfs=DB --silence-db=DB [--span=A,B]... [--out=FILE]]
 
 With --wav, plays it to Out2 while recording In2. Without, only measures the inputs.
 Send "stop" on stdin (or SIGTERM) to cancel; a cancelled recording writes nothing.
@@ -33,11 +33,9 @@ import sys
 import threading
 from pathlib import Path
 
-import numpy as np
-
 from pistomp.nam.capture_session import SAMPLE_RATE, CaptureSession
 from pistomp.nam.client import Exit, NamFrame
-from pistomp.nam.wavio import load_wav_float32
+from pistomp.nam.wavio import excerpt, load_wav_float32
 from pistomp.process_client import attach_shm
 
 _cancel = threading.Event()
@@ -99,7 +97,7 @@ def main() -> None:
     parser.add_argument("--wav")
     parser.add_argument("--clip-dbfs", type=float, default=0.0)
     parser.add_argument("--silence-db", type=float, default=0.0)
-    parser.add_argument("--span")
+    parser.add_argument("--span", action="append", default=[])
     parser.add_argument("--out", default="")
     args = parser.parse_args()
 
@@ -114,9 +112,8 @@ def main() -> None:
             session = CaptureSession(None)
         else:
             samples = load_wav_float32(args.wav)
-            if args.span is not None:
-                start, end = (int(float(s) * SAMPLE_RATE) for s in args.span.split(","))
-                samples = np.ascontiguousarray(samples[start:end])
+            if args.span:
+                samples = excerpt(samples, [[int(float(s) * SAMPLE_RATE) for s in span.split(",")] for span in args.span])
             session = CaptureSession(samples, clip_dbfs=args.clip_dbfs, silence_db=args.silence_db)
         code = _run(session, frame, args.out)
     except Exception as exc:

@@ -27,7 +27,7 @@ import math
 import queue
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
@@ -40,8 +40,8 @@ from pistomp.nam.levels import IN2_MAX_DB, IN2_MIN_DB, IN2_STEP_DB, CodecLevels,
 
 REAMP_WAV = Path(__file__).resolve().parents[2] / "setup" / "nam" / "T3K-sweep-v3.wav"
 
-# The loudest stretch of T3K-sweep-v3: chirps to full scale, then sustained tones.
-_LOUD_SPAN_S = (16.0, 21.0)
+# The loudest seconds of T3K-sweep-v3. Which of them a pedal peaks in depends on how hard it's driven.
+_LOUD_SPANS_S = ((16.0, 19.0), (44.0, 46.0))
 _SILENCE_DB = -15.0
 _POLL_S = 0.05
 
@@ -227,14 +227,14 @@ class NamCaptureEngine:
         silence_db: float,
         on_reading: Callable[[Reading], None],
         *,
-        span: tuple[float, float] | None = None,
+        spans: Sequence[tuple[float, float]] = (),
         out: str = "",
     ) -> tuple[Exit, Reading | None]:
         routing.connect(routing.IN2, routing.OUT1)
         try:
             client = NamClient()
             client.play(
-                str(REAMP_WAV), clip_dbfs=clip_dbfs(self._in2_gain), silence_db=silence_db, span=span, out=out
+                str(REAMP_WAV), clip_dbfs=clip_dbfs(self._in2_gain), silence_db=silence_db, spans=spans, out=out
             )
             return self._supervise(run, client, on_reading)
         finally:
@@ -256,7 +256,7 @@ class NamCaptureEngine:
         self._use_in2_gain(IN2_MIN_DB)
         # A quiet pedal isn't silent if the gain still to come would bring it up.
         silence_db = _SILENCE_DB - (IN2_MAX_DB - IN2_MIN_DB)
-        code, reading = self._play(run, silence_db, show, span=_LOUD_SPAN_S)
+        code, reading = self._play(run, silence_db, show, spans=_LOUD_SPANS_S)
         if code is Exit.CLIPPED:
             self._publish(run, Status(State.TOO_LOUD))
             return
@@ -265,7 +265,7 @@ class NamCaptureEngine:
             gain = in2_gain_for(_db(reading.in2_max))
             while gain > IN2_MIN_DB:
                 self._use_in2_gain(gain)
-                code, reading = self._play(run, _SILENCE_DB, show, span=_LOUD_SPAN_S)
+                code, reading = self._play(run, _SILENCE_DB, show, spans=_LOUD_SPANS_S)
                 if code is not Exit.CLIPPED:
                     break
                 gain -= 2 * IN2_STEP_DB
