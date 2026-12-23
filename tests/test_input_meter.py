@@ -1,0 +1,130 @@
+"""Input LEDs: JACK peaks through shared memory to a colour."""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import numpy as np
+import pytest
+
+from pistomp.inputled import HOLD_S, InputLed, InputState
+from pistomp.inputmeter.__main__ import peak
+from pistomp.inputmeter.client import RETRY_S, InputMeterClient
+from pistomp.inputmeter.ring import INDEX_MASK, SLOTS, PeakFrame, PeakReader, PeakWriter
+
+
+class _Pixel:
+    color: str | None = None
+    enabled = False
+
+    def set_color(self, color: str) -> None:
+        self.color = color
+
+    def set_enable(self, enabled: bool) -> None:
+        self.enabled = enabled
+
+
+class _Ledstrip:
+    def __init__(self) -> None:
+        self.pixel = _Pixel()
+
+    def add_pixel(self, _id: object, _position: int) -> _Pixel:
+        return self.pixel
+
+
+def _led(input_gain: float = 0.0) -> tuple[InputLed, _Pixel]:
+    strip = _Ledstrip()
+    return InputLed(strip, 5, input_gain), strip.pixel
+
+
+def _amp(db: float) -> float:
+    return 10 ** (db / 20)
+
+
+@pytest.mark.parametrize(
+    "gain, db, state",
+    [
+        (0.0, -60, InputState.OFF),
+        (0.0, -30, InputState.SIGNAL),
+        (0.0, -5, InputState.HOT),
+        (0.0, -0.5, InputState.HOT),
+        (0.0, 0, InputState.CLIPPED),
+        (12.0, -0.5, InputState.HOT),
+        # The input stage overloads short of full scale once Input Gain is this low.
+        (-9.0, -11, InputState.SIGNAL),
+        (-9.0, -4.5, InputState.HOT),
+        (-9.0, -3.5, InputState.CLIPPED),
+        (-19.5, -14, InputState.CLIPPED),
+    ],
+)
+def test_state_by_level(gain: float, db: float, state: InputState) -> None:
+    led, _ = _led(gain)
+    led.update(_amp(db), 0.0)
+    assert led.state is state
+
+
+def test_gain_change_moves_the_clip_point() -> None:
+    led, _ = _led()
+    led.set_input_gain(-9.0)
+    led.update(_amp(-3.5), 0.0)
+    assert led.clipped
+
+
+def test_one_clipped_period_stays_red_then_falls_to_the_current_level() -> None:
+    led, pixel = _led()
+    led.update(1.0, 0.0)
+    led.update(_amp(-20), HOLD_S * 0.9)
+    assert (pixel.enabled, pixel.color) == (True, "red")
+    led.update(_amp(-20), HOLD_S * 1.1)
+    assert (pixel.enabled, pixel.color) == (True, "forestgreen")
+
+
+def test_led_goes_dark_when_audio_stops() -> None:
+    led, pixel = _led()
+    led.update(1.0, 0.0)
+    led.update(None, HOLD_S * 1.1)
+    assert led.state is InputState.OFF
+    assert not pixel.enabled
+
+
+def test_peak_finds_either_polarity() -> None:
+    assert peak(np.array([0.0, 0.25, -0.5], np.float32)) == 0.5
+    assert peak(np.array([0.75, 0.25, -0.5], np.float32)) == 0.75
+
+
+def test_reader_reports_the_highest_peak_since_the_last_read() -> None:
+    frame = PeakFrame()
+    writer, reader = PeakWriter(frame), PeakReader(frame)
+    assert reader.read() is None
+    for pair in ((0.25, 0.0), (1.0, 0.5), (0.125, 0.25)):
+        writer.write(*pair)
+    assert reader.read() == (1.0, 0.5)
+    assert reader.read() is None
+
+
+def test_reader_survives_index_wrap_and_overrun() -> None:
+    frame = PeakFrame()
+    frame.write_index = INDEX_MASK - 2
+    writer, reader = PeakWriter(frame), PeakReader(frame)
+    for _ in range(SLOTS * 2):
+        writer.write(0.5, 0.25)
+    assert reader.read() == (0.5, 0.25)
+
+
+def test_dead_client_is_restarted_after_a_pause() -> None:
+    client = InputMeterClient()
+    with (
+        patch("pistomp.process_client.subprocess.Popen") as popen,
+        patch("pistomp.inputmeter.client.time.monotonic", return_value=100.0) as now,
+    ):
+        popen.return_value.poll.return_value = None
+        popen.return_value.returncode = 1
+        client.start()
+        popen.return_value.poll.return_value = 1
+        assert client.read() is None
+        assert client.read() is None
+        assert popen.call_count == 1
+        now.return_value = 100.0 + RETRY_S
+        client.read()
+        assert popen.call_count == 2
+        client.stop()

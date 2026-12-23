@@ -7,12 +7,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased]
 ### Changed
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
-- With Input Gain turned well down, the input LEDs now turn yellow and red sooner, before the input distorts.
+- The input LEDs now follow every peak of the audio, so they no longer miss hard pick attacks. Red means the input clipped, and stays on for half a second; yellow means it came within 6 dB of clipping.
+- VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
 
 ### Fixed
-- NAM Capture no longer stops when an input LED is merely red, or when the input it is not recording is loud. It stops when input 2 actually distorts.
+- NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
-- VU Calibration takes effect right away, and changing Input Gain no longer undoes it until the next restart.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 
 ## [v3.4.2] - 2026-12-18

@@ -27,7 +27,7 @@ import common.token as Token
 from pistomp.controller import ControlType
 import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
-from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, Type
 from modalapi.plugin import Plugin
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
@@ -1157,24 +1157,6 @@ class Lcd:
         panel = self.pstack.find_panel_type(panel_cls)
         if panel is not None:
             self.pstack.pop_panel(panel)
-
-    def draw_vu_calibration_dialog(self, symbol, value, commit_callback):
-        if value is None:
-            value = 512  # 1024 / 2
-        name = "VU Calibration"
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": 0, "maximum": 1023})
-        param = Parameter(info, value, None)
-        context = EditContext(param, lambda _param, new_value: commit_callback(symbol, new_value))
-        d = Parameterdialog(
-            self.pstack,
-            context,
-            width=270,
-            height=130,
-            auto_destroy=False,
-            timeout=PARAMETER_DIALOG_TIMEOUT,
-        )
-        self.pstack.push_panel(d)
-        return d
 
     #
     # General

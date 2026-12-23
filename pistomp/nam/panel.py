@@ -341,7 +341,6 @@ class NamCapturePanel(Panel):
         self._meter_tick: int = 0
         self._in_capture_view: bool = False
         self._pending_path_shown: bool = False
-        self._analog_clip_ticks: int = 0
         self._duration = wav_duration(reamp_wav)
         self._max_out_db: float = 0  # works for the sweep file we have
         self._muted: bool = False
@@ -696,13 +695,9 @@ class NamCapturePanel(Panel):
             if self._handler is not None:
                 hw = self._handler.hardware
                 if hw is not None:
-                    if hw.fx_return_vu is not None and hw.fx_return_vu.overloaded:
-                        self._analog_clip_ticks += 1
-                        if self._analog_clip_ticks >= 5:
-                            self._engine.abort_with_error("Analog clipping: lower amp output")
-                            return
-                    else:
-                        self._analog_clip_ticks = 0
+                    if hw.input_leds is not None and hw.input_leds[1].clipped:
+                        self._engine.abort_with_error("Analog clipping: lower amp output")
+                        return
 
             snap = self._engine.level_snapshot_db()
             if snap is not None:

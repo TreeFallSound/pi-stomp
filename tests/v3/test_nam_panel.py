@@ -29,9 +29,8 @@ def _no_jack(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def _swing(vu, counts: int) -> None:
-    """Fill the meter's window with samples `counts` away from its resting point."""
-    vu.samples.extend([counts] * vu.samples.maxlen)
+def _hear(handler, first: float, second: float) -> None:
+    handler.hardware.show_input_peaks((first, second), 0.0)
 
 
 class _FakeEngine:
@@ -245,11 +244,7 @@ class TestNamPanelLifecycle:
         engine = _FakeEngine(CaptureState.CAPTURING)
         panel = _make_panel(engine)
         panel._handler = v3_system.handler
-        _swing(v3_system.handler.hardware.fx_return_vu, 511)
-
-        for _ in range(4):
-            panel.tick()
-            assert engine._state == CaptureState.CAPTURING
+        _hear(v3_system.handler, 0.0, 1.0)
         panel.tick()
         assert engine._state == CaptureState.FAILED
         assert engine.aborted_error == "Analog clipping: lower amp output"
@@ -272,12 +267,11 @@ class TestNamPanelLifecycle:
             handler.lcd.pstack.pop_panel(panel)
             assert [c.args[1] for c in commit.call_args_list] == [0.0, 0.0]
 
-    def test_red_led_alone_does_not_abort(self, v3_system):
+    def test_hot_but_clean_does_not_abort(self, v3_system):
         engine = _FakeEngine(CaptureState.CAPTURING)
         panel = _make_panel(engine)
         panel._handler = v3_system.handler
-        vu = v3_system.handler.hardware.fx_return_vu
-        _swing(vu, int(vu.thresh_clip) + 5)
+        _hear(v3_system.handler, 0.0, 0.8)
         for _ in range(20):
             panel.tick()
         assert engine._state == CaptureState.CAPTURING
@@ -286,9 +280,7 @@ class TestNamPanelLifecycle:
         engine = _FakeEngine(CaptureState.CAPTURING)
         panel = _make_panel(engine)
         panel._handler = v3_system.handler
-        guitar, fx_return = v3_system.handler.hardware.indicators
-        assert fx_return is v3_system.handler.hardware.fx_return_vu
-        _swing(guitar, 511)
+        _hear(v3_system.handler, 1.0, 0.0)
         for _ in range(20):
             panel.tick()
         assert engine._state == CaptureState.CAPTURING
