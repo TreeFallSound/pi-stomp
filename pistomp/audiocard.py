@@ -119,6 +119,10 @@ class Audiocard:
     def set_bypass_right(self, bypass):
         pass
 
+    def clip_dbfs(self, input_gain: float) -> float:
+        """Level in JACK at which an input clips, for an Input Gain in dB."""
+        return -0.2  # converters top out a little short of full scale
+
     def set_output_muted(self, muted: bool) -> None:
         if self.MASTER is not None:
             self._amixer_sset(self.MASTER, "mute" if muted else "unmute", store=False)
@@ -162,6 +166,14 @@ class Audiocard:
     def set_volume_parameter(self, param_name, value, store=True):
         # value expected to be a number (int or float)
         return self._amixer_sset(param_name, str(value) + "db", store)
+
+    def get_channel_volumes(self, param_name: str) -> tuple[float, float] | None:
+        """(left, right) in dB, or None if the control isn't stereo."""
+        levels = re.findall(r"Front (?:Left|Right): .*\[(-?\d+\.\d+)dB\]", self._amixer_sget(param_name))
+        return (float(levels[0]), float(levels[1])) if len(levels) == 2 else None
+
+    def set_channel_volumes(self, param_name: str, left: float, right: float, store: bool = True) -> bool:
+        return self._amixer_sset(param_name, "%sdb,%sdb" % (left, right), store)
 
     def set_switch_parameter(self, param_name, value, store=True):
         # value expected to be a boolean

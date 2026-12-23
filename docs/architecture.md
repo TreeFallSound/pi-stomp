@@ -145,6 +145,7 @@ The blend system is in `blend/`.
 Smaller pieces the loop drives, each self-contained — start at the named file:
 
 - **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection over a JACK audio source. Toggled by a footswitch longpress group.
+- **NAM Capture** (`pistomp/nam/`) — records an external pedal between Out2 and In2. The panel only shows `engine.status()`; the engine's worker thread owns the JACK routing, the right channels of the codec's levels and a recorder subprocess, and puts the first two back on closing.
 - **Local-monitor mute** (`modalapi/jack_mute.py`) — disconnects mod-monitor from `system:playback` to silence the pi's output while other JACK clients still get signal.
 - **Network managers** (`modalapi/wifi/`, `modalapi/ethernet/`) — nmcli-backed status/config polled at 2s. Blocking subprocess work runs off the UI thread.
 - **Audio cards** (`pistomp/audiocard*.py`, `hifiberry.py`, `iqaudiocodec.py`) — per-card init/volume behind `audiocardfactory`.
