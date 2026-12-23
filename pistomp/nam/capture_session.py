@@ -62,6 +62,7 @@ class CaptureSession:
         self._capture = np.zeros(len(samples), dtype=np.float32)
         self._pos = 0
         self._settling = _SETTLE_FRAMES
+        self._offset = 0.0  # the codec's, which is louder than some pedals at the lowest gain
         self._silent_frames = 0
         self._next_cycle: int | None = None
 
@@ -93,10 +94,10 @@ class CaptureSession:
         @client.set_process_callback
         def process(frames: int) -> None:
             send = out.get_array()  # type: ignore[attr-defined]
-            if self._settle(frames):
+            pedal = in2.get_array()  # type: ignore[attr-defined]
+            if self._settle(pedal):
                 send[:] = 0.0
                 return
-            pedal = in2.get_array()  # type: ignore[attr-defined]
             self._measure(pedal)
             self._play(send, pedal)
             self._check_cycle(client.last_frame_time, client.frames_since_cycle_start, frames)
@@ -126,10 +127,11 @@ class CaptureSession:
 
     # ── audio thread ──────────────────────────────────────────────────────────
 
-    def _settle(self, frames: int) -> bool:
+    def _settle(self, in2: npt.NDArray[np.float32]) -> bool:
         if self._settling <= 0:
             return False
-        self._settling -= frames
+        self._settling -= len(in2)
+        self._offset += float(np.sum(in2)) / _SETTLE_FRAMES
         return True
 
     def _check_cycle(self, start: int, elapsed: int, frames: int) -> None:
@@ -168,7 +170,8 @@ class CaptureSession:
         sent_ss = float(np.dot(sent, sent))
         if sent_ss < frames * _MIN_OUT_MS:
             return
-        if float(np.dot(in2, in2)) >= sent_ss * self._silence_ratio_sq:
+        in2_ss = float(np.dot(in2, in2)) - 2 * self._offset * float(np.sum(in2)) + frames * self._offset**2
+        if in2_ss >= sent_ss * self._silence_ratio_sq:
             self._silent_frames = max(0, self._silent_frames - frames)
             return
         self._silent_frames += frames

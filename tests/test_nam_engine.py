@@ -253,12 +253,16 @@ _FRAMES = 64
 _DELAY = 192
 
 
-def _record(samples: np.ndarray, gain: float, *, clip_dbfs: float = -0.2) -> CaptureSession:
+def _record(
+    samples: np.ndarray, gain: float, *, clip_dbfs: float = -0.2, silence_db: float = -15.0, offset: float = 0.0
+) -> CaptureSession:
     """Run a session through a loopback of `gain` that takes _DELAY frames."""
-    session = CaptureSession(samples, clip_dbfs=clip_dbfs, silence_db=-15.0)
+    session = CaptureSession(samples, clip_dbfs=clip_dbfs, silence_db=silence_db)
+    while session._settle(np.full(_FRAMES, offset, dtype=np.float32)):
+        pass
     line = np.zeros(_DELAY, dtype=np.float32)
     while not session.wait(0) and not session.silence_detected and not session.clip_detected:
-        in2, out = line[:_FRAMES].copy(), np.zeros(_FRAMES, dtype=np.float32)
+        in2, out = line[:_FRAMES] + np.float32(offset), np.zeros(_FRAMES, dtype=np.float32)
         session._measure(in2)
         session._play(out, in2)
         line = np.concatenate([line[_FRAMES:], out * np.float32(gain)])
@@ -280,6 +284,11 @@ def test_silence_stops_the_recording_after_two_seconds():
     session = _record(_tone(5.0), 0.1)
     assert session.silence_detected
     assert session.seconds == pytest.approx(2.0, abs=0.05)
+
+
+def test_the_codecs_offset_is_not_a_signal():
+    assert _record(_tone(5.0), 0.0, silence_db=-45.0, offset=0.003).silence_detected
+    assert not _record(_tone(5.0), 0.01, silence_db=-45.0, offset=0.003).silence_detected
 
 
 def test_clipping_stops_the_recording():
