@@ -21,7 +21,6 @@ levels, listening and recording. The panel asks, then polls status()."""
 
 from __future__ import annotations
 
-import atexit
 import logging
 import math
 import queue
@@ -35,7 +34,7 @@ from pathlib import Path
 from pistomp.audiocard import Audiocard
 from pistomp.nam import recovery, routing
 from pistomp.nam.client import Exit, NamClient, Reading
-from pistomp.nam.levels import IN2_MAX_DB, IN2_MIN_DB, IN2_STEP_DB, CodecLevels, in2_gain_for
+from pistomp.nam.levels import IN2_MAX_DB, IN2_MIN_DB, CodecLevels, in2_gain_for
 
 REAMP_WAV = Path(__file__).resolve().parents[2] / "setup" / "nam" / "T3K-sweep-v3.wav"
 
@@ -61,14 +60,17 @@ class State(Enum):
 @dataclass(frozen=True)
 class Status:
     state: State = State.READY
-    levels_set: bool = False
-    in2_db: float | None = None  # dB below clipping: live, or the peak once levels are set
+    in2_db: float | None = None  # dB below clipping: live, or in READY the peak that Set levels ended on
     in1_clipped: bool = False
     in2_clipped: bool = False
     path: Path | None = None
     peak_dbfs: float = 0.0
     noise_dbfs: float = 0.0
     clipped_at: float = 0.0
+
+    @property
+    def levels_set(self) -> bool:
+        return self.state is State.READY and self.in2_db is not None
 
 
 @dataclass
@@ -105,8 +107,6 @@ class NamCaptureEngine:
     # ── called by the panel ───────────────────────────────────────────────────
 
     def open(self) -> None:
-        # The board stays silent if the app exits with the ports still isolated.
-        atexit.register(self._close_and_wait)
         self._worker.start()
 
     def close(self) -> None:
@@ -145,7 +145,7 @@ class NamCaptureEngine:
     # ── worker ────────────────────────────────────────────────────────────────
 
     def _ready(self) -> Status:
-        return Status(levels_set=self._levels_db is not None, in2_db=self._levels_db)
+        return Status(in2_db=self._levels_db)
 
     def _begin(self, state: State, job: Callable[[_Run], None]) -> None:
         with self._lock:
@@ -196,11 +196,6 @@ class NamCaptureEngine:
                 self._codec.close()
                 routing.restore(saved)
                 recovery.forget()
-                atexit.unregister(self._close_and_wait)
-
-    def _close_and_wait(self) -> None:
-        self.close()
-        self._worker.join(timeout=8.0)
 
     def _apply_out2(self) -> None:
         db = self._out2_db
@@ -251,7 +246,7 @@ class NamCaptureEngine:
         self._in2_gain = gain
 
     def _set_levels(self, run: _Run) -> None:
-        """Measure at the lowest gain, then check the gain that calls for."""
+        """Measure at the lowest gain. In2's gain comes after the pedal, so it only scales the result."""
 
         def show(reading: Reading) -> None:
             self._publish(run, Status(State.SETTING_LEVELS, in2_db=self._below_clip(reading.in2)))
@@ -260,24 +255,13 @@ class NamCaptureEngine:
         # A quiet pedal isn't silent if the gain still to come would bring it up.
         silence_db = _SILENCE_DB - (IN2_MAX_DB - IN2_MIN_DB)
         code, reading = self._play(run, silence_db, show, spans=_LOUD_SPANS_S)
-        if code is Exit.CLIPPED:
+        if code is Exit.DONE and reading is not None:
+            peak = _db(reading.in2_max)
+            gain = in2_gain_for(peak)
+            self._use_in2_gain(gain)
+            self._publish_levels(run, peak + gain - IN2_MIN_DB - self._card.clip_dbfs(gain))
+        elif code is Exit.CLIPPED:
             self._publish(run, Status(State.TOO_LOUD))
-            return
-        at_lowest = reading
-        if code is Exit.DONE and reading is not None:
-            gain = in2_gain_for(_db(reading.in2_max))
-            while gain > IN2_MIN_DB:
-                self._use_in2_gain(gain)
-                code, reading = self._play(run, _SILENCE_DB, show, spans=_LOUD_SPANS_S)
-                if code is not Exit.CLIPPED:
-                    break
-                gain -= 2 * IN2_STEP_DB
-            else:
-                self._use_in2_gain(IN2_MIN_DB)
-                code, reading = Exit.DONE, at_lowest
-
-        if code is Exit.DONE and reading is not None:
-            self._publish_levels(run, self._below_clip(reading.in2_max))
         elif code is Exit.SILENCE:
             self._publish(run, Status(State.NO_SIGNAL))
         else:

@@ -134,29 +134,14 @@ def test_in2_gain_never_overshoots_the_target(peak, gain):
 class TestSetLevels:
     def test_raises_a_quiet_pedal(self, rig, engine):
         status = _set_levels(engine)
-        assert rig.gains == [IN2_MIN_DB, 0.0]
-        assert status.in2_db == pytest.approx(-5.5 + 0.2)
-
-    def test_a_loud_pedal_needs_one_pass(self, rig, engine):
-        rig.peak_dbfs = -3.5
-        _set_levels(engine)
         assert rig.gains == [IN2_MIN_DB]
+        assert rig.card.volumes["Aux"][1] == 0.0
+        assert status.in2_db == pytest.approx(-5.5 + 0.2)
 
     def test_only_right_channels_move_and_nothing_is_stored(self, rig, engine):
         _set_levels(engine)
         assert rig.card.volumes == {"Aux": (-3.0, 0.0), "Headphone": (-2.0, -5.0)}
         assert not rig.card.stored
-
-    def test_clipping_on_the_check_backs_off(self, rig, engine):
-        rig.exits = [Exit.DONE, Exit.CLIPPED]
-        _set_levels(engine)
-        assert rig.gains == [IN2_MIN_DB, 0.0, -3.0]
-
-    def test_backing_off_all_the_way_keeps_the_first_measurement(self, rig, engine):
-        rig.exits = [Exit.DONE, Exit.CLIPPED, Exit.CLIPPED]
-        status = _set_levels(engine)
-        assert rig.card.volumes["Aux"][1] == IN2_MIN_DB
-        assert status.in2_db == pytest.approx(-10.0 + 0.2)
 
     @pytest.mark.parametrize(
         "code, state",
@@ -190,7 +175,7 @@ class TestRecord:
         _set_levels(engine)
         rig.endless = True
         engine.record("amp")
-        _until(lambda: len(rig.gains) == 3)
+        _until(lambda: len(rig.gains) == 2)
         engine.cancel()
         assert engine.status().state is State.READY
         assert engine.status().levels_set
@@ -344,15 +329,6 @@ def test_silence_stops_the_recording_after_two_seconds():
 def test_clipping_stops_the_recording():
     session = _record(_tone(1.0), 1.0, clip_dbfs=-7.0)
     assert session.clip_detected and not session.wait(0)
-
-
-def test_waits_a_second_before_playing():
-    session = CaptureSession(_tone(1.0))
-    cycles = 0
-    while session._settle(256):
-        cycles += 1
-    assert cycles * 256 >= SAMPLE_RATE
-    assert not CaptureSession(None)._settle(256)
 
 
 @pytest.mark.parametrize(

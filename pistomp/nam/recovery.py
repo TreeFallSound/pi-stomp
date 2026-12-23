@@ -16,7 +16,7 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Puts the pedal back if the app died with the NAM Capture page open.
+"""Puts the pedal back if the app stopped with the NAM Capture page open.
 
 Connections and codec levels outlive the app, so without this the board would stay
 silent. Reconnecting the outputs at every start instead would undo the player's mute,
@@ -58,7 +58,7 @@ def recover(audiocard: Audiocard) -> None:
         logging.warning("NAM recovery note not readable: %s", exc)
         forget()
         return
-    logging.warning("NAM Capture was open when the app died; restoring routing and levels")
+    logging.warning("NAM Capture was open when the app stopped; restoring routing and levels")
     try:
         for control, (left, right) in note["levels"].items():
             if control in (audiocard.CAPTURE_VOLUME, audiocard.MASTER):

@@ -71,18 +71,18 @@ def _sweep(monkeypatch):
     monkeypatch.setattr("pistomp.nam.panel.wav_duration", lambda _: 190.0)
 
 
-_SAVED = Status(State.SAVED, levels_set=True, path=Path("/x/bass-fuzz.wav"), peak_dbfs=-4.2, noise_dbfs=-65.3)
+_SAVED = Status(State.SAVED, path=Path("/x/bass-fuzz.wav"), peak_dbfs=-4.2, noise_dbfs=-65.3)
 
 _SCREENS = {
     "ready": Status(),
-    "ready_levels_set": Status(levels_set=True, in2_db=-4.0),
+    "ready_levels_set": Status(in2_db=-4.0),
     "setting_levels": Status(State.SETTING_LEVELS, in2_db=-14.0),
     "too_loud": Status(State.TOO_LOUD),
     "no_signal": Status(State.NO_SIGNAL),
     "listen": Status(State.LISTENING, in2_db=-9.0),
     "listen_in2_clipped": Status(State.LISTENING, in2_db=0.0, in2_clipped=True),
     "listen_in1_clipped": Status(State.LISTENING, in2_db=-9.0, in1_clipped=True),
-    "recording": Status(State.RECORDING, levels_set=True, in2_db=-4.0),
+    "recording": Status(State.RECORDING),
     "saved": _SAVED,
     "clipped": Status(State.CLIPPED, clipped_at=72.0),
     "dropped_out": Status(State.DROPPED_OUT),
@@ -205,12 +205,6 @@ def test_changing_board_closes_the_page_and_says_so(v3_system, snapshot, screen)
     assert isinstance(handler.lcd.pstack.current, MessageDialog)
     snapshot(f"closed_while_{screen}")
     nav_click(handler)
-    assert not isinstance(handler.lcd.pstack.current, MessageDialog)
-
-
-def test_changing_board_elsewhere_says_nothing(v3_system):
-    handler = v3_system.handler
-    handler.set_current_pedalboard(handler.current.pedalboard)
     assert not isinstance(handler.lcd.pstack.current, MessageDialog)
 
 

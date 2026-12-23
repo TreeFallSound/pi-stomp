@@ -144,7 +144,8 @@ class CaptureSession:
     def _check_cycle(self, start: int, elapsed: int, frames: int) -> None:
         """Notice a cycle we missed or finished late. JACK's xrun callback also reports other
         clients being late, which does the recording no harm."""
-        if self._next_cycle is not None and start != self._next_cycle or elapsed >= frames:
+        missed = self._next_cycle is not None and start != self._next_cycle
+        if missed or elapsed >= frames:
             self._dropped.set()
         self._next_cycle = (start + frames) % 2**32
 

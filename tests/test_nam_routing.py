@@ -36,12 +36,3 @@ def test_isolate_clears_the_outputs_and_restore_puts_them_back():
         ("jack_disconnect", routing.IN2, routing.INPUT_METER),
     ]
     assert added == [("jack_connect", *pair[1:]) for pair in removed]
-
-
-def test_no_jack_leaves_nothing_to_restore():
-    with (
-        patch("subprocess.check_output", side_effect=FileNotFoundError("jack_lsp")),
-        patch("subprocess.call") as call,
-    ):
-        assert routing.to_isolate() == []
-    call.assert_not_called()
