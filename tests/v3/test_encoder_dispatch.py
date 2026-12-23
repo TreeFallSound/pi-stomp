@@ -215,29 +215,17 @@ def test_parameter_dialog_nav_change_emits_cc_for_external_param(v3_system: Syst
 
 
 # ---------------------------------------------------------------------------
-# Bug #2 — a tweak turn while a Parameterdialog is open must not leak to the
-# pedalboard-bound parameter underneath. The dialog declares a PANEL row for
-# its badged tweak so the binding table resolves it there (same shape as
-# PluginPanel/ParameterWindow) instead of falling through to
-# Modhandler._handle_encoder's unconditional c.parameter.value write + CC.
+# Dialogs preserve the routes of the underlying context.
 # ---------------------------------------------------------------------------
 
 
-def _open_dialog_for_param(v3_system, param, *, tweak_id: int | None = None):
-    """Push a Parameterdialog for *param* and (optionally) badge its
-    tweak id, mirroring what ``open_parameter_editor`` does for an external CC."""
+def _open_dialog_for_param(v3_system, param):
     handler = v3_system.handler
-    d = handler.lcd.open_parameter_editor(EditContext(param, handler.parameter_ui_value_commit))
-    if tweak_id is not None:
-        from uilib.glyphs.badge import BadgeGlyph
-
-        d.set_tweak_badge(tweak_id, BadgeGlyph(str(tweak_id)))
-    return d
+    return handler.lcd.open_parameter_editor(EditContext(param, handler.parameter_ui_value_commit))
 
 
-def test_tweak_bound_to_different_param_does_not_corrupt_it(v3_system: SystemFixture):
-    """Tweak1 is bound to param B. A dialog is open for param A. Turning
-    tweak1 edits A (the dialog) and must NOT write B or emit B's CC."""
+def test_tweak_bound_to_different_param_remains_active_in_dialog(v3_system: SystemFixture):
+    """A dialog does not intercept an encoder bound to another parameter."""
     _prime_main_panel(v3_system)
     handler = v3_system.handler
     hw = v3_system.hw
@@ -266,17 +254,17 @@ def test_tweak_bound_to_different_param_does_not_corrupt_it(v3_system: SystemFix
         ]
     )
 
-    # Param A: a different plugin param, opened as a dialog badged to tweak1.
+    # Param A: a different plugin parameter.
     from tests.conftest import PortInfo
     from common.parameter import Parameter
 
     info: PortInfo = {"shortName": "tone", "symbol": "tone", "ranges": {"minimum": 0.0, "maximum": 1.0}}
     dialog_param = Parameter(info, 0.5, None, "other_plugin")
     handler.lcd.w_parameter_dialogs[dialog_param.name] = None  # avoid dedup
-    d = _open_dialog_for_param(v3_system, dialog_param, tweak_id=1)
+    d = _open_dialog_for_param(v3_system, dialog_param)
     from uilib.parameterdialog import Parameterdialog as _PD
 
-    assert isinstance(d, _PD) and d._tweak_id == 1
+    assert isinstance(d, _PD) and d._badge is None
 
     bound_before = bound_param.value
     dialog_before = dialog_param.value
@@ -287,18 +275,13 @@ def test_tweak_bound_to_different_param_does_not_corrupt_it(v3_system: SystemFix
     # can't catch that; enc1.refresh(1) can.
     enc1.refresh(1)
 
-    # The dialog's parameter changed (the dialog consumed the tweak).
-    assert dialog_param.value != dialog_before
-    # The bound parameter underneath was NOT corrupted.
-    assert bound_param.value == bound_before
-    # No CC emitted — the dialog consumed the event before _handle_encoder.
-    hw.midiout.send_message.assert_not_called()
+    assert dialog_param.value == dialog_before
+    assert bound_param.value > bound_before
+    hw.midiout.send_message.assert_called_once()
 
 
 def test_unbound_tweak_with_dialog_open_still_emits_cc(v3_system: SystemFixture):
-    """An unbound tweak turn while a dialog is open (dialog badged to a
-    different tweak, or the turning tweak has no row) still emits its CC —
-    the MIDI-learn axiom (input/README.md). The dialog does not update."""
+    """An unbound tweak still emits its CC while a dialog is open."""
     _prime_main_panel(v3_system)
     handler = v3_system.handler
     hw = v3_system.hw
@@ -310,15 +293,13 @@ def test_unbound_tweak_with_dialog_open_still_emits_cc(v3_system: SystemFixture)
     info: PortInfo = {"shortName": "tone", "symbol": "tone", "ranges": {"minimum": 0.0, "maximum": 1.0}}
     dialog_param = Parameter(info, 0.5, None, "some_plugin")
     handler.lcd.w_parameter_dialogs[dialog_param.name] = None
-    # Dialog badged to tweak1, not tweak2 — tweak2 has no row on the dialog.
-    _open_dialog_for_param(v3_system, dialog_param, tweak_id=1)
+    _open_dialog_for_param(v3_system, dialog_param)
 
     dialog_before = dialog_param.value
     hw.midiout.send_message.reset_mock()
 
     enc2.refresh(1)
 
-    # Dialog unchanged — tweak2 has no row on it.
     assert dialog_param.value == dialog_before
     # CC still emitted (MIDI-learn axiom — unbound tweak must reach mod-ui).
     hw.midiout.send_message.assert_called_once()
@@ -326,9 +307,124 @@ def test_unbound_tweak_with_dialog_open_still_emits_cc(v3_system: SystemFixture)
     assert sent_cc[1] == 71  # enc2's CC
 
 
+def test_generic_window_tweak_continues_through_value_dialog(v3_system: SystemFixture, make_plugin, make_parameter):
+    from common.parameter import Symbol
+    from plugins.parameter_window import ParameterWindow
+    from tests.v3.nav_helpers import nav_click, nav_step
+    from uilib.parameterdialog import Parameterdialog
+
+    handler = v3_system.handler
+    hw = v3_system.hw
+    assert handler.current
+    gain = make_parameter("Gain", "window_test", value=0.5)
+    tone = make_parameter("Tone", "window_test", value=0.5)
+    plugin = make_plugin("window_test", parameters={"gain": gain, "tone": tone})
+    handler.current.pedalboard.plugins = [plugin]
+    handler.lcd.link_data(handler.pedalboard_list, handler.current, hw.footswitches)
+    handler.lcd.draw_main_panel()
+    enc2 = _enc(hw, 2)
+    binding = next(key for key, control in hw.controllers.items() if control is enc2)
+    channel, cc = binding.split(":")
+    v3_system.ws_bridge.inject(f"midi_map /graph/window_test tone {channel} {cc} 0.0 1.0")
+    handler.poll_ws_messages()
+    handler.lcd.main_panel.sel_widget(handler.lcd.w_plugins[0])
+    handler.lcd.main_panel.input_event(InputEvent.LONG_CLICK)
+    handler.poll_lcd_updates()
+    assert isinstance(handler.lcd.pstack.current, ParameterWindow)
+
+    nav_click(handler)
+    gain_dialog = handler.lcd.pstack.current
+    assert isinstance(gain_dialog, Parameterdialog)
+    before = gain.value
+    _enc(hw, 1).refresh(1)
+    assert gain.value > before
+    assert tone.value == 0.5
+    handler.poll_lcd_updates()
+    assert v3_system.ws_bridge.sent_values_for(plugin.instance_id, Symbol("gain"))[-1] == gain.value
+
+    after_tweak = gain.value
+    enc2.refresh(1)
+    assert tone.value > 0.5
+    assert gain.value == after_tweak
+    hw.midiout.send_message.assert_called()
+    tone_after_tweak = tone.value
+    tone_dialog = handler.lcd.pstack.current
+    assert isinstance(tone_dialog, Parameterdialog)
+    assert tone_dialog is not gain_dialog
+    assert gain_dialog in handler.lcd.pstack.stack
+    nav_click(handler)
+    assert handler.lcd.pstack.current is gain_dialog
+
+    nav_step(handler, 1)
+    assert gain.value > after_tweak
+    assert tone.value == tone_after_tweak
+
+
+def test_dialog_nav_uses_declared_range_while_physical_mapping_stays_bounded(
+    v3_system: SystemFixture, make_plugin, make_parameter
+):
+    from tests.v3.nav_helpers import nav_step
+
+    handler = v3_system.handler
+    hw = v3_system.hw
+    assert handler.current
+    enc = _enc(hw, 1)
+    binding = next(key for key, control in hw.controllers.items() if control is enc)
+    channel, cc = binding.split(":")
+    gain = make_parameter("Gain", "range_test", value=0.15)
+    plugin = make_plugin("range_test", parameters={"gain": gain})
+    handler.current.pedalboard.plugins = [plugin]
+    handler.lcd.link_data(handler.pedalboard_list, handler.current, hw.footswitches)
+    handler.lcd.draw_main_panel()
+    v3_system.ws_bridge.inject(f"midi_map /graph/range_test gain {channel} {cc} 0.1 0.2")
+    handler.poll_ws_messages()
+
+    _open_dialog_for_param(v3_system, gain)
+    for _ in range(200):
+        enc.refresh(1)
+    assert gain.value == 0.2
+
+    for _ in range(40):
+        nav_step(handler, 1)
+    assert gain.value > 0.2
+    assert gain.value <= 1.0
+ 
+ 
+def test_dialog_badge_follows_blend_interception(blend_system: SystemFixture, make_plugin, make_parameter):
+    handler = blend_system.handler
+    hw = blend_system.hw
+    assert handler.current
+    assert handler.active_blend_mode is not None
+    enc = _enc(hw, 1)
+    binding = next(key for key, control in hw.controllers.items() if control is enc)
+    channel, cc = binding.split(":")
+    gain = make_parameter("Gain", "badge_test", value=0.5)
+    plugin = make_plugin("badge_test", parameters={"gain": gain})
+    handler.current.pedalboard.plugins.append(plugin)
+    blend_system.ws_bridge.inject(f"midi_map /graph/badge_test gain {channel} {cc} 0.0 1.0")
+    handler.poll_ws_messages()
+
+    dialog = _open_dialog_for_param(blend_system, gain)
+    assert dialog._badge is None
+    position = handler.active_blend_mode.input_controller.position
+    enc.refresh(1)
+    assert handler.active_blend_mode.input_controller.position > position
+    assert gain.value == 0.5
+
+    blend_system.ws_bridge.inject("pedal_snapshot 0 Clean")
+    handler.poll_modui_changes()
+    handler.poll_lcd_updates()
+    assert dialog._badge is not None
+    assert dialog._badge.char == "1"
+
+    blend_system.ws_bridge.inject("pedal_snapshot 2 Blend")
+    handler.poll_modui_changes()
+    handler.poll_lcd_updates()
+    assert dialog._badge is None
+
+
 def test_tweak_bound_to_same_param_as_dialog_edits_once(v3_system: SystemFixture):
-    """Tweak1 bound to the same param the dialog shows. The dialog consumes
-    the tweak (single update), and no double-apply via _handle_encoder."""
+    """A mapped tweak edits the displayed parameter once."""
     _prime_main_panel(v3_system)
     handler = v3_system.handler
     hw = v3_system.hw
@@ -363,11 +459,7 @@ def test_tweak_bound_to_same_param_as_dialog_edits_once(v3_system: SystemFixture
 
     enc1.refresh(1)
 
-    # The parameter changed exactly once (no double-apply from _handle_encoder).
     assert ext_param.value != before
-    # The CC is emitted exactly once — via the dialog's parameter_value_commit
-    # path (which owns the CC for external params), NOT via _handle_encoder.
-    # One call, not two: the dialog consumed the event before the leak.
     assert hw.midiout.send_message.call_count == 1
     sent_cc = hw.midiout.send_message.call_args[0][0]
     assert sent_cc[0] == (enc1.midi_channel | CONTROL_CHANGE)

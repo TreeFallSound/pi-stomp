@@ -30,6 +30,7 @@ from pistomp.footswitch import Footswitch
 from pistomp.input.event import EncoderEvent
 from plugins.customization import lookup
 from uilib.misc import InputEvent
+from uilib.menu import Menu
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
 from common.parameter import BYPASS_SYMBOL, PortInfo, Symbol
@@ -320,6 +321,16 @@ def test_discrete_types_pin_as_rings(v3_system: SystemFixture, nav_handler, snap
     handler.poll_lcd_updates()
     assert plugin.parameters[Symbol("mode")].value == 1.0
     snapshot("mode_warm")
+
+    lcd.pstack.current.input_event(InputEvent.CLICK)
+    choices = lcd.pstack.current
+    assert isinstance(choices, Menu)
+    enc1 = next(enc for enc in hw.encoders if enc.id == 1)
+    hw.midiout.send_message.reset_mock()
+    enc1.refresh(1)
+    assert plugin.parameters[Symbol("mode")].value == 1.0
+    hw.midiout.send_message.assert_called_once()
+    lcd.pstack.pop_panel(choices)
 
     lcd.pstack.current.input_step(1, 1, 1.0)
     handler.poll_lcd_updates()

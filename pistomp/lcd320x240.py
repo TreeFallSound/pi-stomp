@@ -26,7 +26,7 @@ from common.fonts import font_path
 import common.token as Token
 from pistomp.controller import ControlType
 import common.util as util
-from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
+from common.contexts import BindingDecl, ControlClass, EventKind, ParamEffect, ShadowState
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
 from modalapi.plugin import Plugin
 from ui.bluetooth_menu import BluetoothMenu
@@ -70,7 +70,7 @@ from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
 from modalapi.layout import build_layout_compress
 
-from pistomp.input.event import ControllerEvent
+from pistomp.input.event import ControllerEvent, EncoderEvent
 from pistomp.input.sink import InputSink
 from pistomp.analogmidicontrol import AnalogMidiControl, as_midi_value
 from blend.manager import BlendMode
@@ -87,8 +87,7 @@ SUBTITLE_TIMEOUT = 1.3
 # Wifi "processing" spinner full-cycle rate (Hz), wall-clock paced.
 WIFI_SPINNER_HZ = 1.5
 
-# ①②③: which tweak encoder (if any) is TTL/config-bound to Parameterdialog's
-# parameter (legacy ANALOG binding, independent of any open custom panel).
+# ①②③: the encoder whose effective rotation route edits the dialog's parameter.
 _TWEAK_BADGES = {1: BadgeGlyph("1"), 2: BadgeGlyph("2"), 3: BadgeGlyph("3")}
 
 
@@ -220,7 +219,6 @@ class Lcd:
         self._subtitle_desc = ""  # last selection description seen
         self._subtitle_changed_at = 0.0  # monotonic time of last nav change
         self.w_parameter_dialogs = {}
-        self._parameter_dialog_binding_revision: int | None = None
 
         # panels
         self.pstack = PanelStack(display, image_format="RGB", use_dimming=True)
@@ -291,10 +289,21 @@ class Lcd:
             self.pstack.refresh()
         # self.main_panel.refresh()
 
-    def handle(self, event: ControllerEvent) -> bool:
-        # Ask the top input-accepting panel first. It returns True to stop the
-        # event from reaching the normal handler cascade.
+    def rotation_panel(self) -> Panel | None:
         top = self.pstack.current
+        if isinstance(top, Parameterdialog):
+            panel = top.inherit_panel
+            return panel if panel in self.pstack.stack else None
+        return top if isinstance(top, Panel) else None
+
+    def handle(self, event: ControllerEvent) -> bool:
+        top = self.pstack.current
+        if isinstance(event, EncoderEvent) and event.controller.type != ControlType.NAV:
+            panel, decl, _, _ = self.handler.encoder_route(event.controller, self.rotation_panel())
+            if panel is not None and decl is not None:
+                return panel.handle(event)
+            if isinstance(top, Parameterdialog):
+                return False
         return top.handle(event) if isinstance(top, InputSink) else False
 
     def poll_updates(self):
@@ -748,38 +757,25 @@ class Lcd:
                     return self._encoder_badge_for_control_id(control_id)
         return None
 
-    def _external_tweak_badge_number(self, param: Parameter) -> int | None:
-        """1/2/3 for a synthetic external-MIDI parameter: the effective table's
-        MidiCcEffect row keyed by param.binding names the controller."""
-        if param.binding is None:
-            return None
-        for decl, control_id in self._active_analog_rotate_rows():
-            if control_id == param.binding and any(isinstance(e, MidiCcEffect) for e in decl.effects):
-                return self._encoder_badge_for_control_id(control_id)
-        return None
-
-    def _parameter_dialog_badge_state(self, parameter: Parameter) -> tuple[int | None, BadgeGlyph | None]:
-        plugin = (
-            next((p for p in self.current.pedalboard.plugins if p.instance_id == parameter.instance_id), None)
-            if self.current is not None
-            else None
-        )
-        if plugin is not None:
-            number = self.tweak_badge_number(plugin, parameter)
-        elif parameter.binding is not None:
-            number = self._external_tweak_badge_number(parameter)
-        else:
-            number = None
-        return number, _TWEAK_BADGES.get(number) if number is not None else None
+    def _parameter_dialog_badge_state(
+        self, parameter: Parameter, panel: Panel | None
+    ) -> tuple[int | None, BadgeGlyph | None]:
+        for controller in self.handler.hardware.encoders:
+            if not isinstance(controller, EncoderController) or controller.type == ControlType.NAV:
+                continue
+            _, decl, blend, targets = self.handler.encoder_route(controller, panel)
+            if any(target is parameter for target in targets) or (
+                (decl is None or not decl.consume) and blend is None and controller.parameter is parameter
+            ):
+                number = controller.id
+                return number, _TWEAK_BADGES.get(number) if number is not None else None
+        return None, None
 
     def _refresh_parameter_dialog_badges(self) -> None:
-        revision = self.handler.binding_revision
-        if revision == self._parameter_dialog_binding_revision:
-            return
-        self._parameter_dialog_binding_revision = revision
         for dialog in self.w_parameter_dialogs.values():
             if isinstance(dialog, Parameterdialog) and dialog.parent is not None:
-                dialog.set_tweak_badge(*self._parameter_dialog_badge_state(dialog.parameter))
+                panel = dialog.inherit_panel if dialog.inherit_panel in self.pstack.stack else None
+                dialog.set_tweak_badge(*self._parameter_dialog_badge_state(dialog.parameter, panel))
 
     def _active_analog_rotate_rows(self) -> Iterator[tuple[BindingDecl, str]]:
         """the rows a tweak badge can attribute to a real encoder"""
@@ -841,7 +837,7 @@ class Lcd:
             deco.title.set_text(title)
         self.pstack.push_panel(panel)
 
-    def open_parameter_dialog(self, context: EditContext, timeout=None) -> Parameterdialog:
+    def open_parameter_dialog(self, context: EditContext, timeout=None, *, inherit: bool = False) -> Parameterdialog:
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
@@ -856,8 +852,9 @@ class Lcd:
             height=130,
             auto_destroy=True,
             timeout=timeout,
+            inherit_panel=self.rotation_panel() if inherit else None,
         )
-        d.set_tweak_badge(*self._parameter_dialog_badge_state(parameter))
+        d.set_tweak_badge(*self._parameter_dialog_badge_state(parameter, d.inherit_panel))
 
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
@@ -886,16 +883,16 @@ class Lcd:
         self.w_parameter_dialogs[context.cache_key] = d
         return d
 
-    def open_parameter_editor(self, context: EditContext, timeout=None):
+    def open_parameter_editor(self, context: EditContext, timeout=None, *, inherit: bool = True):
         if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
             return self._open_parameter_menu(context)
-        return self.open_parameter_dialog(context, timeout)
+        return self.open_parameter_dialog(context, timeout, inherit=inherit)
 
     def parameter_commit_enum(self, context_value):
         context, value = context_value
         context.commit(context.parameter, value)
 
-    def open_audio_parameter_dialog(self, context: EditContext):
+    def open_audio_parameter_dialog(self, context: EditContext, *, inherit: bool = False):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
@@ -907,16 +904,18 @@ class Lcd:
             height=130,
             auto_destroy=True,
             timeout=PARAMETER_DIALOG_TIMEOUT,
+            inherit_panel=self.rotation_panel() if inherit else None,
         )
+        d.set_tweak_badge(*self._parameter_dialog_badge_state(context.parameter, d.inherit_panel))
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
         return d
 
     def display_parameter_value(self, context: EditContext, value: float) -> None:
         if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
-            self.open_parameter_editor(context)
+            self.open_parameter_editor(context, inherit=False)
             return
-        self.open_parameter_dialog(context).update_value(value)
+        self.open_parameter_dialog(context, inherit=False).update_value(value)
 
     #
     # Footswitches
@@ -1172,6 +1171,7 @@ class Lcd:
             height=130,
             auto_destroy=False,
             timeout=PARAMETER_DIALOG_TIMEOUT,
+            inherit_panel=None,
         )
         self.pstack.push_panel(d)
         return d

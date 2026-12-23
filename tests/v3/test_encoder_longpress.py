@@ -69,6 +69,35 @@ def test_encoder_longpress_fires_callback_via_table(v3_system: SystemFixture):
     assert fired == ["prev"]
 
 
+def test_configured_longpress_fires_over_plugin_dialog(v3_system: SystemFixture, make_plugin, make_parameter):
+    from tests.v3.nav_helpers import nav_click
+    from uilib.misc import InputEvent
+    from uilib.parameterdialog import Parameterdialog
+
+    handler = v3_system.handler
+    assert handler.current
+    gain = make_parameter("Gain", "longpress_test", value=0.5)
+    plugin = make_plugin("longpress_test", parameters={"gain": gain})
+    handler.current.pedalboard.plugins = [plugin]
+    handler.lcd.link_data(handler.pedalboard_list, handler.current, v3_system.hw.footswitches)
+    handler.lcd.draw_main_panel()
+    handler.bind_current_pedalboard()
+    handler.lcd.main_panel.sel_widget(handler.lcd.w_plugins[0])
+    handler.lcd.main_panel.input_event(InputEvent.LONG_CLICK)
+    handler.poll_lcd_updates()
+    nav_click(handler)
+    dialog = handler.lcd.pstack.current
+    assert isinstance(dialog, Parameterdialog)
+
+    fired: list[str] = []
+    handler.callbacks["previous_snapshot"] = lambda: fired.append("prev")
+    encoder = next(enc for enc in v3_system.hw.encoders if enc.id == 1)
+    handler.handle(SwitchEvent(controller=encoder, kind=SwitchEventKind.LONGPRESS, timestamp=1000.0))
+
+    assert fired == ["prev"]
+    assert handler.lcd.pstack.current is dialog
+
+
 def test_encoder_longpress_no_row_does_nothing(v3_system: SystemFixture):
     """An encoder with no longpress config (e.g. VOLUME) has no LONGPRESS row;
     the resolve returns None and nothing fires."""

@@ -32,6 +32,7 @@ from uilib.paint import PaintContext, _pg_rect
 
 from pistomp.controller import ControlType
 from common.contexts import BindingDecl
+from common.parameter import Parameter, Symbol
 from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent, SwitchEventKind
 from pistomp.input.sink import InputSink
 
@@ -249,6 +250,12 @@ class Panel(ContainerWidget, InputSink):
         Base returns (); override to declare bindings resolved via
         pistomp.input.dispatch.resolve_local/fire."""
         return ()
+
+    def parameter_for_symbol(self, symbol: Symbol) -> Parameter | None:
+        return None
+
+    def audio_parameter(self, symbol: Symbol) -> Parameter | None:
+        return None
 
     def wants_fast_tick(self) -> bool:
         """Returns True iff this panel renders at a high refresh rate."""
