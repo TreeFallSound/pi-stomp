@@ -36,8 +36,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
-
-### Fixed
 - MDA Dynamics now shows signed ratios below Limit, and its transfer curve matches the plugin.
 - The setup hotspot keeps its SSID and password across reboots. pi-Stomp delegates hotspot control to the `pistomp-wifi` package, and `~/extras/hotspot.sh` changes the credentials.
 - Turning a MIDI-bound encoder quickly no longer loses movement to late MIDI feedback. An older echo no longer rewinds the parameter or hides a different MOD-UI edit that arrives in the same update batch.
