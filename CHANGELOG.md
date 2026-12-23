@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
-- NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud.
+- NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed

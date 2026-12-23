@@ -95,7 +95,7 @@ class NamCaptureEngine:
         with self._lock:
             return self._progress
 
-    def start(self, name: str) -> None:
+    def start(self, name: str, clip_dbfs: float) -> None:
         with self._lock:
             if self._state == CaptureState.CAPTURING:
                 return
@@ -106,7 +106,7 @@ class NamCaptureEngine:
             self._pending_path = None
             self._abort.clear()
 
-        self._thread = threading.Thread(target=self._run, args=(name,), daemon=True, name="nam-capture")
+        self._thread = threading.Thread(target=self._run, args=(name, clip_dbfs), daemon=True, name="nam-capture")
         self._thread.start()
 
     def level_snapshot_db(self) -> tuple[float, float] | None:
@@ -142,7 +142,7 @@ class NamCaptureEngine:
 
     # ── internal ──────────────────────────────────────────────────────────────
 
-    def _run(self, name: str) -> None:
+    def _run(self, name: str, clip_dbfs: float) -> None:
         saved: routing.Saved | None = None
         client: NamCaptureClient | None = None
 
@@ -180,6 +180,7 @@ class NamCaptureEngine:
                 str(out_wav),
                 self._send_port,
                 self._return_port,
+                clip_dbfs,
             )
             with self._lock:
                 self._client = client

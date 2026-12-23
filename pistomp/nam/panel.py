@@ -726,7 +726,11 @@ class NamCapturePanel(Panel):
         name = self._name_btn.text or "capture"
         self._update_cap_name_label(name)
         self._pending_path_shown = False
-        self._engine.start(name)
+        clip_dbfs = 0.0
+        if self._handler is not None:
+            card = self._handler.audiocard
+            clip_dbfs = card.clip_dbfs(card.get_volume_parameter(card.CAPTURE_VOLUME))
+        self._engine.start(name, clip_dbfs)
 
     def _on_abort(self) -> None:
         """Show a confirmation dialog before aborting."""

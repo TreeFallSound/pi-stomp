@@ -36,6 +36,7 @@ class _FakeEngine:
         self._progress = progress
         self.started: list[str] = []
         self.stopped = False
+        self.clip_dbfs: float | None = None
 
     @property
     def state(self) -> CaptureState:
@@ -64,7 +65,8 @@ class _FakeEngine:
     def progress(self) -> float:
         return self._progress
 
-    def start(self, name: str) -> None:
+    def start(self, name: str, clip_dbfs: float) -> None:
+        self.clip_dbfs = clip_dbfs
         self.started.append(name)
         self._state = CaptureState.CAPTURING
 
@@ -228,6 +230,13 @@ class TestNamPanelLifecycle:
         v3_system.handler.lcd.pstack.pop_panel(panel)  # auto_destroy → destroy()
         assert engine.stopped
 
+    def test_recorder_gets_the_clip_level(self, v3_system):
+        engine = _FakeEngine(CaptureState.IDLE)
+        panel = _make_panel(engine)
+        panel._handler = v3_system.handler
+        panel._on_start()
+        assert engine.clip_dbfs == -0.2
+
 
 class TestCaptureSessionSilence:
     def test_silence_decay(self):
@@ -235,7 +244,7 @@ class TestCaptureSessionSilence:
         from pistomp.nam.capture_session import CaptureSession
 
         samples = np.ones(48000, dtype=np.float32)
-        session = CaptureSession(samples, "out", "in")
+        session = CaptureSession(samples, "out", "in", -0.2)
         # Verify initial state
         assert session._silent_frames == 0
         session._silent_frames = 24000
