@@ -7,11 +7,15 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased]
 ### Added
 - An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
+- A USB audio interface works when jack is set to it by hand. The System menu's audio tile shows its name, and Audio & MIDI and NAM Capture dim the IN and OUT dials it has no control for.
 
 ### Changed
 - Choosing another pedalboard from the menu while it has unsaved edits asks to Save, Discard or Cancel. Choosing another snapshot asks only when that snapshot's knob values were changed. A footswitch never asks: it switches and shows a short notice that the edits were discarded.
 - Saving a pedalboard from the LCD now also saves the current snapshot, and keeps MOD-UI's title for a board renamed in the browser.
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
+
+### Fixed
+- On a HiFiBerry, NAM Capture no longer tries to set a master volume the card does not have.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed

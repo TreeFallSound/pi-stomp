@@ -67,6 +67,7 @@ from common.contexts import (
 from common.param_roles import ParamRole
 from common.parameter import Parameter, Symbol
 from modalapi.sync import SyncMode
+from pistomp.audiocard import HAT_CAPTURE_RANGE, HAT_MASTER_RANGE, Range
 from pistomp.metronome.service import LEVEL_RANGE as METRONOME_LEVEL_RANGE
 from plugins.audio_midi.band_spec import BAND_SPECS, band_specs_for
 from plugins.audio_midi.source import METRONOME_LEVEL, AudioMidiParamSource
@@ -80,7 +81,7 @@ from plugins.eq.graphic import (
 from plugins.layouts.arc_knob import ArcKnobWidget
 from plugins.modal_dialog import ModalDialog
 from plugins.chrome import BTN_GAP, BTN_H
-from uilib.arc_dial import DialVariant
+from uilib.arc_dial import DialVariant, fmt_unavailable
 from uilib.box import Box
 from uilib.config import Config
 from uilib.footer import FooterRule
@@ -394,6 +395,8 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         self._bar_widget: Optional[_CompactEqWidget] = None
         self._in_arc: Optional[ArcKnobWidget] = None
         self._out_arc: Optional[ArcKnobWidget] = None
+        self._in_enabled = False
+        self._out_enabled = False
         self._mute_btn: Optional[Button] = None
         self._band_sels: dict[str, GraphicBandSelectable] = {}
         self._readout = None  # no readout strip on a menu-idiom dialog
@@ -450,12 +453,46 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         self._state = state
         if self._bar_widget is not None:
             self._bar_widget.set_state(state.eq)
-        if self._in_arc is not None:
+        if self._in_arc is not None and self._in_enabled:
             self._in_arc.set_value(state.in_gain)
-        if self._out_arc is not None:
+        if self._out_arc is not None and self._out_enabled:
             self._out_arc.set_value(state.out_vol)
         if self._metronome_row is not None:
             self._refresh_metronome_row()
+
+    def _make_arc(
+        self,
+        y: int,
+        label: str,
+        color: tuple[int, int, int],
+        control: str | None,
+        rng: Range | None,
+        fallback: Range,
+        badge: BadgeGlyph,
+        value: float,
+    ) -> ArcKnobWidget:
+        cb = self.content_box
+        enabled = control is not None and rng is not None
+        shown = rng or fallback
+        arc = ArcKnobWidget(
+            box=Box.xywh(cb.x0 + _ARC_COL_X, y, _ARC_COL_W, _ARC_H),
+            symbol=Symbol(control or ""),
+            label=label,
+            color=color,
+            minimum=shown.minimum,
+            maximum=shown.maximum,
+            formatter=_fmt_vol if enabled else fmt_unavailable,
+            radius=_ARC_RADIUS,
+            panel=self,
+            parent=self,
+            variant=DialVariant.MEDIUM,
+        )
+        if enabled:
+            arc.set_value(value)
+            arc.set_badge(badge)
+        else:
+            arc.set_bypassed(True)
+        return arc
 
     def build_widgets(self) -> None:
         cfg = Config()
@@ -466,40 +503,29 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         ac = self._handler.audiocard
 
         # Left column: arc dials (4px margin on top/left/right).
-        in_sym = Symbol(ac.CAPTURE_VOLUME) if ac.CAPTURE_VOLUME is not None else None
-        out_sym = Symbol(ac.MASTER) if ac.MASTER is not None else None
-        if in_sym is not None:
-            self._in_arc = ArcKnobWidget(
-                box=Box.xywh(cb.x0 + _ARC_COL_X, cb.y0 + _ARC_IN_Y, _ARC_COL_W, _ARC_H),
-                symbol=in_sym,
-                label="IN",
-                color=_IN_COLOR,
-                minimum=-19.75,
-                maximum=12.0,
-                formatter=_fmt_vol,
-                radius=_ARC_RADIUS,
-                panel=self,
-                parent=self,
-                variant=DialVariant.MEDIUM,
-            )
-            self._in_arc.set_value(self.snapshot_state().in_gain)
-            self._in_arc.set_badge(_BADGE_TWEAK2)
-        if out_sym is not None:
-            self._out_arc = ArcKnobWidget(
-                box=Box.xywh(cb.x0 + _ARC_COL_X, cb.y0 + _ARC_OUT_Y, _ARC_COL_W, _ARC_H),
-                symbol=out_sym,
-                label="OUT",
-                color=_OUT_COLOR,
-                minimum=-25.75,
-                maximum=6.0,
-                formatter=_fmt_vol,
-                radius=_ARC_RADIUS,
-                panel=self,
-                parent=self,
-                variant=DialVariant.MEDIUM,
-            )
-            self._out_arc.set_value(self.snapshot_state().out_vol)
-            self._out_arc.set_badge(_BADGE_TWEAK3)
+        state = self.snapshot_state()
+        self._in_enabled = ac.CAPTURE_VOLUME is not None and ac.CAPTURE_RANGE is not None
+        self._out_enabled = ac.MASTER is not None and ac.MASTER_RANGE is not None
+        self._in_arc = self._make_arc(
+            cb.y0 + _ARC_IN_Y,
+            "IN",
+            _IN_COLOR,
+            ac.CAPTURE_VOLUME,
+            ac.CAPTURE_RANGE,
+            HAT_CAPTURE_RANGE,
+            _BADGE_TWEAK2,
+            state.in_gain,
+        )
+        self._out_arc = self._make_arc(
+            cb.y0 + _ARC_OUT_Y,
+            "OUT",
+            _OUT_COLOR,
+            ac.MASTER,
+            ac.MASTER_RANGE,
+            HAT_MASTER_RANGE,
+            _BADGE_TWEAK3,
+            state.out_vol,
+        )
 
         # Right column: EQ bars (4px top margin).
         self._bar_widget = _CompactEqWidget(
@@ -580,11 +606,11 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
             self.add_sel_widget(self._sync_row)
         if self._metronome_row is not None:
             self.add_sel_widget(self._metronome_row)
-        if self._in_arc is not None:
+        if self._in_arc is not None and self._in_enabled:
             self.add_sel_widget(self._in_arc)
-        if self._out_arc is not None:
+        if self._out_arc is not None and self._out_enabled:
             self.add_sel_widget(self._out_arc)
-        first = self._eq_row if (self._eq_row is not None and self._eq_supported) else self._in_arc
+        first = self._eq_row if (self._eq_row is not None and self._eq_supported) else self._in_arc if self._in_enabled else None
         if first is not None:
             self.sel_widget(first)
 

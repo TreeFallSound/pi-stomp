@@ -57,7 +57,7 @@ from typing import Callable
 
 from uilib.box import Box
 from uilib.config import Config
-from uilib.arc_dial import ArcDialWidget, DialVariant
+from uilib.arc_dial import ArcDialWidget, DialVariant, fmt_unavailable
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.label import Label
 from uilib.misc import TextHAlign, get_text_bbox, get_text_size
@@ -82,6 +82,7 @@ from common.param_roles import ParamRole
 from common.parameter import Parameter, PortInfo, Symbol
 
 from uilib.panel import Panel
+from pistomp.audiocard import HAT_CAPTURE_RANGE, HAT_MASTER_RANGE
 from pistomp.input.dispatch import Selectable, fire, resolve_local
 from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent
 from pistomp.nam import routing
@@ -181,7 +182,14 @@ class KnobWidget(ArcDialWidget):
     _ARC_RADIUS = 39
 
     def __init__(
-        self, box: Box, label: str, symbol: str, min_val: float, max_val: float, parent: Widget
+        self,
+        box: Box,
+        label: str,
+        symbol: str,
+        min_val: float,
+        max_val: float,
+        parent: Widget,
+        available: bool = True,
     ) -> None:
         super().__init__(
             box=box,
@@ -189,7 +197,7 @@ class KnobWidget(ArcDialWidget):
             minimum=min_val,
             maximum=max_val,
             color=_KNOB_ARC_FG,
-            formatter=lambda v: (f"{v:.1f}", "dB"),
+            formatter=(lambda v: (f"{v:.1f}", "dB")) if available else fmt_unavailable,
             parent=parent,
             radius=self._ARC_RADIUS,
             variant=DialVariant.LARGE,
@@ -199,6 +207,13 @@ class KnobWidget(ArcDialWidget):
             label_fg=_KNOB_LABEL_FG,
         )
         self.symbol = symbol
+        self.available = available
+        if not available:
+            self.set_bypassed(True)
+
+    def set_value(self, value: float) -> None:
+        if self.available:
+            super().set_value(value)
 
     def symbol_for(self, role: ParamRole) -> str | None:
         return self.symbol
@@ -344,6 +359,11 @@ class NamCapturePanel(Panel):
         self._analog_clip_ticks: int = 0
         self._duration = wav_duration(reamp_wav)
         self._max_out_db: float = 0  # works for the sweep file we have
+        card = handler.audiocard if handler is not None else None
+        self._in_range = (card and card.CAPTURE_RANGE) or HAT_CAPTURE_RANGE
+        self._out_min = ((card and card.MASTER_RANGE) or HAT_MASTER_RANGE).minimum
+        self._in_available = card is None or (card.CAPTURE_VOLUME is not None and card.CAPTURE_RANGE is not None)
+        self._out_available = card is None or (card.MASTER is not None and card.MASTER_RANGE is not None)
         self._muted: bool = False
         self._gain_val: float = -10.0
         self._vol_val: float = -3.0
@@ -386,20 +406,24 @@ class NamCapturePanel(Panel):
             box=Box.xywh(8, _KNOB_Y, _KNOB_W, _KNOB_H),
             label="IN2",
             symbol="CAPTURE_VOLUME",
-            min_val=-19.75,
-            max_val=12.0,
+            min_val=self._in_range.minimum,
+            max_val=self._in_range.maximum,
             parent=self,
+            available=self._in_available,
         )
-        self._knob_gain.set_badge(_BADGE_TWEAK2)
+        if self._in_available:
+            self._knob_gain.set_badge(_BADGE_TWEAK2)
         self._knob_vol = KnobWidget(
             box=Box.xywh(_W - _KNOB_W - 8, _KNOB_Y, _KNOB_W, _KNOB_H),
             label="OUT2",
             symbol="MASTER",
-            min_val=-25.75,
+            min_val=self._out_min,
             max_val=self._max_out_db,
             parent=self,
+            available=self._out_available,
         )
-        self._knob_vol.set_badge(_BADGE_TWEAK3)
+        if self._out_available:
+            self._knob_vol.set_badge(_BADGE_TWEAK3)
 
         self._btn_setup_close = Button(
             box=Box.xywh(_BTN_X_CLOSE, _BTN_Y, _BTN_W, _BTN_H),
@@ -427,11 +451,8 @@ class NamCapturePanel(Panel):
             self._btn_setup_close,
             self._btn_start,
         ]
-        self.add_sel_widget(self._name_btn)
-        self.add_sel_widget(self._knob_gain)
-        self.add_sel_widget(self._knob_vol)
-        self.add_sel_widget(self._btn_setup_close)
-        self.add_sel_widget(self._btn_start)
+        for w in self._setup_selectables():
+            self.add_sel_widget(w)
 
         # ── CAPTURE VIEW ──────────────────────────────────────────────────────
 
@@ -583,42 +604,35 @@ class NamCapturePanel(Panel):
         def swallowed() -> bool:
             return self._engine.state in (CaptureState.CAPTURING, CaptureState.DONE, CaptureState.ABORTED)
 
-        return (
+        rows = [
             BindingDecl(
                 control=ControlRef(cls=ControlClass.TWEAK, id=1),
                 event_kind=EventKind.ROTATE,
                 effects=(NoneEffect(),),
                 context=ctx,
             ),
-            BindingDecl(
-                control=ControlRef(cls=ControlClass.TWEAK, id=2),
-                event_kind=EventKind.ROTATE,
-                effects=(AudioCardEffect(param_symbol=Symbol("CAPTURE_VOLUME")),),
-                context=ctx,
-                enabled_when=idle,
-            ),
-            BindingDecl(
-                control=ControlRef(cls=ControlClass.TWEAK, id=2),
-                event_kind=EventKind.ROTATE,
-                effects=(NoneEffect(),),
-                context=ctx,
-                enabled_when=swallowed,
-            ),
-            BindingDecl(
-                control=ControlRef(cls=ControlClass.TWEAK, id=3),
-                event_kind=EventKind.ROTATE,
-                effects=(AudioCardEffect(param_symbol=Symbol("MASTER")),),
-                context=ctx,
-                enabled_when=idle,
-            ),
-            BindingDecl(
-                control=ControlRef(cls=ControlClass.TWEAK, id=3),
-                event_kind=EventKind.ROTATE,
-                effects=(NoneEffect(),),
-                context=ctx,
-                enabled_when=swallowed,
-            ),
-        )
+        ]
+        for tweak, symbol, available in ((2, "CAPTURE_VOLUME", self._in_available), (3, "MASTER", self._out_available)):
+            if available:
+                rows.append(
+                    BindingDecl(
+                        control=ControlRef(cls=ControlClass.TWEAK, id=tweak),
+                        event_kind=EventKind.ROTATE,
+                        effects=(AudioCardEffect(param_symbol=Symbol(symbol)),),
+                        context=ctx,
+                        enabled_when=idle,
+                    )
+                )
+            rows.append(
+                BindingDecl(
+                    control=ControlRef(cls=ControlClass.TWEAK, id=tweak),
+                    event_kind=EventKind.ROTATE,
+                    effects=(NoneEffect(),),
+                    context=ctx,
+                    enabled_when=swallowed,
+                )
+            )
+        return tuple(rows)
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
         """AudioCardEffect's target: CAPTURE_VOLUME/MASTER aren't LV2 params,
@@ -642,8 +656,8 @@ class NamCapturePanel(Panel):
         is_gain = symbol == "CAPTURE_VOLUME"
         name = "Input Gain" if is_gain else "Output Volume"
         value = self._gain_val if is_gain else self._vol_val
-        minimum = -19.75 if is_gain else -25.75
-        maximum = 12.0 if is_gain else self._max_out_db
+        minimum = self._in_range.minimum if is_gain else self._out_min
+        maximum = self._in_range.maximum if is_gain else self._max_out_db
         info = PortInfo(name=name, symbol=symbol, ranges={"minimum": minimum, "maximum": maximum})
         param = Parameter(info, value, None)
         param.unit_symbol = "dB"
@@ -884,8 +898,12 @@ class NamCapturePanel(Panel):
 
         self.refresh()
 
+    def _setup_selectables(self) -> list[Widget]:
+        knobs = [k for k in (self._knob_gain, self._knob_vol) if k.available]
+        return [self._name_btn, *knobs, self._btn_setup_close, self._btn_start]
+
     def _switch_to_capture_view(self) -> None:
-        for w in (self._name_btn, self._knob_gain, self._knob_vol, self._btn_setup_close, self._btn_start):
+        for w in self._setup_selectables():
             self.del_sel_widget(w)
         for w in self._setup_group:
             w.hide(refresh=False)
@@ -905,11 +923,8 @@ class NamCapturePanel(Panel):
         self._refresh_knob_values()
         for w in self._setup_group:
             w.show(refresh=False)
-        self.add_sel_widget(self._name_btn)
-        self.add_sel_widget(self._knob_gain)
-        self.add_sel_widget(self._knob_vol)
-        self.add_sel_widget(self._btn_setup_close)
-        self.add_sel_widget(self._btn_start)
+        for w in self._setup_selectables():
+            self.add_sel_widget(w)
         self._in_capture_view = False
         self.refresh()
 
@@ -930,11 +945,11 @@ class NamCapturePanel(Panel):
             return
         step_size = 31.75 / 256.0
         if is_gain:
-            self._gain_val = max(-19.75, min(12.0, self._gain_val + steps * step_size))
+            self._gain_val = max(self._in_range.minimum, min(self._in_range.maximum, self._gain_val + steps * step_size))
             self._handler.audio_parameter_commit(self._handler.audiocard.CAPTURE_VOLUME, self._gain_val)
             self._knob_gain.set_value(self._gain_val)
         else:
-            self._vol_val = max(-25.75, min(self._max_out_db, self._vol_val + steps * step_size))
+            self._vol_val = max(self._out_min, min(self._max_out_db, self._vol_val + steps * step_size))
             self._handler.audio_parameter_commit(self._handler.audiocard.MASTER, self._vol_val)
             self._knob_vol.set_value(self._vol_val)
 

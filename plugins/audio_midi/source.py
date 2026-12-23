@@ -41,11 +41,6 @@ if TYPE_CHECKING:
 # diagnostic only.
 INSTANCE_ID = "audio_midi"
 
-# Range mirror of modhandler._create_audio_parameter / bind_volume_encoder.
-_IN_GAIN_RANGE = (-19.75, 12.0)
-_OUT_VOL_RANGE = (-25.75, 6.0)
-_EQ_BAND_RANGE = (-10.50, 12.0)
-
 METRONOME_LEVEL = Symbol("metronome_level")
 
 
@@ -98,23 +93,23 @@ class AudioMidiParamSource:
 
     def _build(self) -> None:
         ac = self._audiocard
-        if ac.CAPTURE_VOLUME is not None:
-            in_gain = self._read(Symbol(ac.CAPTURE_VOLUME), *_IN_GAIN_RANGE)
+        if ac.CAPTURE_VOLUME is not None and ac.CAPTURE_RANGE is not None:
+            in_gain = self._read(Symbol(ac.CAPTURE_VOLUME), *ac.CAPTURE_RANGE)
             self.parameters[Symbol(ac.CAPTURE_VOLUME)] = _make_param(
-                "Input Gain", Symbol(ac.CAPTURE_VOLUME), in_gain, *_IN_GAIN_RANGE
+                "Input Gain", Symbol(ac.CAPTURE_VOLUME), in_gain, *ac.CAPTURE_RANGE
             )
-        if ac.MASTER is not None:
-            out_vol = self._read(Symbol(ac.MASTER), *_OUT_VOL_RANGE)
+        if ac.MASTER is not None and ac.MASTER_RANGE is not None:
+            out_vol = self._read(Symbol(ac.MASTER), *ac.MASTER_RANGE)
             self.parameters[Symbol(ac.MASTER)] = _make_param(
-                "Output Volume", Symbol(ac.MASTER), out_vol, *_OUT_VOL_RANGE
+                "Output Volume", Symbol(ac.MASTER), out_vol, *ac.MASTER_RANGE
             )
         # 5-band DAC EQ — symbols match the ALSA mixer names (DAC EQ1..5),
         # which is what GraphicBandSpec.gain_sym carries. Gated on DAC_EQ
         # being present (IQaudIO Codec only); other cards skip the bands.
-        if ac.DAC_EQ is not None:
+        if ac.DAC_EQ is not None and ac.EQ_RANGE is not None:
             for band in BAND_SPECS:
-                val = self._read(band.gain_sym, *_EQ_BAND_RANGE)
-                self.parameters[band.gain_sym] = _make_param(band.name, band.gain_sym, val, *_EQ_BAND_RANGE)
+                val = self._read(band.gain_sym, *ac.EQ_RANGE)
+                self.parameters[band.gain_sym] = _make_param(band.name, band.gain_sym, val, *ac.EQ_RANGE)
 
     def set_param_value(self, symbol: Symbol, value: float) -> None:
         # Commit to the audiocard (the single hardware writer for these),

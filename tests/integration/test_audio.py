@@ -59,3 +59,15 @@ def test_audio_parameter_commit_recalibrates_vu(modhandler_system: SystemFixture
         handler.audio_parameter_commit(handler.audiocard.CAPTURE_VOLUME, 3.0)
     handler.audiocard.set_volume_parameter.assert_called_once_with(handler.audiocard.CAPTURE_VOLUME, 3.0)
     mock_cal.assert_called_once_with(3.0)
+
+
+def test_audio_parameter_commit_without_the_control(modhandler_system: SystemFixture):
+    """A card lacking both controls: no amixer call, and no VU recalibration from None == None."""
+    handler = modhandler_system.handler
+    hw = modhandler_system.hw
+    handler.audiocard.MASTER = None
+    handler.audiocard.CAPTURE_VOLUME = None
+    with patch.object(hw, "recalibrateVU_gain") as mock_cal:
+        handler.audio_parameter_commit(handler.audiocard.MASTER, -6.0)
+    handler.audiocard.set_volume_parameter.assert_not_called()
+    mock_cal.assert_not_called()

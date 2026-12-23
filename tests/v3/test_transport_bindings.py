@@ -550,7 +550,8 @@ def test_audio_parameter_commit_publishes_nothing_upstream(v3_system: SystemFixt
     from unittest.mock import MagicMock
 
     handler = v3_system.handler
-    param = handler._create_audio_parameter("Input Gain", handler.audiocard.CAPTURE_VOLUME, -19.75, 12)
+    param = handler._create_audio_parameter("Input Gain", handler.audiocard.CAPTURE_VOLUME, handler.audiocard.CAPTURE_RANGE)
+    assert param is not None
     assert param.instance_id is None
 
     handler._emit_midi = MagicMock()

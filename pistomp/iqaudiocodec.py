@@ -21,6 +21,10 @@ import pistomp.audiocard as audiocard
 class IQaudioCodec(audiocard.Audiocard):
     NAME = "IQaudIO Codec"
     SHORT_NAME = "IQaudIO"
+    MASTER_RANGE = audiocard.HAT_MASTER_RANGE
+    CAPTURE_RANGE = audiocard.HAT_CAPTURE_RANGE
+    EQ_RANGE = audiocard.HAT_EQ_RANGE
+    HAS_INPUT_METER = True
 
     def __init__(self, cwd):
         super(IQaudioCodec, self).__init__(cwd)

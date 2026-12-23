@@ -19,7 +19,9 @@ import pytest
 
 from emulator.stubs import StubJackMute
 from modalapi.sync import SyncMode
+from pistomp.audiocard import HAT_CAPTURE_RANGE, HAT_EQ_RANGE, HAT_MASTER_RANGE
 from pistomp.controller import Controller
+from pistomp.loopbackaudiocard import LoopbackAudiocard
 from plugins.audio_midi.band_spec import BAND_SPECS
 from plugins.audio_midi.panel import AudioMidiPanel, _BandSelectable
 from tests.conftest import FakeWebSocketBridge
@@ -67,6 +69,9 @@ def audio_midi_system(v3_system: SystemFixture) -> SystemFixture:
     ac.EQ_3 = "DAC EQ3"
     ac.EQ_4 = "DAC EQ4"
     ac.EQ_5 = "DAC EQ5"
+    ac.MASTER_RANGE = HAT_MASTER_RANGE
+    ac.CAPTURE_RANGE = HAT_CAPTURE_RANGE
+    ac.EQ_RANGE = HAT_EQ_RANGE
     # All gains/volumes start at 0 dB.
     ac.get_volume_parameter.return_value = 0.0
     ac.get_sample_rate.return_value = 48000
@@ -93,12 +98,27 @@ def _open_panel(system: SystemFixture) -> AudioMidiPanel:
     return panel
 
 
+@pytest.fixture
+def no_control_card_system(v3_system: SystemFixture) -> SystemFixture:
+    handler = v3_system.handler
+    ac = LoopbackAudiocard("/x")
+    handler.audiocard = ac
+    handler.jack_mute = StubJackMute()
+    handler.sync_mode = SyncMode.INTERNAL
+    handler.eq_status = False
+    return v3_system
+
+
 # ---------------------------------------------------------------------------
 # Snapshots
 # ---------------------------------------------------------------------------
 
 
 class TestAudioMidiPanelSnapshot:
+    def test_card_without_controls(self, no_control_card_system: SystemFixture, snapshot):
+        _open_panel(no_control_card_system)
+        snapshot("no_controls")
+
     def test_initial_render(self, audio_midi_system: SystemFixture, snapshot):
         _open_panel(audio_midi_system)
         snapshot("initial")

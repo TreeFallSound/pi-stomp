@@ -19,8 +19,19 @@ import logging
 import re
 import subprocess
 import time
+from typing import NamedTuple
 
 from pistomp.alsa_pcm import read_hw_params
+
+
+class Range(NamedTuple):
+    minimum: float
+    maximum: float
+
+
+HAT_MASTER_RANGE = Range(-25.75, 6.0)
+HAT_CAPTURE_RANGE = Range(-19.75, 12.0)
+HAT_EQ_RANGE = Range(-10.5, 12.0)
 
 
 class Audiocard:
@@ -51,6 +62,12 @@ class Audiocard:
 
     NAME: str = "Audio"
     SHORT_NAME: str = "Audio"  # fits a 70 px System menu tile
+
+    # dB range of each control the card has; None where the card lacks it.
+    MASTER_RANGE: Range | None = None
+    CAPTURE_RANGE: Range | None = None
+    EQ_RANGE: Range | None = None
+    HAS_INPUT_METER: bool = False
 
     def __init__(self, cwd: str) -> None:
         self.cwd = cwd
