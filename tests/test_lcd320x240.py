@@ -35,6 +35,7 @@ from uilib.misc import InputEvent
 from modalapi.connections import Connection, Endpoint, EndpointKind
 from modalapi.pedalboard import Pedalboard
 from modalapi.plugin import Plugin
+from modalapi.edited_state import EditedFlags
 from pistomp.current import Current
 
 
@@ -202,6 +203,30 @@ def test_main_panel_snapshot(lcd, snapshot):
     instance, _ = lcd
     setup_main_ui(instance)
     snapshot()
+
+
+def test_edited_mark(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    panel = instance.main_panel
+    mark = instance.w_edited
+    assert mark is not None
+    assert mark not in panel.sel_children()
+
+    instance.draw_edited(EditedFlags(pedalboard=True))
+    snapshot("board")
+    instance.draw_edited(EditedFlags(pedalboard=True, snapshot=True))
+    snapshot("snapshot")
+
+    flat = panel.sel_children()
+    assert flat.index(instance.w_wifi) == flat.index(mark) + 1
+    panel.sel_widget(mark)
+    snapshot("selected")
+
+    instance.draw_edited(EditedFlags())
+    assert panel.sel_ref is instance.w_wifi
+    assert mark not in panel.sel_children()
+    snapshot("clean")
 
 
 def test_analog_assignments_snapshot(lcd, snapshot):

@@ -10,12 +10,14 @@ from modalapi.ws_protocol import (
     LoadingEndMessage,
     LoadingStartMessage,
     MidiMapMessage,
+    PedalboardEditedMessage,
     PedalSnapshotMessage,
     ParamSetMessage,
     PluginBypassMessage,
     RemoveHwPortMessage,
     RemovePluginMessage,
     SizeMessage,
+    SnapshotEditedMessage,
     TransportMessage,
     TrueBypassMessage,
     UnknownMessage,
@@ -471,3 +473,17 @@ def test_coalesce_never_touches_non_param_sets():
         parse_message("param_set /graph/amp :bypass 0.0"),
     ]
     assert coalesce_param_sets(msgs) == msgs
+
+
+def test_pedalboard_edited():
+    assert parse_message("pedalboard_edited 1") == PedalboardEditedMessage(edited=True)
+    assert parse_message("pedalboard_edited 0") == PedalboardEditedMessage(edited=False)
+
+
+def test_snapshot_edited():
+    assert parse_message("snapshot_edited 1") == SnapshotEditedMessage(edited=True)
+    assert parse_message("snapshot_edited 0") == SnapshotEditedMessage(edited=False)
+
+
+def test_pedalboard_modified_is_not_handled():
+    assert isinstance(parse_message("pedalboard_modified 1"), UnknownMessage)
