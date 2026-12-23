@@ -17,7 +17,7 @@
 
 
 """Runs the NAM Capture page's audio on a worker thread: isolating the ports, setting
-levels and recording. The panel asks, then polls status()."""
+levels, listening and recording. The panel asks, then polls status()."""
 
 from __future__ import annotations
 
@@ -47,6 +47,7 @@ _POLL_S = 0.05
 class State(Enum):
     READY = auto()
     SETTING_LEVELS = auto()
+    LISTENING = auto()
     RECORDING = auto()
     SAVED = auto()
     TOO_LOUD = auto()
@@ -60,6 +61,8 @@ class State(Enum):
 class Status:
     state: State = State.READY
     in2_db: float | None = None  # dB below clipping: live, or in READY the peak that Set levels ended on
+    in1_clipped: bool = False
+    in2_clipped: bool = False
     path: Path | None = None
     peak_dbfs: float = 0.0
     noise_dbfs: float = 0.0
@@ -127,6 +130,9 @@ class NamCaptureEngine:
     def set_levels(self) -> None:
         self._begin(State.SETTING_LEVELS, self._set_levels)
 
+    def listen(self) -> None:
+        self._begin(State.LISTENING, self._listen)
+
     def record(self, name: str) -> None:
         self._begin(State.RECORDING, lambda run: self._record(run, name))
 
@@ -154,7 +160,7 @@ class NamCaptureEngine:
         with self._lock:
             if run.cancelled.is_set():
                 return
-            if status.state in (State.CLIPPED, State.NO_SIGNAL):
+            if status.in2_clipped or status.state in (State.CLIPPED, State.NO_SIGNAL):
                 self._levels_db = None
             self._status = status
 
@@ -260,6 +266,31 @@ class NamCaptureEngine:
             self._publish(run, Status(State.NO_SIGNAL))
         else:
             self._publish(run, Status(State.FAILED))
+
+    def _listen(self, run: _Run) -> None:
+        in1_clip = self._card.clip_dbfs(self._codec.in1_gain)
+
+        def show(reading: Reading) -> None:
+            self._apply_out2()
+            below = self._below_clip(reading.in2)
+            self._publish(
+                run,
+                Status(
+                    State.LISTENING, in2_db=below, in1_clipped=_db(reading.in1) >= in1_clip, in2_clipped=below >= 0.0
+                ),
+            )
+
+        path = ((routing.IN1, routing.OUT2), (routing.IN2, routing.OUT1))
+        for src, dst in path:
+            routing.connect(src, dst)
+        try:
+            client = NamClient()
+            client.listen()
+            self._supervise(run, client, show)
+        finally:
+            for src, dst in path:
+                routing.disconnect(src, dst)
+        self._publish(run, Status(State.FAILED))
 
     def _record(self, run: _Run, name: str) -> None:
         out = self._new_path(name)

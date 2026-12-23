@@ -64,6 +64,9 @@ class _Client:
         self._exit = self._rig.exits.pop(0) if self._rig.exits else Exit.DONE
         self._out = out
 
+    def listen(self) -> None:
+        self._rig.endless = True
+
     def poll(self) -> int | None:
         if self._rig.endless:
             return None
@@ -73,7 +76,7 @@ class _Client:
 
     def reading(self) -> Reading:
         level = 10 ** ((self._rig.peak_dbfs + self._rig.card.volumes["Aux"][1] - IN2_MIN_DB) / 20)
-        return Reading(in2=level, in2_max=level, noise=10 ** (-70 / 20), seconds=72.0)
+        return Reading(in1=0.1, in2=level, in2_max=level, noise=10 ** (-70 / 20), seconds=72.0)
 
     def stop(self) -> None:
         pass
@@ -214,6 +217,44 @@ class TestRecord:
         assert list(rig.dir.iterdir()) == []
 
 
+class TestListen:
+    def test_routes_the_guitar_through_the_pedal_until_done(self, rig, engine):
+        path = {(routing.IN1, routing.OUT2), (routing.IN2, routing.OUT1)}
+        engine.listen()
+        _until(lambda: engine.status().in2_db is not None)
+        assert rig.connections == path
+        engine.set_out2(-9.0)
+        _until(lambda: rig.card.volumes["Headphone"][1] == -9.0)
+        engine.cancel()
+        _until(lambda: not rig.connections & path)
+        assert engine.status() == Status()
+
+    def test_keeps_the_levels(self, rig, engine):
+        ready = _set_levels(engine)
+        engine.listen()
+        _until(lambda: engine.status().in2_db is not None)
+        engine.cancel()
+        assert engine.status() == ready
+
+    @pytest.mark.parametrize("spoil", ["out2", "clip"])
+    def test_drops_levels_that_no_longer_hold(self, rig, engine, spoil):
+        _set_levels(engine)
+        engine.listen()
+        if spoil == "out2":
+            engine.set_out2(-9.0)
+        else:
+            rig.peak_dbfs = 0.0
+            _until(lambda: engine.status().in2_clipped)
+        engine.cancel()
+        assert engine.status() == Status()
+
+    def test_reports_clipping(self, rig, engine):
+        rig.peak_dbfs = 0.0
+        engine.listen()
+        _until(lambda: engine.status().in2_clipped)
+        assert not engine.status().in1_clipped
+
+
 def test_closing_puts_everything_back(rig, engine):
     _set_levels(engine)
     rig.endless = True
@@ -260,10 +301,12 @@ def _record(
     session = CaptureSession(samples, clip_dbfs=clip_dbfs, silence_db=silence_db)
     while session._settle(np.full(_FRAMES, offset, dtype=np.float32)):
         pass
+    session._capture = np.zeros(len(samples), dtype=np.float32)
     line = np.zeros(_DELAY, dtype=np.float32)
+    silence = np.zeros(_FRAMES, dtype=np.float32)
     while not session.wait(0) and not session.silence_detected and not session.clip_detected:
         in2, out = line[:_FRAMES] + np.float32(offset), np.zeros(_FRAMES, dtype=np.float32)
-        session._measure(in2)
+        session._measure(silence, in2)
         session._play(out, in2)
         line = np.concatenate([line[_FRAMES:], out * np.float32(gain)])
     return session
@@ -276,6 +319,7 @@ def _tone(seconds: float) -> np.ndarray:
 def test_records_what_comes_back():
     tone = _tone(1.0)
     session = _record(tone, 0.5)
+    assert session._capture is not None
     np.testing.assert_allclose(session._capture[_DELAY:], tone[:-_DELAY] * 0.5, atol=1e-6)
     assert session.in2_max == pytest.approx(0.25, abs=1e-3)
 
@@ -306,14 +350,14 @@ def test_clipping_stops_the_recording():
     ],
 )
 def test_dropouts_are_missed_or_late_cycles(cycles, dropped):
-    session = CaptureSession(_tone(1.0), clip_dbfs=-0.2, silence_db=-15.0)
+    session = CaptureSession(_tone(1.0))
     for start, elapsed in cycles:
         session._check_cycle(start, elapsed, _FRAMES)
     assert session.dropped_out is dropped
 
 
 def test_noise_ignores_the_offset_and_everything_outside_the_quiet_stretch():
-    session = CaptureSession(np.zeros(11 * SAMPLE_RATE, dtype=np.float32), clip_dbfs=-0.2, silence_db=-15.0)
+    session = CaptureSession(np.zeros(0, dtype=np.float32))
     session._capture = np.ones(11 * SAMPLE_RATE, dtype=np.float32)
     quiet = session._capture[8 * SAMPLE_RATE : int(10.4 * SAMPLE_RATE)]
     quiet[::2], quiet[1::2] = 0.004, 0.002
