@@ -83,11 +83,13 @@ class Setup:
     dac: float = 0.0
     threshold: int = 0x10
     supply: int = 0xE1
-    delay: int = 0x95
+    delay: int = 0x9D
+    zero_cross: bool = True
 
 
-AS_SHIPPED = Setup(input_gain=-9.0, dac=1.5, threshold=0x32)
+AS_SHIPPED = Setup(input_gain=-9.0, dac=1.5, threshold=0x32, delay=0x95, zero_cross=False)
 GAINS = {"Aux": "input_gain", "Mixin PGA": "mixer", "Headphone": "volume", "DAC": "dac"}
+ZERO_CROSS = ("Aux ZC", "Headphone ZC")
 
 
 class _Msg(ctypes.Structure):
@@ -109,6 +111,7 @@ class Codec:
     def __init__(self) -> None:
         self._fd = os.open(I2C_BUS, os.O_RDWR)
         self._gains = {c: self._raw(c) for c in GAINS}
+        self._zc = {c: self._switch(c) for c in ZERO_CROSS}
         self._regs = {r: self.read(r) for r in (CP_CTRL, CP_THRESHOLD, CP_DELAY)}
         self._now: Setup | None = None
 
@@ -137,6 +140,11 @@ class Codec:
         return ",".join(raw)
 
     @staticmethod
+    def _switch(control: str) -> str:
+        out = subprocess.check_output(["amixer", "-c", "0", "sget", control], text=True)
+        return "on" if "[on]" in out else "off"
+
+    @staticmethod
     def mixer(control: str, value: str) -> None:
         subprocess.check_call(["amixer", "-c", "0", "-q", "--", "sset", control, value])
 
@@ -145,6 +153,7 @@ class Codec:
             return
         for control, gain in zip(GAINS, (setup.input_gain, setup.mixer, setup.volume, setup.dac)):
             self.mixer(control, f"{gain}dB")
+        self.mixer("Aux ZC", "on" if setup.zero_cross else "off")
         for reg, value in ((CP_CTRL, setup.supply), (CP_THRESHOLD, setup.threshold), (CP_DELAY, setup.delay)):
             if self.read(reg) != value:
                 self.write(reg, value)
@@ -154,7 +163,7 @@ class Codec:
     def close(self) -> None:
         for reg, value in self._regs.items():
             self.write(reg, value)
-        for control, raw in self._gains.items():
+        for control, raw in (self._gains | self._zc).items():
             self.mixer(control, raw)
         os.close(self._fd)
 
@@ -638,19 +647,17 @@ def test_clicks(b: Bench) -> Result:
     out: Result = {}
     for control, levels in (("Headphone", ("-4dB", "-3dB")), ("Aux", ("-4.5dB", "-3dB"))):
         for zc in ("off", "on"):
+            b.codec.apply(Setup())
             b.codec.mixer(f"{control} ZC", zc)
-            try:
-                turns = iter([levels[k % 2] for k in range(8)])
+            turns = iter([levels[k % 2] for k in range(8)])
 
-                def turn() -> None:
-                    time.sleep(0.12)
-                    level = next(turns, None)
-                    if level is not None:
-                        b.codec.mixer(control, level)
+            def turn() -> None:
+                time.sleep(0.12)
+                level = next(turns, None)
+                if level is not None:
+                    b.codec.mixer(control, level)
 
-                rec = b.record(Setup(), both(tone(200, -12, 1.4)), turn)[:, TAIL : -2 * TAIL]
-            finally:
-                b.codec.mixer(f"{control} ZC", "off")
+            rec = b.record(Setup(), both(tone(200, -12, 1.4)), turn)[:, TAIL : -2 * TAIL]
             spec = np.fft.rfft(rec, axis=1)
             spec[:, : int(2000 * rec.shape[1] / RATE)] = 0
             peaks = r1(db(float(v)) for v in np.abs(np.fft.irfft(spec, rec.shape[1], axis=1)[:, 2400:-2400]).max(axis=1))
