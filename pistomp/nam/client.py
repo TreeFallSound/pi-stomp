@@ -45,6 +45,7 @@ class NamFrame(ctypes.Structure):
     _fields_ = [
         ("seq", ctypes.c_uint32),
         ("valid", ctypes.c_uint32),
+        ("in1", ctypes.c_float),
         ("in2", ctypes.c_float),
         ("in2_max", ctypes.c_float),
         ("noise", ctypes.c_float),
@@ -54,9 +55,10 @@ class NamFrame(ctypes.Structure):
 
 @dataclass(frozen=True)
 class Reading:
-    """Linear levels."""
+    """Linear levels. in1 and in2 are peaks since the last reading was published."""
 
-    in2: float  # peak since the last reading was published
+    in1: float
+    in2: float
     in2_max: float  # over the whole run
     noise: float  # RMS with the pedal idle; 0 until a recording completes
     seconds: float
@@ -74,6 +76,10 @@ class NamClient(AudioProcessClient):
         args += [f"--span={start},{end}" for start, end in spans]
         self._spawn(*args)
 
+    def listen(self) -> None:
+        """Measure the inputs until stopped."""
+        self._spawn()
+
     def stop(self) -> int | None:
         return self._terminate(timeout=5.0)
 
@@ -86,7 +92,7 @@ class NamClient(AudioProcessClient):
             if seq & 1:
                 continue
             valid = frame.valid
-            reading = Reading(frame.in2, frame.in2_max, frame.noise, frame.seconds)
+            reading = Reading(frame.in1, frame.in2, frame.in2_max, frame.noise, frame.seconds)
             if frame.seq == seq:
                 return reading if valid else None
         return None

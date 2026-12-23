@@ -28,6 +28,7 @@ from __future__ import annotations
 import logging
 import subprocess
 
+IN1 = "system:capture_1"  # guitar
 IN2 = "system:capture_2"  # from the pedal
 OUT1 = "system:playback_1"  # what the player hears
 OUT2 = "system:playback_2"  # to the pedal
