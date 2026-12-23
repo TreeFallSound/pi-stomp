@@ -39,7 +39,7 @@ Afterwards, remove the `.deb` from `overrides/`, or the next image build uses it
 
 ## Cutting a release
 
-Merging to `main` publishes. What it publishes depends on the top of `debian/changelog`:
+What a merge to `main` publishes depends on the top of `debian/changelog`:
 
 | Top version | Goes to |
 |---|---|
@@ -59,7 +59,7 @@ Merging to `main` publishes. What it publishes depends on the top of `debian/cha
 
 A pre-release runs the same steps with `cut --pre`, and test devices on `trixie-testing` get it. The later `cut 3.4.3` releases `main` as it is then, so anything merged after the pre-release ships untested; cut another `--pre` first if it should not.
 
-**Publish** needs the `PI_GEN_PISTOMP_TOKEN` secret: a fine-grained token with only Actions write access to `pi-gen-pistomp`. Without it, or if the dispatch is lost, `pi-gen-pistomp`'s nightly run publishes instead. That run takes `main` as it is and does not look at CI here.
+If **Publish** fails, `pi-gen-pistomp`'s nightly run publishes instead. That run takes `main` as it is and does not look at CI here. The token **Publish** uses, and how to publish by hand, are in `pi-gen-pistomp/docs/source-repos.md`.
 
 There is no un-merging a release: apt never downgrades. Fix it with a newer version.
 
