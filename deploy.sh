@@ -37,9 +37,18 @@ rsync -az --delete \
     --exclude='debian' --exclude='build.sh' \
     --exclude='setup' --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' \
     --exclude='*.json' --exclude='*.toml' --exclude='*.lock' \
+    --exclude='/pistomp/inputmeter/inputmeter' \
     --filter='protect .git-meta' \
     ./ \
     "${TARGET}:${REMOTE_DIR}/"
+
+echo "==> Building the input meter"
+# -B: rsync keeps source mtimes, so make cannot tell that a file changed.
+ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null; then
+    make -B -C ${REMOTE_DIR}/pistomp/inputmeter
+else
+    echo 'WARNING: no compiler on the device; keeping the installed inputmeter, if any'
+fi"
 
 echo "==> Restarting mod-ala-pi-stomp"
 ssh "${TARGET}" 'sudo systemctl restart mod-ala-pi-stomp'

@@ -36,7 +36,6 @@ class _FakeEngine:
         self._progress = progress
         self.started: list[str] = []
         self.stopped = False
-        self.aborted_error: str | None = None
 
     @property
     def state(self) -> CaptureState:
@@ -44,13 +43,7 @@ class _FakeEngine:
 
     @property
     def error(self) -> str | None:
-        if self.aborted_error is not None:
-            return self.aborted_error
         return "Reduce amp output" if self._state == CaptureState.FAILED else None
-
-    def abort_with_error(self, msg: str) -> None:
-        self.aborted_error = msg
-        self._state = CaptureState.FAILED
 
     @property
     def output_path(self) -> Path | None:
@@ -234,22 +227,6 @@ class TestNamPanelLifecycle:
         v3_system.handler.lcd.pstack.push_panel(panel)
         v3_system.handler.lcd.pstack.pop_panel(panel)  # auto_destroy → destroy()
         assert engine.stopped
-
-    def test_analog_clipping_aborts_engine(self, v3_system):
-        from pistomp.analogVU import VuState
-
-        engine = _FakeEngine(CaptureState.CAPTURING)
-        panel = _make_panel(engine)
-        panel._handler = v3_system.handler
-        vu = v3_system.handler.hardware.indicators[0]
-        vu.state = VuState.CLIP
-
-        for _ in range(4):
-            panel.tick()
-            assert engine._state == CaptureState.CAPTURING
-        panel.tick()
-        assert engine._state == CaptureState.FAILED
-        assert engine.aborted_error == "Analog clipping: lower amp output"
 
 
 class TestCaptureSessionSilence:
