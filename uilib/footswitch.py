@@ -27,7 +27,7 @@ from uilib.box import Box
 from uilib.config import Color, Config
 from uilib.glyphs import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
-from pistomp.led import LedFrame, RecordingOverlay
+from pistomp.led import LedFrame
 from uilib.misc import InputEvent, get_text_size
 from uilib.paint import PaintContext
 from uilib.panel import ShroudedPanel
@@ -96,8 +96,9 @@ class FootswitchWidget(Widget):
     num: int | None
     is_bypassed: bool
     taptempo: TapTempoProtocol | None
-    recording: RecordingOverlay | None
+    led_frame_fn: Callable[[float], LedFrame] | None
     _pulse_on: bool
+    _frame: LedFrame | None
 
     def __init__(
         self,
@@ -107,7 +108,7 @@ class FootswitchWidget(Widget):
         is_bypassed: bool,
         small_font: pygame._freetype.Font | None = None,
         taptempo: TapTempoProtocol | None = None,
-        recording: RecordingOverlay | None = None,
+        led_frame_fn: Callable[[float], LedFrame] | None = None,
         **kwargs,
     ):
         self._init_attrs(Widget.INH_ATTRS, kwargs)
@@ -119,9 +120,9 @@ class FootswitchWidget(Widget):
         self.num = None
         self.is_bypassed = is_bypassed
         self.taptempo = taptempo
-        self.recording = recording
+        self.led_frame_fn = led_frame_fn
         self._pulse_on = True
-        self._recording_phase = False
+        self._frame = None
 
     def _tap_active(self) -> bool:
         return self.taptempo is not None and self.taptempo.is_enabled()
@@ -150,11 +151,10 @@ class FootswitchWidget(Widget):
     def _draw_erase(self, ctx: PaintContext) -> None:
         pass  # parent.refresh() clears the RGBA surface and re-applies shroud before drawing us
 
-    def led_frame(self, now: float) -> LedFrame:
-        base = LedFrame(not self.is_bypassed, self.color)
-        if self.recording is not None:
-            return self.recording.frame(base, now)
-        return base
+    def _current_frame(self, now: float) -> LedFrame:
+        if self.led_frame_fn is not None:
+            return self.led_frame_fn(now)
+        return LedFrame(not self.is_bypassed, self.color)
 
     def _draw(self, ctx: PaintContext) -> None:
         if self._tap_active():
@@ -162,15 +162,13 @@ class FootswitchWidget(Widget):
             return
 
         w, _h = ctx.width, ctx.height
-        now = time.monotonic()
-        rec = self.recording
-        frame = self.led_frame(now)
-        override = frame.color if rec is not None and rec.is_on(now) else None
+        frame = self._current_frame(time.monotonic())
+        self._frame = frame
         if self.label:
-            self._draw_dot(ctx, w, frame.lit, override)
+            self._draw_dot(ctx, w, frame)
             self._draw_label(ctx, w, not self.is_bypassed)
         else:
-            self._draw_letter_badge(ctx, w, frame.lit, override)
+            self._draw_letter_badge(ctx, w, frame)
 
     def _draw_tap(self, ctx: PaintContext) -> None:
         w, h = ctx.width, ctx.height
@@ -193,11 +191,11 @@ class FootswitchWidget(Widget):
             dw, _ = get_text_size(digits, bpm_font)
             ctx.draw_text(((w - dw) // 2, self._TAP_Y_BPM), digits, fill=self.TAP_BPM_COLOR, font=bpm_font)
 
-    def _draw_dot(self, ctx: PaintContext, w: int, is_on: bool, color: Color | None = None) -> None:
+    def _draw_dot(self, ctx: PaintContext, w: int, frame: LedFrame) -> None:
         cx = w // 2
         cy = DOT_TOP + DOT_RADIUS
-        if is_on:
-            dot_color = color if color is not None else (self.color if self.color is not None else self.DEFAULT_COLOR)
+        if frame.lit:
+            dot_color = frame.color if frame.color is not None else (self.color if self.color is not None else self.DEFAULT_COLOR)
             mask = CircleGlyph(DOT_RADIUS).render()
             tinted = tint_mask(mask, dot_color)
             ox, oy = ctx._f().topleft
@@ -222,23 +220,23 @@ class FootswitchWidget(Widget):
         tx = (w - tw) // 2
         ctx.draw_text((tx, LABEL_TOP), text, fill=label_color, font=font)
 
-    def _draw_letter_badge(self, ctx: PaintContext, w: int, is_on: bool, color: Color | None = None) -> None:
+    def _draw_letter_badge(self, ctx: PaintContext, w: int, frame: LedFrame) -> None:
         cx = w // 2
         cy = BADGE_CENTER_Y
         ox, oy = ctx._f().topleft
 
-        if color is not None:
+        if frame.lit and frame.color is not None:
             ctx.surface.blit(
-                tint_mask(CircleGlyph(BADGE_RADIUS).render(), color),
+                tint_mask(CircleGlyph(BADGE_RADIUS).render(), frame.color),
                 (cx - BADGE_RADIUS + ox, cy - BADGE_RADIUS + oy),
             )
             return
 
-        fill = self.BADGE_ON_FILL if is_on else (0, 0, 0)
-        fill_r = BADGE_RADIUS if is_on else BADGE_RADIUS + 3
+        fill = self.BADGE_ON_FILL if frame.lit else (0, 0, 0)
+        fill_r = BADGE_RADIUS if frame.lit else BADGE_RADIUS + 3
         ctx.surface.blit(tint_mask(CircleGlyph(fill_r).render(), fill), (cx - fill_r + ox, cy - fill_r + oy))
 
-        if not is_on:
+        if not frame.lit:
             ring = RingGlyph(BADGE_RADIUS)
             ctx.surface.blit(
                 tint_mask(ring.render(), self.BADGE_OFF_BORDER), (cx - ring.half_size + ox, cy - ring.half_size + oy)
@@ -256,11 +254,10 @@ class FootswitchWidget(Widget):
 
     def tick(self) -> None:
         """Blink the tap border at tempo, phase-locked to the last tap."""
-        rec = self.recording
-        if rec is not None:
-            on = rec.is_on(time.monotonic())
-            if on != self._recording_phase:
-                self._recording_phase = on
+        if self.led_frame_fn is not None:
+            frame = self._current_frame(time.monotonic())
+            if frame != self._frame:
+                self._frame = frame
                 self.refresh()
         taptempo = self.taptempo
         if taptempo is None or not taptempo.is_enabled():

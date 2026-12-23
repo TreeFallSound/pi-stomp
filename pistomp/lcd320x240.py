@@ -939,6 +939,20 @@ class Lcd:
             name = param.instance_id
         return self.shorten_name(name, width)
 
+    def _sync_footswitch(self, fs, slot_w):
+        if fs.preset_callback_arg is not None:
+            label = self.footswitch_label(fs, slot_w)
+            fs.set_display_label(label)
+            active = self.current is not None and self.current.preset_index == fs.preset_callback_arg
+            fs.toggled = active
+            fs.set_led(active)  # a press never touches toggled for preset switches
+            return label, None
+        if fs.parameter is not None:
+            label = self.footswitch_label(fs, slot_w)
+            fs.set_display_label(label)
+            return label, self.footswitch_event
+        return fs.get_display_label() or "", None
+
     def draw_footswitches(self):
         # One slot-ordered pass over the physical switches, so selection order is
         # the stable physical order regardless of plugin/pedalboard ordering.
@@ -951,33 +965,15 @@ class Lcd:
         slot_w = pitch
         for fs in sorted(self.footswitches, key=lambda f: f.id):
             x = pitch * fs.id
-            if fs.preset_callback_arg is not None:
-                label = self.footswitch_label(fs, slot_w)
-                fs.set_display_label(label)
-                # Snapshots are bound, just not to a plugin — a colorless dot
-                # would drop the label to the near-black unbound tone.
-                color = FootswitchWidget.DEFAULT_COLOR
-                action = None
-                active = self.current is not None and self.current.preset_index == fs.preset_callback_arg
-                fs.toggled = active
-                fs.set_led(active)  # a press never touches toggled for preset switches
-            elif fs.parameter is not None:
-                label = self.footswitch_label(fs, slot_w)
-                fs.set_display_label(label)
-                color = accent_color_for(fs.category)
-                action = self.footswitch_event
-            else:
-                label = fs.get_display_label() or ""
-                color = None
-                action = None
+            label, action = self._sync_footswitch(fs, slot_w)
             p = FootswitchWidget(
                 Box.xywh(x, 0, slot_w, self.footswitch_height),
                 label,
-                color,
+                fs.base_led_frame().color,
                 not fs.toggled,
                 small_font=self.tiny_font,
                 taptempo=fs.taptempo,
-                recording=fs.recording_overlay,
+                led_frame_fn=fs.led_frame,
                 parent=self.footswitch_panel,
                 action=action,
                 object=fs,
@@ -989,23 +985,11 @@ class Lcd:
         for wfs in self.w_footswitches:
             if wfs.object == footswitch:
                 slot_w = wfs.box.width if wfs.box is not None else self.footswitch_width
-                if footswitch.preset_callback_arg is not None:
-                    footswitch.set_display_label(self.footswitch_label(footswitch, slot_w))
-                    active = self.current is not None and self.current.preset_index == footswitch.preset_callback_arg
-                    footswitch.toggled = active
-                    footswitch.set_led(active)
-                    wfs.color = FootswitchWidget.DEFAULT_COLOR
-                elif footswitch.parameter is not None:
-                    # Binding may be new (e.g. MIDI learn) — reflect label + color.
-                    footswitch.set_display_label(self.footswitch_label(footswitch, slot_w))
-                    wfs.color = accent_color_for(footswitch.category)
-                    wfs.action = self.footswitch_event
-                else:
-                    wfs.color = None
-                    wfs.action = None
+                label, action = self._sync_footswitch(footswitch, slot_w)
+                wfs.color = footswitch.base_led_frame().color
+                wfs.action = action
                 wfs.toggle(not footswitch.toggled)
-                wfs.recording = footswitch.recording_overlay
-                wfs.label = footswitch.get_display_label() or ""
+                wfs.label = label
                 wfs.refresh()
                 break
 

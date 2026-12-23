@@ -28,7 +28,9 @@ import pistomp.switchstate as switchstate
 from pistomp.input.event import SwitchEvent, SwitchEventKind
 from common.parameter import BYPASS_SYMBOL
 from common.color import ColorRGB, accent_color_for
-from pistomp.led import LedFrame, RecordingOverlay
+from pistomp.led import LedFrame, RecordingOverlay, scale_color
+
+_PRESET_LED_BRIGHTNESS = 80 / 255
 
 
 class Footswitch(controller.StatefulController):
@@ -54,7 +56,6 @@ class Footswitch(controller.StatefulController):
         self.relay_list = []
         self.preset_callback_arg = None
         self.preset_direction: str | None = None
-        self.lcd_color = None
         self.category = None
         self.pixel = pixel
         self.longpress_groups: list[str] = []
@@ -193,8 +194,16 @@ class Footswitch(controller.StatefulController):
     def set_led(self, enabled):
         self.refresh_led(time.monotonic(), enabled)
 
+    def base_led_frame(self, enabled: bool | None = None) -> LedFrame:
+        lit = self.toggled if enabled is None else enabled
+        if self.preset_callback_arg is not None:
+            return LedFrame(lit, (255, 255, 255), led_brightness=_PRESET_LED_BRIGHTNESS)
+        if self.parameter is not None:
+            return LedFrame(lit, accent_color_for(self.category))
+        return LedFrame(lit, None)
+
     def led_frame(self, now: float, enabled: bool | None = None) -> LedFrame:
-        base = LedFrame(self.toggled if enabled is None else enabled)
+        base = self.base_led_frame(enabled)
         if self.recording_overlay is not None:
             return self.recording_overlay.frame(base, now)
         return base
@@ -213,6 +222,7 @@ class Footswitch(controller.StatefulController):
                     self.led.blink(on_time=0.1, off_time=max(0.1, period - 0.1))
         if self.pixel is not None:
             color = frame.color if frame.color is not None else accent_color_for(self.category)
+            color = scale_color(color, frame.led_brightness)
             key2 = (self.pixel, frame.lit, color)
             if key2 != self._pixel_key:
                 self._pixel_key = key2
@@ -223,9 +233,6 @@ class Footswitch(controller.StatefulController):
         self.category = category
         if self.pixel:
             self.refresh_led(time.monotonic())
-
-    def set_lcd_color(self, color):
-        self.lcd_color = color
 
     def poll(self):
         if self.disabled:
