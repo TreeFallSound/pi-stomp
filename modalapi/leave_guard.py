@@ -63,5 +63,23 @@ class LeaveGuard:
             self._ui().show_toast(f"Unsaved edits to {snapshot} discarded")
         go()
 
-    def _ask(self, message: str, save: Action, discard: Action) -> None:
-        self._ui().draw_choice_dialog(message, [("Back", None), ("Save", save), ("Discard", discard)])
+    def backend_restart(self, board: str, go: Action) -> None:
+        if not self._edited.flags.any:
+            go()
+            return
+        self._ask(
+            f"{board} has unsaved edits.",
+            lambda: self._actions.save(board, then=go),
+            go,
+            ("Later", "Save and Restart", "Discard and Restart"),
+        )
+
+    def _ask(
+        self,
+        message: str,
+        save: Action,
+        discard: Action,
+        labels: tuple[str, str, str] = ("Back", "Save", "Discard"),
+    ) -> None:
+        back, save_label, discard_label = labels
+        self._ui().draw_choice_dialog(message, [(back, None), (save_label, save), (discard_label, discard)])
