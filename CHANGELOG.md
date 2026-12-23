@@ -13,11 +13,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - NAM Capture stops if the audio drops out during a take, instead of saving a damaged file.
 - Cancelling a NAM capture stops at once and no longer leaves a partial file in Audio Recordings.
 - Listen, in NAM Capture, plays your guitar on In1 through the pedal, so you can hear whether the pedal itself is distorting.
+- The input LEDs now follow every peak of the audio, so they no longer miss hard pick attacks. Red means the input clipped, and stays on for half a second; yellow means it came within 2 dB of clipping.
+- VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
 
 ### Fixed
 - Turning a dial back no longer leaves a stray dot at its right edge.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
+- The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed

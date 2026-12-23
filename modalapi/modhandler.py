@@ -126,6 +126,7 @@ from pistomp.input.event import (
 from pistomp.tuner import TunerPanel, TunerSourceFactory
 from pistomp.tuner.client import TunerClient
 from pistomp.tuner.engine import TunerBackend, TunerEngine
+from pistomp.inputmeter.client import InputMeterClient
 from pistomp.metronome.service import Metronome
 from rtmidi.midiconstants import CONTROL_CHANGE
 from pathlib import Path
@@ -233,6 +234,7 @@ class Modhandler(Handler):
         self._tuner_muted: bool = False
 
         self.metronome = Metronome(self.settings, on_change=self._on_metronome_change)
+        self._input_meter: InputMeterClient | None = None
 
         # Callback function map.  Key is the user specified name, value is function from this handler
         # Used for calling handler callbacks pointed to by names which may be user set in the config file
@@ -272,6 +274,9 @@ class Modhandler(Handler):
             self._hardware.cleanup()
         self.external_midi.close()
         self.metronome.stop()
+        if self._input_meter is not None:
+            self._input_meter.stop()
+            self._input_meter = None
         self.ws_bridge.stop()
         logging.info("WebSocket bridge stopped")
         self.ethernet_manager.shutdown()
@@ -616,8 +621,8 @@ class Modhandler(Handler):
         self.chord_helper.poll()
 
     def poll_indicators(self):
-        if self.hardware:
-            self.hardware.poll_indicators()
+        if self._input_meter is not None:
+            self.hardware.show_input_peaks(self._input_meter.read(), time.monotonic())
 
     def poll_wifi(self):
         self.wifi_manager.poll()
@@ -1896,21 +1901,16 @@ class Modhandler(Handler):
             param = self._create_audio_parameter("Output Volume", self.audiocard.MASTER, -25.75, 6.0)
         self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
-    def system_menu_vu_calibration(self, arg):
-        value = self.settings.get_setting("analogVU.adc_baseline")
-        self.lcd.draw_vu_calibration_dialog("analogVU.adc_baseline", value, commit_callback=self.settings_file_commit)
-
     def start_audio_services(self) -> None:
         """Start background audio subprocesses. Call once after full handler init."""
         self.metronome.start()
+        if self.hardware.input_leds is not None:
+            self._input_meter = InputMeterClient()
+            self._input_meter.start()
 
     def _on_metronome_change(self) -> None:
         if self._lcd is not None:
             self._lcd.update_audio_midi_tile()
-
-    def settings_file_commit(self, symbol, value):
-        self.settings.set_setting(symbol, value)
-        self.hardware.recalibrateVU_baseline(value)
 
     def system_menu_eq1_gain(self, arg):
         param = self._create_audio_parameter("Low Band Gain", self.audiocard.EQ_1, -10.50, 12)
