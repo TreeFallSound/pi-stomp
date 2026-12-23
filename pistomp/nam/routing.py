@@ -15,64 +15,55 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Save and restore JACK connections on the FX-loop ports.
+"""JACK routing while the NAM Capture page is open.
 
-When a NAM capture starts, we snapshot the existing connections on
-system:playback_2 (FX send) and system:capture_2 (FX return), disconnect
-them, wire our player/recorder instead, then restore the original connections
-when done. Routing is always restored in a try/finally, so a crash or board
-change never leaves the user's audio broken.
-
-Pattern mirrors modalapi/jack_mute.py.
+The board is taken off both outputs: a pedal between Out2 and In2 would otherwise
+close a loop through it. Cables from In2 into the board stay, since they only
+branch off the signal. Connections are not part of the pedalboard, so loading
+another board neither changes nor restores them.
 """
 
 from __future__ import annotations
 
-import subprocess
 import logging
+import subprocess
 
-# Default FX-loop JACK port names. Override via settings if different hardware.
-FX_SEND_PORT = "system:playback_2"  # JACK input: we drive audio into the pedal
-FX_RETURN_PORT = "system:capture_2"  # JACK output: pedal's output comes back here
+IN1 = "system:capture_1"  # guitar
+IN2 = "system:capture_2"  # from the pedal
+OUT1 = "system:playback_1"  # what the player hears
+OUT2 = "system:playback_2"  # to the pedal
 
-# Monitoring: FX return → main output so the user can hear the amp while capturing.
-MONITOR_OUT_PORT = "system:playback_1"
+# Its LED would flicker through the recording.
+INPUT_METER = "pistomp-inputmeter:in_2"
 
-# Saved connections: list of (src_port, dst_port) pairs for jack_connect
+# (source, destination) pairs
 Saved = list[tuple[str, str]]
 
 
-def snapshot(
-    send_port: str = FX_SEND_PORT,
-    return_port: str = FX_RETURN_PORT,
-) -> Saved:
-    """Return the current (src, dst) connection pairs for the FX-loop ports."""
-    # playback_2 is a JACK input: listed connections are its source (output) ports
-    send_srcs = _lsp_connections(send_port)
-    # capture_2 is a JACK output: listed connections are its destination (input) ports
-    return_dsts = _lsp_connections(return_port)
-    return [(s, send_port) for s in send_srcs] + [(return_port, d) for d in return_dsts]
-
-
-def clear(
-    send_port: str = FX_SEND_PORT,
-    return_port: str = FX_RETURN_PORT,
-) -> None:
-    """Disconnect all connections on the FX-loop ports."""
-    for src in _lsp_connections(send_port):
-        _run("jack_disconnect", src, send_port)
-    for dst in _lsp_connections(return_port):
-        _run("jack_disconnect", return_port, dst)
+def isolate() -> Saved:
+    """Disconnect everything from the outputs, and return what restore() needs."""
+    saved = [(src, out) for out in (OUT1, OUT2) for src in _connections(out)]
+    if INPUT_METER in _connections(IN2):
+        saved.append((IN2, INPUT_METER))
+    for src, dst in saved:
+        disconnect(src, dst)
+    return saved
 
 
 def restore(saved: Saved) -> None:
-    """Reconnect the saved (src, dst) pairs."""
     for src, dst in saved:
-        _run("jack_connect", src, dst)
+        connect(src, dst)
 
 
-def _lsp_connections(port: str) -> list[str]:
-    """Return ports connected to/from *port* via jack_lsp -c."""
+def connect(src: str, dst: str) -> None:
+    _run("jack_connect", src, dst)
+
+
+def disconnect(src: str, dst: str) -> None:
+    _run("jack_disconnect", src, dst)
+
+
+def _connections(port: str) -> list[str]:
     try:
         out = subprocess.check_output(["jack_lsp", "-c", port], stderr=subprocess.DEVNULL, text=True, timeout=2.0)
     except (subprocess.SubprocessError, FileNotFoundError) as exc:
@@ -80,22 +71,6 @@ def _lsp_connections(port: str) -> list[str]:
         return []
     # Output format: port name on its own line, connections indented below it.
     return [line.strip() for line in out.splitlines() if line.startswith((" ", "\t"))]
-
-
-def connect_monitor(
-    return_port: str = FX_RETURN_PORT,
-    monitor_out: str = MONITOR_OUT_PORT,
-) -> None:
-    """Connect the FX return to the main output so the user can hear the amp."""
-    _run("jack_connect", return_port, monitor_out)
-
-
-def disconnect_monitor(
-    return_port: str = FX_RETURN_PORT,
-    monitor_out: str = MONITOR_OUT_PORT,
-) -> None:
-    """Remove the FX return → main output monitoring connection."""
-    _run("jack_disconnect", return_port, monitor_out)
 
 
 def _run(tool: str, src: str, dst: str) -> None:
