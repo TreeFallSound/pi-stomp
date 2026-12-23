@@ -20,21 +20,9 @@ from __future__ import annotations
 import math
 from enum import IntEnum
 
-# Loopback measurements on the IQaudIO codec, with its Mixin PGA at -1.5 dB and
-# ADC at -0.75 dB as shipped: 1% distortion arrives here in JACK.
-CLIP_DBFS = -0.2
-# The codec's input stage overloads ahead of its gain control, so below this
-# gain the signal clips short of full scale by however much the gain takes off.
-MIN_HEADROOM_GAIN_DB = -5.0
-
 HOT_MARGIN_DB = 2.0
 SIGNAL_DBFS = -33.6
 HOLD_S = 0.5
-
-
-def clip_dbfs(input_gain: float) -> float:
-    """Level in JACK at which the input clips, for an Input Gain in dB."""
-    return min(CLIP_DBFS, input_gain - MIN_HEADROOM_GAIN_DB)
 
 
 class InputState(IntEnum):
@@ -50,15 +38,15 @@ COLORS = {InputState.SIGNAL: "forestgreen", InputState.HOT: "orange", InputState
 class InputLed:
     """Shows the highest state its input reached in the last ``HOLD_S``."""
 
-    def __init__(self, ledstrip, position: int, input_gain: float) -> None:
+    def __init__(self, ledstrip, position: int, clip_dbfs: float) -> None:
         self._pixel = ledstrip.add_pixel(None, position)
         self._pixel.set_enable(False)
         self._reached = {state: -math.inf for state in COLORS}
         self.state = InputState.OFF
-        self.set_input_gain(input_gain)
+        self.set_clip_level(clip_dbfs)
 
-    def set_input_gain(self, input_gain: float) -> None:
-        self._clip_dbfs = clip_dbfs(input_gain)
+    def set_clip_level(self, clip_dbfs: float) -> None:
+        self._clip_dbfs = clip_dbfs
 
     def _classify(self, peak: float) -> InputState:
         level = 20 * math.log10(peak) if peak > 0 else -math.inf

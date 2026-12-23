@@ -30,9 +30,9 @@ class _Ledstrip:
         return self.pixel
 
 
-def _led(input_gain: float = 0.0) -> tuple[InputLed, _Pixel]:
+def _led(clip_dbfs: float = -0.2) -> tuple[InputLed, _Pixel]:
     strip = _Ledstrip()
-    return InputLed(strip, 5, input_gain), strip.pixel
+    return InputLed(strip, 5, clip_dbfs), strip.pixel
 
 
 def _amp(db: float) -> float:
@@ -40,33 +40,32 @@ def _amp(db: float) -> float:
 
 
 @pytest.mark.parametrize(
-    "gain, db, state",
+    "clips_at, db, state",
     [
-        (0.0, -60, InputState.OFF),
-        (0.0, -30, InputState.SIGNAL),
-        (0.0, -3, InputState.SIGNAL),
-        (0.0, -2, InputState.HOT),
-        (0.0, -0.5, InputState.HOT),
-        (0.0, 0, InputState.CLIPPED),
-        (12.0, -0.5, InputState.HOT),
-        # The input stage overloads short of full scale once Input Gain is this low.
-        (-9.0, -7, InputState.SIGNAL),
-        (-9.0, -4.5, InputState.HOT),
-        (-9.0, -3.5, InputState.CLIPPED),
-        (-19.5, -14, InputState.CLIPPED),
+        (-0.2, -60, InputState.OFF),
+        (-0.2, -30, InputState.SIGNAL),
+        (-0.2, -3, InputState.SIGNAL),
+        (-0.2, -2, InputState.HOT),
+        (-0.2, -0.5, InputState.HOT),
+        (-0.2, 0, InputState.CLIPPED),
+        (-4.0, -7, InputState.SIGNAL),
+        (-4.0, -4.5, InputState.HOT),
+        (-4.0, -3.5, InputState.CLIPPED),
     ],
 )
-def test_state_by_level(gain: float, db: float, state: InputState) -> None:
-    led, _ = _led(gain)
+def test_state_by_level(clips_at: float, db: float, state: InputState) -> None:
+    led, _ = _led(clips_at)
     led.update(_amp(db), 0.0)
     assert led.state is state
 
 
-def test_gain_change_moves_the_clip_point() -> None:
-    led, _ = _led()
-    led.set_input_gain(-9.0)
-    led.update(_amp(-3.5), 0.0)
-    assert led.state is InputState.CLIPPED
+def test_gain_change_moves_the_clip_point(v3_system) -> None:
+    hardware = v3_system.handler.hardware
+    assert hardware.input_leds is not None
+    v3_system.handler.audiocard.clip_dbfs.side_effect = {-9.0: -4.0}.get
+    hardware.recalibrateVU_gain(-9.0)
+    hardware.show_input_peaks((_amp(-3.5), _amp(-7)), 0.0)
+    assert [led.state for led in hardware.input_leds] == [InputState.CLIPPED, InputState.SIGNAL]
 
 
 def test_one_clipped_period_stays_red_then_falls_to_the_current_level() -> None:

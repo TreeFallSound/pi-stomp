@@ -139,8 +139,9 @@ class Pistomptre(hardware.Hardware):
         if self.ledstrip is None:
             return
 
-        input_gain = self.handler.audiocard.get_volume_parameter(self.handler.audiocard.CAPTURE_VOLUME)
-        self.input_leds = (InputLed(self.ledstrip, 5, input_gain), InputLed(self.ledstrip, 4, input_gain))
+        card = self.handler.audiocard
+        clip_dbfs = card.clip_dbfs(card.get_volume_parameter(card.CAPTURE_VOLUME))
+        self.input_leds = (InputLed(self.ledstrip, 5, clip_dbfs), InputLed(self.ledstrip, 4, clip_dbfs))
 
     def cleanup(self):
         if self.ledstrip is not None:

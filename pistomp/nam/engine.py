@@ -33,7 +33,6 @@ from enum import Enum, auto
 from pathlib import Path
 
 from pistomp.audiocard import Audiocard
-from pistomp.inputled import clip_dbfs
 from pistomp.nam import recovery, routing
 from pistomp.nam.client import Exit, NamClient, Reading
 from pistomp.nam.levels import IN2_MAX_DB, IN2_MIN_DB, IN2_STEP_DB, CodecLevels, in2_gain_for
@@ -90,6 +89,7 @@ _ports = threading.Lock()
 class NamCaptureEngine:
     def __init__(self, output_dir: Path | str, audiocard: Audiocard, out2_db: float) -> None:
         self._output_dir = Path(output_dir)
+        self._card = audiocard
         self._codec = CodecLevels(audiocard)
         self._out2_db = out2_db
         self._applied_out2_db: float | None = None
@@ -237,14 +237,14 @@ class NamCaptureEngine:
         try:
             client = NamClient()
             client.play(
-                str(REAMP_WAV), clip_dbfs=clip_dbfs(self._in2_gain), silence_db=silence_db, spans=spans, out=out
+                str(REAMP_WAV), clip_dbfs=self._card.clip_dbfs(self._in2_gain), silence_db=silence_db, spans=spans, out=out
             )
             return self._supervise(run, client, on_reading)
         finally:
             routing.disconnect(routing.IN2, routing.OUT1)
 
     def _below_clip(self, level: float) -> float:
-        return _db(level) - clip_dbfs(self._in2_gain)
+        return _db(level) - self._card.clip_dbfs(self._in2_gain)
 
     def _use_in2_gain(self, gain: float) -> None:
         self._codec.set_in2(gain)
@@ -284,7 +284,7 @@ class NamCaptureEngine:
             self._publish(run, Status(State.FAILED))
 
     def _listen(self, run: _Run) -> None:
-        in1_clip = clip_dbfs(self._codec.in1_gain)
+        in1_clip = self._card.clip_dbfs(self._codec.in1_gain)
 
         def show(reading: Reading) -> None:
             self._apply_out2()

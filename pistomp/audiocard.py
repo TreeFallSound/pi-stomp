@@ -119,6 +119,10 @@ class Audiocard:
     def set_bypass_right(self, bypass):
         pass
 
+    def clip_dbfs(self, input_gain: float) -> float:
+        """Level in JACK at which an input clips, for an Input Gain in dB."""
+        return -0.2  # converters top out a little short of full scale
+
     def set_output_muted(self, muted: bool) -> None:
         if self.MASTER is not None:
             self._amixer_sset(self.MASTER, "mute" if muted else "unmute", store=False)

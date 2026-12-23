@@ -154,7 +154,7 @@ class Hardware(ABC):
 
     def recalibrateVU_gain(self, input_gain):
         for led in self.input_leds or ():
-            led.set_input_gain(input_gain)
+            led.set_clip_level(self.handler.audiocard.clip_dbfs(input_gain))
 
     def reinit(self, config: PedalboardConfig) -> None:
         self.config = config
