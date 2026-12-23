@@ -31,15 +31,21 @@ class EditedMark(ImageWidget):
     def __init__(self, **kwargs):
         super().__init__(image=asterisk_glyph(BOARD_COLOR), **kwargs)
         self.lit = False
+        self._color = BOARD_COLOR
 
     def set_color(self, color: tuple[int, int, int] | None) -> None:
         """``None`` hides the mark."""
         lit = color is not None
         if color is not None:
+            self._color = color
             self.image = asterisk_glyph(color)
         if lit != self.lit or lit:
             self.lit = lit
             self.refresh()
+
+    @override
+    def describe(self) -> str | None:
+        return "Snapshot changed" if self._color == SNAPSHOT_COLOR else "Pedalboard changed"
 
     @override
     def sel_children(self) -> list[Widget]:

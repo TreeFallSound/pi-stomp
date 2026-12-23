@@ -15,40 +15,57 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Save or revert the live board through mod-ui, off the UI thread.
+"""Save the live board or snapshot through mod-ui, off the UI thread.
 
-Neither reports back: mod-ui's edited flags clear on success, so the marks are
-the feedback."""
+On success mod-ui's edited flags clear, so the asterisk is the feedback. A
+follow-up action, or the error report, runs on the UI thread from ``poll``."""
 
 import logging
+import queue
 import threading
 from collections.abc import Callable
 
 from pistomp.httpclient import Response
 
 _SAVE_ROUTE = "pedalboard/save"
-_LOAD_ROUTE = "pedalboard/load_bundle/"
+_SNAPSHOT_SAVE_ROUTE = "snapshot/save"
+
+Action = Callable[[], None]
 
 
 class EditActions:
-    def __init__(self, root_uri: str, post: Callable[..., Response | None]) -> None:
+    def __init__(
+        self,
+        root_uri: str,
+        post: Callable[..., Response | None],
+        on_error: Callable[[str], None],
+    ) -> None:
         self._root_uri = root_uri
         self._post = post
+        self._on_error = on_error
+        self._done: queue.SimpleQueue[Action] = queue.SimpleQueue()
         # mod-ui's title of the live board. Ours is read from the file and can be stale.
         self.title: str | None = None
 
-    def save(self, fallback_title: str) -> None:
+    def save(self, fallback_title: str, then: Action | None = None) -> None:
         title = self.title or fallback_title
-        self._spawn("save-pedalboard", _SAVE_ROUTE, {"asNew": "0", "title": title})
+        self._spawn("Save", _SAVE_ROUTE, {"asNew": "0", "title": title}, then)
 
-    def revert(self, bundle: str) -> None:
-        self._spawn("revert-pedalboard", _LOAD_ROUTE, {"bundlepath": bundle})
+    def save_snapshot(self, then: Action | None = None) -> None:
+        self._spawn("Save snapshot", _SNAPSHOT_SAVE_ROUTE, {}, then)
 
-    def _spawn(self, name: str, route: str, data: dict[str, str]) -> None:
+    def poll(self) -> None:
+        while not self._done.empty():
+            self._done.get_nowait()()
+
+    def _spawn(self, what: str, route: str, data: dict[str, str], then: Action | None) -> None:
         url = self._root_uri + route
-        threading.Thread(target=self._run, args=(url, data), daemon=True, name=name).start()
+        threading.Thread(target=self._run, args=(what, url, data, then), daemon=True, name=what).start()
 
-    def _run(self, url: str, data: dict[str, str]) -> None:
+    def _run(self, what: str, url: str, data: dict[str, str], then: Action | None) -> None:
         resp = self._post(url, data=data)
         if resp is None or resp.status_code != 200:
             logging.error("Bad Rest request: %s %s", url, data)
+            self._done.put(lambda: self._on_error(f"{what} failed"))
+        elif then is not None:
+            self._done.put(then)
