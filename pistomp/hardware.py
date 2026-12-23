@@ -30,6 +30,7 @@ import pistomp.taptempo as taptempo
 
 from abc import ABC, abstractmethod
 from modalapi.external_midi import ExternalMidiManager, EXTERNAL_INSTANCE_ID
+from pistomp.analogVU import AnalogVU
 from pistomp.input.sink import InputSink
 from pistomp.controller import ControlType, Controller, RoutingInfo
 from pistomp.config.model import (
@@ -67,6 +68,7 @@ class Hardware(ABC):
         self.controllers: dict[str, Controller] = {}
         self.footswitches: list[Footswitch.Footswitch] = []
         self.indicators = []
+        self.fx_return_vu: AnalogVU | None = None
         self.debounce_map = None
         self.ledstrip = None
         self.taptempo = taptempo.TapTempo(None)

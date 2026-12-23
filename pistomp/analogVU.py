@@ -17,6 +17,7 @@
 
 import pistomp.analogcontrol as AnalogControl
 import logging
+import math
 
 from collections import deque
 from enum import Enum
@@ -24,6 +25,16 @@ from enum import Enum
 SAMPLE_PERIOD_MS = 10
 AVERAGE_PERIOD_SAMPLES = 4
 AVERAGE_PERIOD_OFF = 50
+
+# Below this the idle ADC reading alone would hold the LED on.
+MIN_SIG_COUNTS = 3.0
+
+# The codec's input stage overloads ahead of its gain control, so attenuating
+# further buys no headroom (measured on the IQaudIO codec at about 290 counts).
+MIN_HEADROOM_GAIN_DB = -5.0
+
+# A sine turns the LED red 9 dB before it distorts, and peaks at pi/2 times the average.
+OVERLOAD_MARGIN_DB = 9
 
 class VuState(Enum):
     OFF = 0
@@ -45,7 +56,6 @@ class AnalogVU(AnalogControl.AnalogControl):
         self.samples = deque([0]*AVERAGE_PERIOD_SAMPLES, maxlen=AVERAGE_PERIOD_SAMPLES)  # Use a deque with a maximum length
         self.off = deque([0]*AVERAGE_PERIOD_OFF, maxlen=AVERAGE_PERIOD_OFF)  # Use a deque with a maximum length
 
-        self.last_avg = 0
         self.state = VuState.OFF
         self.color_map = {VuState.OFF: None, VuState.SIG: "forestgreen", VuState.WARN: "orange", VuState.CLIP: "red"}
 
@@ -54,9 +64,8 @@ class AnalogVU(AnalogControl.AnalogControl):
         self.thresh_sig = 0
         self.thresh_warn = 0
         self.thresh_clip = 0
+        self.thresh_overload = 0
 
-        self.input_gain = input_gain
-        self.adc_baseline = adc_baseline
         self.recalibrate(input_gain, adc_baseline)
 
     def recalibrate_gain(self, input_gain):
@@ -71,22 +80,28 @@ class AnalogVU(AnalogControl.AnalogControl):
         # The thresholds must change to accommodate the input gain.
         # Positive input gain, means lower thresholds since the input will clip at lower levels
         # Negative input gain, means higher thresholds since the ADC will receive less signal
+        self.input_gain = input_gain
+        self.adc_baseline = adc_baseline
 
         # Threshold in db   dbV = 20 log (db)
         # TODO Make these threshold values user configurable via default_config.yml
+        headroom_gain = max(input_gain, MIN_HEADROOM_GAIN_DB)
+        self.thresh_sig = max(MIN_SIG_COUNTS, self._counts(-39 - input_gain))
+        self.thresh_warn = self._counts(-20 - headroom_gain)
+        self.thresh_clip = self._counts(-15 - headroom_gain)
+        self.thresh_overload = self._counts(-15 + OVERLOAD_MARGIN_DB - headroom_gain) * math.pi / 2
 
-        thresh_sig_db = -39 - input_gain
-        self.thresh_sig = int(adc_baseline + ((10 ** (thresh_sig_db / 20)) * self.units_per_volt))
+        logging.debug("analogVU: Baseline: %d, Signal Present: %.1f, Warn: %.1f, Clip: %.1f" %
+                      (adc_baseline, self.thresh_sig, self.thresh_warn, self.thresh_clip))
 
-        thresh_warn_db = -20 - input_gain
-        self.thresh_warn = int(adc_baseline + ((10 ** (thresh_warn_db / 20)) * self.units_per_volt))
+    def _counts(self, db):
+        """ADC counts above the baseline for a level in dBV."""
+        return (10 ** (db / 20)) * self.units_per_volt
 
-        thresh_clip_db = -15 - input_gain
-        self.thresh_clip = int(adc_baseline + ((10 ** (thresh_clip_db / 20)) * self.units_per_volt))
-
-        logging.debug("analogVU: Baseline: %d, Signal Present: %d (%d dB), Warn: %d (%d dB), Clip: %d (%d dB)" %
-                      (adc_baseline, self.thresh_sig, thresh_sig_db, self.thresh_warn, thresh_warn_db,
-                       self.thresh_clip, thresh_clip_db))
+    @property
+    def overloaded(self) -> bool:
+        """The input is distorting now; CLIP only warns that it is close."""
+        return max(self.samples) >= self.thresh_overload
 
     def calculate_average_amplitude(self, samples):
         if len(samples) == 0:
@@ -102,9 +117,7 @@ class AnalogVU(AnalogControl.AnalogControl):
 
     def refresh(self):
         # read the analog pin
-        value = self.readChannel()
-
-        value = abs(self.adc_baseline - value) + self.adc_baseline
+        value = abs(self.readChannel() - self.adc_baseline)
         self.samples.append(value)
         self.off.append(value)
 
@@ -113,19 +126,16 @@ class AnalogVU(AnalogControl.AnalogControl):
 
         # Off condition (more samples/lag than On)
         state = self.state
-        if 500 < average_off < self.thresh_sig:
+        if average_off < self.thresh_sig:
             state = VuState.OFF
 
         # On condition
-        elif average_amplitude != self.last_avg:
-            if self.thresh_sig <= average_amplitude < self.thresh_warn:  # was 523, 540, 560
-                state = VuState.SIG
-            elif self.thresh_warn <= average_amplitude < self.thresh_clip:
-                state = VuState.WARN
-            elif average_amplitude >= self.thresh_clip:
-                state = VuState.CLIP
-
-            self.last_avg = average_amplitude
+        elif average_amplitude >= self.thresh_clip:
+            state = VuState.CLIP
+        elif average_amplitude >= self.thresh_warn:
+            state = VuState.WARN
+        elif average_amplitude >= self.thresh_sig:
+            state = VuState.SIG
 
         # Only change LED if the state changed
         if state != self.state:

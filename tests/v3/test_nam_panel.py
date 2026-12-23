@@ -28,6 +28,11 @@ def _no_jack(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+def _swing(vu, counts: int) -> None:
+    """Fill the meter's window with samples `counts` away from its resting point."""
+    vu.samples.extend([counts] * vu.samples.maxlen)
+
+
 class _FakeEngine:
     """Stand-in for NamCaptureEngine that lets tests control state/progress."""
 
@@ -236,13 +241,10 @@ class TestNamPanelLifecycle:
         assert engine.stopped
 
     def test_analog_clipping_aborts_engine(self, v3_system):
-        from pistomp.analogVU import VuState
-
         engine = _FakeEngine(CaptureState.CAPTURING)
         panel = _make_panel(engine)
         panel._handler = v3_system.handler
-        vu = v3_system.handler.hardware.indicators[0]
-        vu.state = VuState.CLIP
+        _swing(v3_system.handler.hardware.fx_return_vu, 511)
 
         for _ in range(4):
             panel.tick()
@@ -250,6 +252,27 @@ class TestNamPanelLifecycle:
         panel.tick()
         assert engine._state == CaptureState.FAILED
         assert engine.aborted_error == "Analog clipping: lower amp output"
+
+    def test_red_led_alone_does_not_abort(self, v3_system):
+        engine = _FakeEngine(CaptureState.CAPTURING)
+        panel = _make_panel(engine)
+        panel._handler = v3_system.handler
+        vu = v3_system.handler.hardware.fx_return_vu
+        _swing(vu, int(vu.thresh_clip) + 5)
+        for _ in range(20):
+            panel.tick()
+        assert engine._state == CaptureState.CAPTURING
+
+    def test_overload_on_the_other_input_does_not_abort(self, v3_system):
+        engine = _FakeEngine(CaptureState.CAPTURING)
+        panel = _make_panel(engine)
+        panel._handler = v3_system.handler
+        guitar, fx_return = v3_system.handler.hardware.indicators
+        assert fx_return is v3_system.handler.hardware.fx_return_vu
+        _swing(guitar, 511)
+        for _ in range(20):
+            panel.tick()
+        assert engine._state == CaptureState.CAPTURING
 
 
 class TestCaptureSessionSilence:

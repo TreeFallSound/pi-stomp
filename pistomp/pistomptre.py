@@ -150,6 +150,7 @@ class Pistomptre(hardware.Hardware):
         self.indicators.append(indicator)
         indicator = AnalogVU.AnalogVU(self.spi, CLIP_R, 4, self.ledstrip, 4, input_gain, adc_baseline)
         self.indicators.append(indicator)
+        self.fx_return_vu = indicator
 
     def cleanup(self):
         if self.ledstrip is not None:
