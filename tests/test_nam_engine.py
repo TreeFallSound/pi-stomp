@@ -232,6 +232,25 @@ class TestListen:
         _until(lambda: not rig.connections & path)
         assert engine.status() == Status()
 
+    def test_keeps_the_levels(self, rig, engine):
+        ready = _set_levels(engine)
+        engine.listen()
+        _until(lambda: engine.status().in2_db is not None)
+        engine.cancel()
+        assert engine.status() == ready
+
+    @pytest.mark.parametrize("spoil", ["out2", "clip"])
+    def test_drops_levels_that_no_longer_hold(self, rig, engine, spoil):
+        _set_levels(engine)
+        engine.listen()
+        if spoil == "out2":
+            engine.set_out2(-9.0)
+        else:
+            rig.peak_dbfs = 0.0
+            _until(lambda: engine.status().in2_clipped)
+        engine.cancel()
+        assert engine.status() == Status()
+
     def test_reports_clipping(self, rig, engine):
         rig.peak_dbfs = 0.0
         engine.listen()

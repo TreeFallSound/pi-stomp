@@ -95,6 +95,7 @@ class NamCaptureEngine:
         self._in2_gain = IN2_MIN_DB
 
         self._lock = threading.Lock()
+        self._levels_db: float | None = None  # the peak Set levels ended on, while it still holds
         self._status = Status()
         self._run = _Run()
         self._jobs: queue.Queue[Callable[[], None] | None] = queue.Queue()
@@ -120,8 +121,9 @@ class NamCaptureEngine:
         """Change the drive level. The levels set for the old one no longer apply."""
         self._out2_db = db
         with self._lock:
-            if self._status.levels_set:
-                self._status = Status(self._status.state)
+            self._levels_db = None
+            if self._status.state is State.READY:
+                self._status = self._ready()
         self._jobs.put(self._apply_out2)
 
     def set_levels(self) -> None:
@@ -137,31 +139,35 @@ class NamCaptureEngine:
         """Stop at once, keeping nothing. Also leaves a result screen."""
         with self._lock:
             self._run.cancelled.set()
-            before = self._status
-            if before.state in (State.RECORDING, State.SAVED) and before.levels_set:
-                self._status = Status(levels_set=True, in2_db=before.in2_db)
-            else:
-                self._status = Status()
+            self._status = self._ready()
 
     # ── worker ────────────────────────────────────────────────────────────────
+
+    def _ready(self) -> Status:
+        return Status(levels_set=self._levels_db is not None, in2_db=self._levels_db)
 
     def _begin(self, state: State, job: Callable[[_Run], None]) -> None:
         with self._lock:
             self._run.cancelled.set()
             run = self._run = _Run()
-            before = self._status
-            recording = state is State.RECORDING
-            self._status = Status(
-                state,
-                levels_set=recording and before.levels_set,
-                in2_db=before.in2_db if recording else None,
-            )
+            if state is State.SETTING_LEVELS:
+                self._levels_db = None
+            self._status = Status(state)
         self._jobs.put(lambda: self._guard(run, job))
 
     def _publish(self, run: _Run, status: Status) -> None:
         with self._lock:
+            if run.cancelled.is_set():
+                return
+            if status.in2_clipped or status.state in (State.CLIPPED, State.NO_SIGNAL):
+                self._levels_db = None
+            self._status = status
+
+    def _publish_levels(self, run: _Run, peak_db: float) -> None:
+        with self._lock:
             if not run.cancelled.is_set():
-                self._status = status
+                self._levels_db = peak_db
+                self._status = self._ready()
 
     def _guard(self, run: _Run, job: Callable[[_Run], None]) -> None:
         if run.cancelled.is_set():
@@ -268,7 +274,7 @@ class NamCaptureEngine:
                 code, reading = Exit.DONE, at_lowest
 
         if code is Exit.DONE and reading is not None:
-            self._publish(run, Status(levels_set=True, in2_db=self._below_clip(reading.in2_max)))
+            self._publish_levels(run, self._below_clip(reading.in2_max))
         elif code is Exit.SILENCE:
             self._publish(run, Status(State.NO_SIGNAL))
         else:
@@ -301,7 +307,6 @@ class NamCaptureEngine:
 
     def _record(self, run: _Run, name: str) -> None:
         out = self._new_path(name)
-        before = self.status()
         code, reading = self._play(run, _SILENCE_DB, lambda _: None, out=str(out))
         if run.cancelled.is_set():
             out.unlink(missing_ok=True)
@@ -310,8 +315,6 @@ class NamCaptureEngine:
                 run,
                 Status(
                     State.SAVED,
-                    levels_set=True,
-                    in2_db=before.in2_db,
                     path=out,
                     peak_dbfs=_db(reading.in2_max),
                     noise_dbfs=_db(reading.noise),
