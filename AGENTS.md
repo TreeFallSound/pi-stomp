@@ -89,7 +89,7 @@ Under 250 words. Focus on motivation; don't restate the code.
 - `## Why`: the problem as the player or developer meets it, and why this approach.
 - `## Reviewers`: what to try on a pedal, what was and wasn't tested, and any risk the diff doesn't show.
 - Screenshots for any UI change.
-- App changes need a terse bullet for the player under `## [Unreleased]` in `CHANGELOG.md`, or the `no-changelog` label if players won't notice.
+- User-facing changes need a terse bullet for the player under `## [Unreleased]` in `CHANGELOG.md`. Use the `no-changelog` label for internal-only changes.
 
 ## Releasing
 
