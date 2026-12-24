@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Added
-- Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files the web UI offers. Tweak1 auditions as you turn, there or right on the file row; Tweak2 changes folder; without a Tweak2, long-press a file to jump up to the folder name, then click it. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
+- Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 - An encoder that picks patches on an external MIDI device can show their names. Put a REAPER `.reabank` file in `~/data/patch-names/` and set `patch_name` on the encoder: turning it opens a list of patches, and each click loads the highlighted one.
 - `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
 
@@ -16,9 +16,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - An encoder routed to an external MIDI device keeps its position when you learn or clear a MIDI mapping in the web UI. Before, it jumped back to its starting value.
-- Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.
+- Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 - Turning a dial back no longer leaves a stray dot at its right edge.
+- Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed

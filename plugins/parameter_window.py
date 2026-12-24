@@ -427,7 +427,7 @@ class _FileRow(Widget):
             if index is not None:
                 break
         else:
-            folder = self._folders[0]
+            folder = next(f for f in self._folders if f.files)
             index = -1 if rotations > 0 else 0  # the first step lands on an end of the list
         self._pending = folder.files[(index + rotations) % len(folder.files)]
         self._pending_since = time.monotonic()
