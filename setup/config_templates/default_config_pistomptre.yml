@@ -12,8 +12,8 @@ hardware:
   version: 3.0
 
   # midi:
-  # channel: <integer>            The midi channel used for midi messages (required)
-  #                               can be changed to value 0 thru 15 to avoid conflicts with other hardware
+  # channel: <integer>            The MIDI channel used for MIDI messages (required)
+  #                               1 thru 16, matching the channel number shown by MIDI devices
   midi:
    channel: 14
 
