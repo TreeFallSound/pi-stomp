@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
 
 ### Changed
+- Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
+- Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
 - Compressor panels are redesigned around a transfer graph, scrollable parameter rows and a pinned GR readout, replacing the arc dial column and target reticule. The graph and values use each plugin's real units (Calf linear gain, CAPS strength, MDA signed ratios).
 - Tweak1 edits the selected row, Tweak2 is Threshold, and Tweak3/Volume is Ratio; encoder badges follow the resolved bindings.
 - Compressor rows abbreviate long enum labels, use adaptive millisecond precision and show `OFF` at the MDA gate threshold. Parameter values now use magnitude-aware significant digits and round rather than truncate.
@@ -22,7 +24,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Parameter dialogs right-align a value that would overflow instead of clipping it; compressor dialogs show plugin-specific formatting and honor inverted controls.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 - Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
-- Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
 - NAM Capture has a new screen: choose how hard Out2 drives your pedal, and Set levels finds the In2 gain for you.
 - NAM Capture takes your board off both outputs while it is open, so a high-gain pedal no longer whines. Changing boards closes it.
 - NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Mute is gone: leave Out1 unplugged to capture in silence.
@@ -36,6 +37,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
 
 ### Fixed
+- Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
+- pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 - Turning a dial back no longer leaves a stray dot at its right edge.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
@@ -43,7 +46,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - MDA Dynamics now shows signed ratios below Limit, and its transfer curve matches the plugin.
 - The setup hotspot keeps its SSID and password across reboots. pi-Stomp delegates hotspot control to the `pistomp-wifi` package, and `~/extras/hotspot.sh` changes the credentials.
 - Turning a MIDI-bound encoder quickly no longer loses movement to late MIDI feedback. An older echo no longer rewinds the parameter or hides a different MOD-UI edit that arrives in the same update batch.
-- pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 - pi-Stomp stops faster, most noticeably on a Pi 3A+ that has been on for a while.
 
 ## [v3.4.2] - 2026-12-18
