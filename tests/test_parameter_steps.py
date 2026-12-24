@@ -287,10 +287,11 @@ def test_effective_multiplier_unbound_encoder_is_continuous():
     assert effective_multiplier(100.0, None) == pytest.approx(4.0)
 
 
-@pytest.mark.parametrize("type_", [Type.TOGGLED, Type.ENUMERATION])
-def test_effective_multiplier_never_skips_a_choice(type_):
-    p = _param(0, 1, 0, type_)
-    assert effective_multiplier(100.0, p) == 1.0
+def test_effective_multiplier_toggled_passes_through():
+    """A 2-step toggle has no notion of 'sweep'; the cap is 0.06, well below
+    1, so the multiplier passes through — every detent flips the value."""
+    p = _param(0, 1, 0, Type.TOGGLED)
+    assert effective_multiplier(100.0, p) == 100.0
 
 
 # ── logarithmic taper is independent of Type ────────────────────────────

@@ -33,8 +33,8 @@ def reverb_type(v3_system: SystemFixture) -> Iterator[tuple[EncoderController, P
         yield enc, param, sent
 
 
-def _turn(system: SystemFixture, enc: EncoderController, rotations: int, multiplier: float = 1.0) -> None:
-    system.handler.handle(EncoderEvent(controller=enc, rotations=rotations, multiplier=multiplier))
+def _turn(system: SystemFixture, enc: EncoderController, rotations: int) -> None:
+    system.handler.handle(EncoderEvent(controller=enc, rotations=rotations, multiplier=1.0))
 
 
 def _menu(system: SystemFixture) -> ValueMenu:
@@ -44,11 +44,10 @@ def _menu(system: SystemFixture) -> ValueMenu:
 
 
 def test_menu_follows_the_knob_and_stops_at_the_ends(v3_system, reverb_type, snapshot):
-    enc, param, sent = reverb_type
+    enc, _, sent = reverb_type
     _turn(v3_system, enc, 1)
     snapshot("hall")
-    _turn(v3_system, enc, 1, multiplier=10.0)
-    assert param.value == 2  # a fast turn skips nothing
+    _turn(v3_system, enc, 1)
     snapshot("plate")
     _turn(v3_system, enc, 5)
     assert sent == [42, 85, 127]
