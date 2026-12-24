@@ -1,27 +1,18 @@
-"""Tuner panel — snapshot and integration tests with synthetic audio source."""
+"""Tuner panel — snapshot and integration tests with a stand-in for the JACK tuner."""
 
 import time
-from typing import Any, Callable
 
-import numpy as np
-import numpy.typing as npt
 import pytest
 
-from pistomp.tuner.source import ToneSource
+from pistomp.tuner import TunerReading
 
 
-class SilenceSource:
-    """AudioSource that emits no samples — used to render the 'no signal' panel state."""
+class FakeTuner:
+    def __init__(self, hz: float | None) -> None:
+        self._hz = hz
 
-    def __init__(self, sample_rate: int = 48000) -> None:
-        self._sample_rate = sample_rate
-
-    @property
-    def sample_rate(self) -> int:
-        return self._sample_rate
-
-    def start(self, on_samples: Callable[[npt.NDArray[np.float32]], Any]) -> None:
-        pass
+    def get_reading(self) -> TunerReading | None:
+        return TunerReading.of(self._hz, time.monotonic()) if self._hz else None
 
     def stop(self) -> None:
         pass
@@ -29,15 +20,13 @@ class SilenceSource:
 
 @pytest.fixture
 def v3_tuner(v3_system):
-    handler = v3_system.handler
-    handler.set_tuner_source_factory(lambda port, *, name: ToneSource(440.0))
+    v3_system.handler.set_tuner_backend_factory(lambda port: FakeTuner(440.33))
     return v3_system
 
 
 @pytest.fixture
 def v3_tuner_silence(v3_system):
-    handler = v3_system.handler
-    handler.set_tuner_source_factory(lambda port, *, name: SilenceSource())
+    v3_system.handler.set_tuner_backend_factory(lambda port: FakeTuner(None))
     return v3_system
 
 
@@ -45,7 +34,6 @@ class TestTunerPanelSnapshot:
     def test_tuner_panel_with_signal(self, v3_tuner, snapshot):
         handler = v3_tuner.handler
         handler.toggle_tuner_enable()
-        time.sleep(2.0)
         for _ in range(5):
             handler._tuner_panel.tick()
             handler.poll_lcd_updates()
@@ -54,7 +42,6 @@ class TestTunerPanelSnapshot:
     def test_tuner_panel_no_signal(self, v3_tuner_silence, snapshot):
         handler = v3_tuner_silence.handler
         handler.toggle_tuner_enable()
-        time.sleep(0.2)  # give the DSP loop a few ticks to confirm no reading
         for _ in range(3):
             handler._tuner_panel.tick()
             handler.poll_lcd_updates()
@@ -94,25 +81,20 @@ class TestTunerDismiss:
         handler.settings.set_setting.assert_called()
         handler.toggle_tuner_enable()
 
-    def test_input_toggle_uses_unique_jack_client_name(self, v3_system):
-        """The whole point of the per-port `name=` plumbing in _tuner_factory:
-        when switching capture ports, the new JackSource must get a different
-        client name so the new engine can connect before the old is torn down
-        without a name collision."""
+    def test_input_toggle_listens_to_the_other_port(self, v3_system):
         handler = v3_system.handler
-        names: list[str] = []
+        ports: list[int] = []
 
-        def factory(port, *, name="pistomp-tuner"):
-            names.append(name)
-            return SilenceSource()
+        def factory(port: int) -> FakeTuner:
+            ports.append(port)
+            return FakeTuner(None)
 
-        handler.set_tuner_source_factory(factory)
+        handler.set_tuner_backend_factory(factory)
         handler.toggle_tuner_enable()
         old_engine = handler._tuner_engine
         handler._toggle_tuner_input()
         assert handler._tuner_engine is not old_engine
-        assert len(names) == 2
-        assert names[0] != names[1]
+        assert len(set(ports)) == 2
 
     def test_cleanup_stops_tuner(self, v3_tuner_silence):
         handler = v3_tuner_silence.handler
@@ -124,5 +106,3 @@ class TestTunerDismiss:
         assert handler._tuner_engine is None
         assert handler._tuner_panel is None
         handler.audiocard.set_output_muted.assert_any_call(False)
-
-

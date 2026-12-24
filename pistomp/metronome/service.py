@@ -32,7 +32,7 @@ LEVEL_RANGE = (-30.0, 0.0)
 
 
 class Metronome:
-    """Owns the click state and its ``MetronomeClient``.
+    """Owns the click state and its ``MetronomeClient``, which runs only while the click is on.
 
     ``enabled`` persists on each toggle. ``level_db`` changes live on every
     ``set_level``; ``store_level`` persists it, because a settings write per
@@ -57,16 +57,16 @@ class Metronome:
         return self._level_db
 
     def start(self) -> None:
-        if self._client is not None:
+        """Start the click if the player left it on."""
+        if self._client is not None or not self._enabled:
             return
         client = MetronomeClient()
         try:
-            client.start(enabled=self._enabled, level_db=self._level_db)
+            client.start(self._level_db)
         except Exception as e:
             logging.warning("metronome: failed to start: %s", e)
             return
         self._client = client
-        logging.info("Metronome subprocess started (enabled=%s)", self._enabled)
 
     def stop(self) -> None:
         if self._client is not None:
@@ -75,8 +75,10 @@ class Metronome:
 
     def toggle(self) -> None:
         self._enabled = not self._enabled
-        if self._client is not None:
-            self._client.set_enabled(self._enabled)
+        if self._enabled:
+            self.start()
+        else:
+            self.stop()
         self._settings.set_setting(Token.METRONOME_ENABLED, self._enabled)
         self._on_change()
 

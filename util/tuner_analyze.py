@@ -17,12 +17,10 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Offline tuner analysis: drive the real TunerEngine over a recorded WAV and
+"""Offline tuner analysis: run the tuner's own pitch tracker over a recorded WAV and
 report what the display would show, frame by frame.
 
-This bypasses the live JackSource: it feeds the WAV into the engine's ring
-buffer one DSP-hop at a time and calls _process() directly, so the median /
-gating / smoothing logic exercised is exactly the on-device path. Use it to
+This runs pistomp/native/pitch.c, which the tuner runs on the device. Use it to
 regression-check tuner changes against real plucked-string recordings instead
 of guessing — e.g. record an open-string-to-12th-fret-harmonic sweep and watch
 for octave excursions, attack settle time, and decay-tail flicker.
@@ -38,49 +36,28 @@ Examples:
 import argparse
 import os
 import sys
-from typing import Callable
 
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
 import numpy as np
 import soundfile as sf
 
-from pistomp.tuner.engine import TunerEngine, _freq_to_note
+from pistomp.native.offline import PITCH_FRAME, PITCH_RATE_HZ, PitchTracker
+from pistomp.tuner.reading import TunerReading
 
 
-class _WavSource:
-    """Minimal AudioSource stand-in exposing only `sample_rate`."""
-
-    def __init__(self, sample_rate: int) -> None:
-        self.sample_rate = sample_rate
-
-    def start(self, on_samples: Callable[[np.ndarray], None]):
-        pass
-
-    def stop(self):
-        pass
-
-
-def _run_engine(path):
-    """Feed `path` through a real TunerEngine; return (sr, [(t, note, freq_hz), ...])."""
+def _track(path):
+    """Feed `path` through the tuner's pitch tracker; return (sr, [(t, note, freq_hz), ...])."""
     data, sr = sf.read(path, dtype="float32", always_2d=True)
     x = data.mean(axis=1)  # downmix to mono
     peak = float(np.max(np.abs(x))) or 1.0
     x = (x / peak * 0.7).astype(np.float32)  # normalise to a sane input level
 
-    engine = TunerEngine(_WavSource(sr))
-    hop = sr // TunerEngine.DSP_RATE_HZ
-    frame_size = TunerEngine.FRAME_SIZE
-
+    tracker = PitchTracker(sr)
     samples = []
-    pos = 0
-    engine._ring.write(x[:frame_size])  # prefill so the first read_latest() succeeds
-    while pos + frame_size <= len(x):
-        engine._ring.write(x[pos : pos + hop])
-        engine._process()
-        r = engine.get_reading()
-        samples.append((pos / sr, r.note if r else None, r.freq_hz if r else None))
-        pos += hop
+    for pos in range(0, len(x) - PITCH_FRAME + 1, sr // PITCH_RATE_HZ):
+        hz = tracker.update(x[pos : pos + PITCH_FRAME])
+        samples.append((pos / sr, TunerReading.of(hz, 0.0).note if hz else None, hz))
     return sr, samples
 
 
@@ -129,29 +106,28 @@ def stats(samples):
     for s in segs:
         freqs = [d[2] for d in s]
         settled = float(np.median(freqs[len(freqs) // 3 :]))  # last-two-thirds median
-        n = _freq_to_note(settled)
+        n = TunerReading.of(settled, 0.0)
         cents = [1200.0 * np.log2(f / n.ideal_hz) for f in freqs]
         steady = cents[max(1, len(cents) // 3) :]
         excursion = max(abs(c) for c in cents)
         worst = max(worst, excursion)
-        print(f"{n.name:>5}  {settled:10.2f}  {np.std(steady):9.2f}  {max(steady) - min(steady):9.2f}  {excursion:9.1f}")
+        print(
+            f"{n.note:>5}  {settled:10.2f}  {np.std(steady):9.2f}  {max(steady) - min(steady):9.2f}  {excursion:9.1f}"
+        )
     print(f"\n  worst excursion across all plucks: {worst:.0f} cents")
     print("  (large maxExc on a single segment is usually a decay-tail/transition blip,")
     print("   not steady-state — cross-check with --mode timeline)")
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Analyse a tuner recording through the real TunerEngine.")
+    ap = argparse.ArgumentParser(description="Analyse a tuner recording through the tuner's own pitch tracker.")
     ap.add_argument("wav", help="path to a mono/stereo WAV recording of plucked notes")
     ap.add_argument("--mode", choices=["timeline", "stats", "both"], default="timeline")
     args = ap.parse_args()
 
-    sr, samples = _run_engine(args.wav)
+    sr, samples = _track(args.wav)
     print(f"# {args.wav}")
-    print(
-        f"# sr={sr}  median_len={TunerEngine.MEDIAN_LEN}  dsp_rate={TunerEngine.DSP_RATE_HZ}Hz"
-        f"  frame={TunerEngine.FRAME_SIZE}"
-    )
+    print(f"# sr={sr}  dsp_rate={PITCH_RATE_HZ}Hz  frame={PITCH_FRAME}")
     if args.mode in ("timeline", "both"):
         timeline(samples)
     if args.mode in ("stats", "both"):

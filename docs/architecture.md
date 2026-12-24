@@ -33,7 +33,7 @@ The loop runs every 10ms, with slower tasks at multiples:
 |--------|------|---------|
 | 10ms | `poll_controls()` | Read all hardware inputs |
 | 10ms | `poll_ws_messages()` | Drain inbound WebSocket |
-| 20ms | `poll_indicators()` | Update LEDs, VU meters |
+| 20ms | `poll_indicators()` | Show input peaks on the input LEDs |
 | 20ms* | `poll_lcd_updates()` | Render LCD |
 | 1000ms | `poll_modui_changes()` | Check `last.json` mtime, banks mtime |
 | 2000ms | `poll_wifi()`, `poll_bluetooth()`, `poll_ethernet()` | Network status |
@@ -48,7 +48,7 @@ The loop runs every 10ms, with slower tasks at multiples:
 | Version | Handler | Hardware | Traits |
 |---------|---------|----------|--------|
 | 2.0–2.9 | `Modhandler` (`modalapi/modhandler.py`) | `Pistompcore` (`pistomp/pistompcore.py`) | Single encoder, color LCD, relay |
-| 3.0–3.9 | `Modhandler` (`modalapi/modhandler.py`) | `Pistomptre` (`pistomp/pistomptre.py`) | 4 encoders, LED strip, VU meters |
+| 3.0–3.9 | `Modhandler` (`modalapi/modhandler.py`) | `Pistomptre` (`pistomp/pistomptre.py`) | 4 encoders, LED strip, input LEDs |
 
 All hardware subclasses inherit from `Hardware`, which provides `reinit(cfg)`, `poll_controls()`, SPI/ADC communication, and the `controllers` dictionary mapping `"{channel}:{CC}"` to controller objects.
 
@@ -144,7 +144,9 @@ The blend system is in `blend/`.
 
 Smaller pieces the loop drives, each self-contained — start at the named file:
 
-- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection over a JACK audio source. Toggled by a footswitch longpress group.
+- **JACK clients** (`pistomp/native/`) — the tuner, metronome, compressor meter and input meter are C programs, run as subprocesses by an `AudioProcessClient`: Python there costs far more DSP load and takes seconds to start on a Pi 3. They take commands on stdin and publish through shared memory, whose structs are declared in both C and `ctypes`. `offline.py` loads their DSP without JACK for tests and tools.
+- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection in its JACK client. Toggled by a footswitch longpress group.
+- **Input meter** (`pistomp/inputmeter/`, `pistomp/inputled.py`) — its JACK client publishes each period's peak on both capture ports; the LEDs show signal, near clipping and clipped.
 - **NAM Capture** (`pistomp/nam/`) — records an external pedal between Out2 and In2. The panel only shows `engine.status()`; the engine's worker thread owns the JACK routing, the right channels of the codec's levels and a recorder subprocess, and puts the first two back on closing.
 - **Local-monitor mute** (`modalapi/jack_mute.py`) — disconnects mod-monitor from `system:playback` to silence the pi's output while other JACK clients still get signal.
 - **Network managers** (`modalapi/wifi/`, `modalapi/ethernet/`) — nmcli-backed status/config polled at 2s. Blocking subprocess work runs off the UI thread.
