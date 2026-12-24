@@ -97,7 +97,8 @@ class ExternalMidiManager:
         """Return the index of the first port whose ALSA client name matches device_name (case-insensitive)."""
         available = self._get_available_ports()
         for idx, port in enumerate(available):
-            if _client_name_of(port).lower() == device_name.lower():
+            # rtmidi gives None for a port that goes away while it lists them
+            if port is not None and _client_name_of(port).lower() == device_name.lower():
                 logging.info(f"Found MIDI port: {port} (index {idx})")
                 return idx
         logging.warning(f"No MIDI port found with device name: {device_name!r}")

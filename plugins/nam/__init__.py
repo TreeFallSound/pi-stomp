@@ -25,14 +25,11 @@ future change.
 from __future__ import annotations
 
 import os
-import re
-import urllib.parse
-from dataclasses import dataclass
 
 from common.color import RectBorder
 from modalapi.plugin import Plugin
 from common.parameter import Symbol
-from modalapi.plugin_customization import PluginExtraData, PinnedParam, extra_data_as
+from modalapi.plugin_customization import PinnedParam
 from plugins.customization import PluginCustomization, register
 
 NAM_URIS = (
@@ -46,37 +43,11 @@ _NAM_YELLOW = (224, 179, 0)
 _NAM_RED = (220, 20, 20)
 _NAM_BLUE = (20, 30, 220)
 
-_MODEL_RE = re.compile(r"<[^>]*#model>\s+<([^>]+)>")
-
-
-@dataclass(frozen=True)
-class NamData(PluginExtraData):
-    """The model file referenced by a NAM instance's effect TTL."""
-
-    model_path: str
-
-
-_MODEL_URI = "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model"
-
-
-def _parse_nam(ttl: str) -> NamData | None:
-    m = _MODEL_RE.search(ttl)
-    return NamData(model_path=m.group(1)) if m else None
-
-
-def _patch_nam(param_uri: str, value: str) -> NamData | None:
-    # An unloaded slot patches an empty path; keep the generic name over "".
-    if param_uri != _MODEL_URI or not value:
-        return None
-    return NamData(model_path=value)
-
 
 def _model_filename(plugin: Plugin) -> str | None:
-    data = extra_data_as(plugin, NamData)
-    if data is None:
-        return None
-    decoded = urllib.parse.unquote(data.model_path)
-    return os.path.basename(decoded)
+    """None for an empty slot, so the tile keeps its generic name."""
+    path = next((path for uri, path in plugin.file_paths.items() if uri.endswith("#model")), "")
+    return os.path.basename(path) or None
 
 
 def _nam_display_name(plugin: Plugin) -> str | None:
@@ -112,6 +83,4 @@ register(
             PinnedParam(Symbol("quality_scale"), "Quality"),
         ),
     ),
-    extra_data_fn=_parse_nam,
-    patch_data_fn=_patch_nam,
 )

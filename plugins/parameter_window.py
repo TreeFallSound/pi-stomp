@@ -28,6 +28,8 @@ never appear in either.
 
 from __future__ import annotations
 
+import os
+import time
 from collections.abc import Callable, Sequence
 
 from common.contexts import (
@@ -44,7 +46,11 @@ from common.parameter_editing import ParameterSteps, effective_multiplier
 from common.param_roles import ParamRole
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PinnedParam
+from modalapi.user_files import FileProperty, Folder, UserFile, same_file
+from pistomp.controller import ControlType
+from pistomp.input.event import ControllerEvent, EncoderEvent
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
+from plugins.file_picker import PENDING_COLOR, SETTLE_S
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
 from plugins.window import PluginWindow
@@ -55,7 +61,7 @@ from uilib.dialog import Dialog, DialogDecorator
 from uilib.arc_dial import ArcDialWidget, dial_box_size
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
-from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color
+from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color, truncate_middle
 from uilib.widget import Widget
 
 # ── layout constants ──────────────────────────────────────────────────────────
@@ -76,6 +82,8 @@ _RIGHT_MARGIN = 4
 _BAR_LEN = 72
 _BAR_THICK = 3  # matches graphic EQ BAR_W / node diameter
 _VALUE_GAP = 5  # between bar and value readout
+_TITLE_BADGE_GAP = 8
+_FILE_NAME_GAP = 10  # between a file row's label and the file name
 _VALUE_W = 42  # fixed value-column width so the bar's right edge doesn't jump
 
 _EMPTY_LABEL = "No editable parameters"
@@ -372,6 +380,109 @@ class _ListRow(Widget):
         )
 
 
+class _FileRow(Widget):
+    """One file property: its label, and the loaded file's name. CLICK browses;
+    Tweak1 steps through the loaded file's folder, loading where it rests."""
+
+    def __init__(self, *, box: Box, prop: FileProperty, owner: PluginWindow, font, value_font, parent: Widget) -> None:
+        self.prop = prop
+        self._owner = owner
+        self._font = font
+        self._value_font = value_font
+        self._folders: tuple[Folder, ...] = ()
+        self._listing = False
+        self._unlisted_steps = 0  # turned before the listing arrived
+        self._pending: UserFile | None = None
+        self._pending_since = 0.0
+        self._snapshot = owner.handler.current.preset_index
+        super().__init__(box=box, parent=parent, action=lambda *_: self._browse())
+
+    def _loaded_path(self) -> str:
+        return self._owner.plugin.file_paths.get(self.prop.uri, "")
+
+    def _browse(self) -> None:
+        self.load_pending()
+        self._owner.handler.open_file_picker(self._owner.plugin, self.prop)
+
+    def step(self, rotations: int) -> None:
+        if self._folders:
+            self._step_listed(rotations)
+            return
+        self._unlisted_steps += rotations
+        if not self._listing:
+            self._listing = True
+            self._owner.handler.list_user_files(self.prop.file_types, self._on_listed)
+
+    def _on_listed(self, folders: tuple[Folder, ...] | None) -> None:
+        steps, self._unlisted_steps = self._unlisted_steps, 0
+        self._listing = False
+        self._folders = folders or ()
+        if self._folders and steps and self.parent is not None:
+            self._step_listed(steps)
+
+    def _step_listed(self, rotations: int) -> None:
+        path = self._pending.path if self._pending is not None else self._loaded_path()
+        for folder in self._folders:
+            index = next((i for i, f in enumerate(folder.files) if same_file(f.path, path)), None)
+            if index is not None:
+                break
+        else:
+            folder = next(f for f in self._folders if f.files)
+            index = -1 if rotations > 0 else 0  # the first step lands on an end of the list
+        self._pending = folder.files[(index + rotations) % len(folder.files)]
+        self._pending_since = time.monotonic()
+        self.refresh()
+
+    def tick(self) -> None:
+        snapshot = self._owner.handler.current.preset_index
+        if snapshot != self._snapshot:
+            self._snapshot = snapshot
+            self.abandon_pending()
+        if self._pending is not None and time.monotonic() - self._pending_since >= SETTLE_S:
+            self.load_pending()
+
+    def load_pending(self) -> None:
+        file, self._pending = self._pending, None
+        if file is None:
+            return
+        if not same_file(file.path, self._loaded_path()):
+            self._owner.handler.load_plugin_file(self._owner.plugin, self.prop.uri, file.path)
+        self.refresh()
+
+    def abandon_pending(self) -> None:
+        self._unlisted_steps = 0
+        if self._pending is not None:
+            self._pending = None
+            self.refresh()
+
+    def _draw_erase(self, ctx) -> None:
+        ctx.draw_rectangle(ctx.bounds, fill=self.bkgnd_color)
+
+    def _draw(self, ctx) -> None:
+        shade = INACTIVE_SHADE if self._owner.plugin.is_bypassed() else 1.0
+        label_w, label_h = get_text_size(self.prop.label, self._font)
+        ctx.draw_text(
+            (_NAME_MARGIN, (ctx.height - label_h) // 2),
+            self.prop.label,
+            font=self._font,
+            fill=shade_color((255, 255, 255), shade),
+        )
+        if self._pending is not None:
+            name, color = self._pending.name, PENDING_COLOR
+        else:
+            name, color = os.path.splitext(os.path.basename(self._loaded_path()))[0] or "None", READOUT_COLOR
+        room = ctx.width - _NAME_MARGIN - label_w - _FILE_NAME_GAP - _RIGHT_MARGIN
+        name = truncate_middle(name, self._value_font, room)
+        name_w, _ = get_text_size(name, self._value_font)
+        _, line_h = get_text_size("", self._value_font)
+        ctx.draw_text(
+            (ctx.width - _RIGHT_MARGIN - name_w, (ctx.height - line_h) // 2),
+            name,
+            font=self._value_font,
+            fill=shade_color(color, shade),
+        )
+
+
 class _EmptyRow(Widget):
     """Placeholder when every port is pinned, bypass, or hidden. Never added to
     the container's sel-widget list — there is nothing here to select."""
@@ -432,7 +543,7 @@ class ParameterWindow(PluginWindow[None]):
             self,
             width=w,
             height=h,
-            title=plugin.display_name,
+            title=self._title_text(),
             title_font=self._title_font,
             auto_destroy=True,
             scheme=scheme,
@@ -489,7 +600,10 @@ class ParameterWindow(PluginWindow[None]):
 
     def _is_empty(self) -> bool:
         """Every port pinned, bypass, or hidden — nothing left to list or select."""
-        return not self.slots and not self._list_params()
+        return not self.slots and not self._file_properties() and not self._list_params()
+
+    def _file_properties(self) -> tuple[FileProperty, ...]:
+        return self.plugin.file_properties
 
     def _window_size(self) -> tuple[int, int]:
         self.slots = self.build_slots()
@@ -500,7 +614,7 @@ class ParameterWindow(PluginWindow[None]):
         ring_h = rows * row_h if rows else 0
         list_h = _ROW_H if self._is_empty() else len(self._list_params()) * _ROW_H
         btn_h = BTN_H + BTN_GAP * 2
-        content_h = ring_h + list_h + btn_h
+        content_h = ring_h + len(self._file_properties()) * _ROW_H + list_h + btn_h
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
@@ -515,6 +629,11 @@ class ParameterWindow(PluginWindow[None]):
             w.sync()
         for w in self._list_rows:
             w.refresh()
+        for w in self._file_rows:
+            w.refresh()
+        if self._file_rows:
+            # A plugin can be named after the file it has loaded.
+            self._dialog_decorator().title.set_text(self._title_text())
 
     def _list_params(self) -> list[tuple[Symbol, Parameter]]:
         """Params not pinned, in LV2 port-index order, excluding :bypass and
@@ -536,6 +655,7 @@ class ParameterWindow(PluginWindow[None]):
 
         self._slot_widgets: list[ParamSlotWidget] = []
         self._list_rows: list[_ListRow] = []
+        self._file_rows: list[_FileRow] = []
 
         cb = self.content_box
         n = len(self.slots)
@@ -544,11 +664,13 @@ class ParameterWindow(PluginWindow[None]):
         cell_w = cb.width // cols if cols else cb.width
         ring_wh, box_h = _slot_box_size()
         ring_area_h = rows * box_h if rows else 0
+        file_props = self._file_properties()
+        list_y = ring_area_h + len(file_props) * _ROW_H
         list_params = self._list_params()
         is_empty = self._is_empty()
         list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
         btn_area_h = BTN_H + BTN_GAP * 2
-        total_content_h = ring_area_h + list_area_h + btn_area_h
+        total_content_h = list_y + list_area_h + btn_area_h
         needs_scroll = total_content_h > cb.height
 
         content_container = _ScrollContainer(
@@ -575,8 +697,20 @@ class ParameterWindow(PluginWindow[None]):
             self._slot_widgets.append(w)
             content_container.add_sel_widget(w)
 
+        for idx, prop in enumerate(file_props):
+            file_row = _FileRow(
+                box=Box.xywh(0, ring_area_h + idx * _ROW_H, cb.width, _ROW_H),
+                prop=prop,
+                owner=self,
+                font=row_font,
+                value_font=value_font,
+                parent=content_container,
+            )
+            self._file_rows.append(file_row)
+            content_container.add_sel_widget(file_row)
+
         for idx, (name, param) in enumerate(list_params):
-            y = ring_area_h + idx * _ROW_H
+            y = list_y + idx * _ROW_H
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
@@ -591,11 +725,11 @@ class ParameterWindow(PluginWindow[None]):
             content_container.add_sel_widget(row)
 
         if is_empty:
-            _EmptyRow(box=Box.xywh(0, ring_area_h, cb.width, _ROW_H), font=row_font, parent=content_container)
+            _EmptyRow(box=Box.xywh(0, list_y, cb.width, _ROW_H), font=row_font, parent=content_container)
 
         # The button row is the last thing in the scrolling body, not fixed
         # chrome — same as a Menu's trailing back arrow.
-        btn_y = ring_area_h + list_area_h + BTN_GAP
+        btn_y = list_y + list_area_h + BTN_GAP
         _, btn_text_h = get_text_size("Bypass", self._btn_font)
         btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
         self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
@@ -604,7 +738,7 @@ class ParameterWindow(PluginWindow[None]):
             bottom_y=btn_y,
             font=self._btn_font,
             v_margin=btn_v_margin,
-            on_back=lambda *_: self._on_dismiss(),
+            on_back=lambda *_: self._on_back(),
             on_bypass=lambda *_: self._on_toggle_bypass(),
             on_reset=lambda *_: self._on_reset(),
         )
@@ -614,9 +748,47 @@ class ParameterWindow(PluginWindow[None]):
         content_container.refresh()
         self.add_sel_widget(content_container)
 
+        self._dialog_decorator().title.set_badge(_BADGE_TWEAK1)
+
+    def _title_text(self) -> str:
+        badge_room = 2 * (_BADGE_TWEAK1.width + _TITLE_BADGE_GAP)  # both sides: the title is centred
+        return truncate_middle(self.plugin.display_name, self._title_font, self._win_w - badge_room)
+
+    def _dialog_decorator(self) -> DialogDecorator:
         deco = self.decorator
         assert isinstance(deco, DialogDecorator), "ParameterWindow is always Dialog-decorated"
-        deco.title.set_badge(_BADGE_TWEAK1)
+        return deco
+
+    def _on_back(self) -> None:
+        for row in self._file_rows:
+            row.load_pending()
+        self._on_dismiss()
+
+    def tick(self) -> None:
+        super().tick()
+        for row in self._file_rows:
+            row.tick()
+
+    def on_event(self, event: ControllerEvent) -> bool:
+        row = self.sel_ref
+        if (
+            isinstance(row, _FileRow)
+            and isinstance(event, EncoderEvent)
+            and event.controller.type != ControlType.VOLUME
+            and event.controller.id == 1
+        ):
+            row.step(event.rotations)
+            return True
+        return super().on_event(event)
+
+    def _on_reset(self) -> None:
+        for row in self._file_rows:
+            row.abandon_pending()
+        super()._on_reset()
+        for prop in self._file_properties():
+            saved = self.plugin.saved_file_paths.get(prop.uri, "")
+            if saved != self.plugin.file_paths.get(prop.uri, ""):
+                self.handler.load_plugin_file(self.plugin, prop.uri, saved)
 
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         return (
@@ -652,3 +824,5 @@ class ParameterWindow(PluginWindow[None]):
             w.set_bypassed(bypassed)
         for w in self._list_rows:
             w.set_bypassed(bypassed)
+        for w in self._file_rows:
+            w.refresh()
