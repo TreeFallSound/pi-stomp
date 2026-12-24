@@ -321,8 +321,10 @@ The block carries only `lv2:prototype`, `pedal:instanceNumber`, ports, and canva
 
 ```python
 ttl = Path(bundlepath, f"effect-{instance_number}", "effect.ttl").read_text()
-m = re.search(r'<[^>]*#model>\s+<([^>]+)>', ttl)   # -> "Clean%20(G1%20L0%20B1%20T1).nam"
+m = re.search(rf'<{re.escape(uri)}>\s+<([^>]+)>', ttl)   # -> "Clean%20(G1%20L0%20B1%20T1).nam"
 ```
+
+`modalapi/user_files.py` does this for every file property. The value is a URI, either relative to `effect-N/` or an absolute `file://`: parse it first, then unquote once, or a `#` or `%` in a file name corrupts the path.
 
 **2. Proper lilv via the preset + state node.** Standards-based, and lilv resolves the value to an absolute, correctly-unescaped `file://` URI for free. Requires a **second bundle load** plus `load_resource` (presets only declare `rdfs:seeAlso` in their manifest; the body isn't read until you ask):
 
