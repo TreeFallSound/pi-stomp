@@ -12,7 +12,7 @@ Depends: ${shlibs:Depends}, ${misc:Depends}, python3,
  lg-pistomp,
  mod-host-pistomp, mod-ui, mod-midi-merger, mod-ttymidi, amidithru,
  jack2-pistomp, hylia, sfizz-pistomp, lcd-splash (>= 1.0-23~pre5), jack-capture,
- pistomp-audio (>= 1.1.0-1), pistomp-bluetooth (>= 1.0.0-3),
+ pistomp-audio (>= 1.1.0-1), pistomp-bluetooth (>= 1.0.0-3), pistomp-wifi (>= 1.0.0-4),
  jackbridge (>= 1.0-6~pre1)
 Description: pi-Stomp application — guitar effects pedalboard software
  The pi-Stomp application code, uv-managed venv, and systemd service.
