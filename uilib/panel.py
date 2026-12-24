@@ -244,6 +244,10 @@ class Panel(ContainerWidget, InputSink):
         panel and never reaches here."""
         return False
 
+    def owns_plugin(self, instance_id: str) -> bool:  # noqa: ARG002
+        """True when this panel is about one plugin and must not outlive it."""
+        return False
+
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         """This panel's own TWEAK/VOLUME(opt-in)/FOOTSWITCH(opt-in) rows.
         Base returns (); override to declare bindings resolved via
@@ -612,6 +616,14 @@ class PanelStack(ContainerWidget):
         self.lcd_needs_update = True
         if panel.auto_destroy:
             panel.destroy()
+
+    def dismiss_panels_of(self, instance_id: str) -> None:
+        """Close a removed plugin's panels and whatever was opened on top of them,
+        except panels that outlive a board."""
+        lowest = next((i for i, p in enumerate(self.stack) if p.owns_plugin(instance_id)), len(self.stack))
+        for panel in reversed(self.stack[lowest:]):
+            if not panel.should_persist_on_board_change():
+                self.pop_panel(panel)
 
     def find_panel_type(self, type):
         for p in self.stack:
