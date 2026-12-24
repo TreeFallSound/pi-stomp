@@ -51,30 +51,21 @@ class _EthernetHost(Protocol):
 
 
 class EthernetMenu:
-    """The Wired Connection sub-screen: status readout + enable/disable toggle.
+    """The Wired Connection sub-screen: status plus local mute.
 
-    A single Dialog is pushed onto the panel stack; re-renders are done by
-    popping and rebuilding (mirroring WifiMenu.notify_status_change). State
-    comes from EthernetManager, which polls carrier + service-active on a
-    background thread; this class touches the panel stack only from the UI
-    thread (via handler poll-loop callbacks).
+    The Mac owns the bridge lifecycle, so nothing here starts or stops it.
+    Touches the panel stack only from the UI thread.
     """
 
     def __init__(self, lcd: "Lcd") -> None:
         self.lcd: "Lcd" = lcd
         self._panel: Optional[Dialog] = None
-        # Remembered across pop/rebuild so periodic re-renders don't yank focus
-        # back to the toggle button after the user has moved selection.
-        # One of: 'back', 'toggle', 'mute', or None.
+        # Kept across a pop/rebuild so a re-render holds the user's selection.
+        # One of: 'back', 'mute', or None.
         self._last_selected_role: Optional[str] = None
         self._role_widgets: dict[str, object] = {}
-        # Refs to widgets that mutate in place — reset on every _render().
-        # tick() updates the xrun rows via set_text(); the action handlers
-        # update their own button label the same way. None of these paths
-        # rebuild the dialog, so the buttons don't vanish under the user's
-        # finger and the SPI blit stays a precise clip.
-        self._xrun_widgets: list[TextWidget] = []
-        self._toggle_btn: Optional[TextWidget] = None
+        self._rows: list[tuple[str, str]] = []
+        self._row_widgets: list[TextWidget] = []
         self._mute_btn: Optional[TextWidget] = None
 
     def _capture_selected_role(self) -> None:
@@ -108,20 +99,25 @@ class EthernetMenu:
     def _pstack(self):
         return self.lcd.pstack
 
+    @property
+    def showing(self) -> bool:
+        return self._panel is not None and self._pstack.current is self._panel
+
     # ----- entry points -----
 
     def open(self, event: object = None, widget: object = None) -> None:
         if not self._manager.carrier_up:
             self._show_disconnected_dialog()
             return
+        self._manager.watch_link(True)
         self._render()
 
     def notify_change(self) -> None:
-        """Carrier or service-active flipped — re-render if we're on top.
+        """Carrier or service-active changed. Re-render if this panel is on top.
 
-        If the cable was pulled, pop the sub-screen and surface the
-        disconnected dialog so the user isn't left looking at a stale IP."""
-        if self._panel is None or self._pstack.current is not self._panel:
+        If the cable was pulled, pop the sub-screen and show the
+        disconnected dialog so no stale IP stays on screen."""
+        if not self.showing:
             return
         if not self._manager.carrier_up:
             old = self._panel
@@ -132,25 +128,49 @@ class EthernetMenu:
         self._render()
 
     def tick(self) -> None:
-        """Update the xrun counters while we're on top, without rebuilding
-        the dialog. The rest of the rows and the buttons are static between
-        state flips; mutating them via set_text() takes the per-widget
-        dirty-rect path so the buttons stay put (no reblit under the user's
-        finger, no full-screen redraw on the SPI bus)."""
-        if self._panel is None or self._pstack.current is not self._panel:
+        """Refresh the rows while this panel is on top.
+
+        Rebuilds only when the set of rows changes: a rebuild redraws the
+        whole dialog over SPI and drops button presses."""
+        if not self.showing:
             return
         if not self._manager.carrier_up:
             return  # notify_change will handle pop-and-dialog
-        if not self._manager.service_active:
-            return  # no xrun rows to update
-        if not self._xrun_widgets:
+        rows = self._status_rows()
+        if [label for label, _ in rows] != [label for label, _ in self._rows]:
+            self._render()
             return
-        b1, b5, b15 = self._manager.read_xrun_buckets()
-        self._xrun_widgets[0].set_text("xruns 1m:" + SPLIT + str(b1))
-        self._xrun_widgets[1].set_text("xruns 5m:" + SPLIT + str(b5))
-        self._xrun_widgets[2].set_text("xruns 15m:" + SPLIT + str(b15))
+        for w, old, new in zip(self._row_widgets, self._rows, rows):
+            if new != old:
+                w.set_text(SPLIT.join(new))
+        self._rows = rows
 
     # ----- rendering -----
+
+    def _status_rows(self) -> list[tuple[str, str]]:
+        rows = [("IP:", self._manager.read_ipv4() or "—")]
+        if not self._manager.service_active:
+            return rows
+        sr, period = self._manager.read_jack_settings()
+        link = self._manager.read_link()
+        rows.append(("Sample Rate:", f"{sr} Hz" if sr else "—"))
+        rows.append(("Period:", f"{period} frames" if period else "—"))
+        rows.append(("xruns 1/5/15m:", " / ".join(str(n) for n in link.xruns) if link else "—"))
+        if link is None:
+            rows.append(("Link ports:", "—"))
+            return rows
+        if link.resyncing:
+            # The ports stay wired through a netadapter restart, so their
+            # count would read healthy.
+            rows.append(("Link:", f"⚠ resyncing (x{link.restarts})"))
+            rows.append(("", "Restart JackBridge on Host"))
+        else:
+            rows.append(("Link ports:", f"{link.ports_wired}/6 wired"))
+        if link.netadapters > 1:
+            rows.append(("Adapters:", f"⚠ {link.netadapters} (duplicate)"))
+        if not link.route or link.route.startswith("wl"):
+            rows.append(("Route:", f"⚠ {link.route or 'none'}"))
+        return rows
 
     def _render(self) -> None:
         if self._panel is not None:
@@ -159,46 +179,31 @@ class EthernetMenu:
             self._panel = None
             self._pstack.pop_panel(old)
 
-        # Old widgets were just destroyed — drop our refs so tick() / actions
-        # don't try to mutate zombies if a render races a poll.
-        self._xrun_widgets = []
-        self._toggle_btn = None
+        # The old widgets are gone. Drop the refs so a render that races a
+        # poll does not touch a dead widget.
+        self._row_widgets = []
         self._mute_btn = None
-
-        active = self._manager.service_active
 
         d = Dialog(width=DIALOG_W, height=DIALOG_H, title="Ethernet Audio Interface", auto_destroy=True)
         font = _make_font(_FONTS_DIR / "DejaVuSans.ttf", 14)
-
-        rows: list[tuple[str, str]] = [("IP:", self._manager.read_ipv4() or "—")]
-        if active:
-            sr, period = self._manager.read_jack_settings()
-            b1, b5, b15 = self._manager.read_xrun_buckets()
-            rows.append(("Sample Rate:", "%d Hz" % sr if sr else "—"))
-            rows.append(("Period:", "%d frames" % period if period else "—"))
-            rows.append(("xruns 1m:", str(b1)))
-            rows.append(("xruns 5m:", str(b5)))
-            rows.append(("xruns 15m:", str(b15)))
+        self._rows = self._status_rows()
 
         muted = self._mute.is_muted()
-        toggle_label = "Disable" if active else "Enable"
         mute_label = "Unmute MOD" if muted else "Mute MOD"
 
         line_h = 18
         y = 4
-        xrun_label_set = {"xruns 1m:", "xruns 5m:", "xruns 15m:"}
-        for label, value in rows:
+        for row in self._rows:
             w = TextWidget(
                 box=Box.xywh(8, y, DIALOG_W - 16, line_h),
-                text=label + SPLIT + value,
+                text=SPLIT.join(row),
                 font=font,
                 parent=d,
                 outline=0,
                 sel_width=0,
                 align=WidgetAlign.NONE,
             )
-            if label in xrun_label_set:
-                self._xrun_widgets.append(w)
+            self._row_widgets.append(w)
             y += line_h
 
         btn_y = DIALOG_H - 36
@@ -215,29 +220,8 @@ class EthernetMenu:
         )
         d.add_sel_widget(back_btn)
 
-        # Toggle sits to the right of back; constructed with the wider of the
-        # two labels so the box is the same size in both states. Without
-        # this, swapping "Enable"→"Disable" via set_text() would clip the
-        # trailing "e" inside the original (narrower) box.
-        assert back_btn.box
-        toggle_x = back_btn.box.x0 + back_btn.box.width + 6
-        toggle_btn = TextWidget(
-            box=Box.xywh(toggle_x, btn_y, 0, 0),
-            text="Disable",
-            parent=d,
-            outline=1,
-            sel_width=3,
-            outline_radius=5,
-            action=self._on_toggle_service,
-            align=WidgetAlign.NONE,
-            name="ethernet_toggle_btn",
-        )
-        toggle_btn.set_text(toggle_label)
-        d.add_sel_widget(toggle_btn)
-        self._toggle_btn = toggle_btn
-
-        # Mute button: same trick — size to fit "Unmute MOD" so a set_text
-        # back to "Mute MOD" doesn't leave dead space at the right edge.
+        # Size the mute button for "Unmute MOD" so a set_text back to
+        # "Mute MOD" leaves no dead space at the right edge.
         mute_btn = TextWidget(
             box=Box.xywh(0, btn_y, 0, 0),
             text="Unmute MOD",
@@ -257,13 +241,13 @@ class EthernetMenu:
         d.add_sel_widget(mute_btn)
         self._mute_btn = mute_btn
 
-        # Stash refs by role so re-renders can preserve selection (panel pop
-        # blows away widget identity, so we track which role was selected).
-        self._role_widgets = {"back": back_btn, "toggle": toggle_btn, "mute": mute_btn}
+        # Track which role holds the selection. A panel pop destroys widget
+        # identity, so a re-render restores selection by role, not by ref.
+        self._role_widgets = {"back": back_btn, "mute": mute_btn}
 
-        # Restore selection from before the rebuild when possible, so periodic
-        # ticks and unrelated actions (Mute) don't drag focus back to Toggle.
-        restore_target = self._role_widgets.get(self._last_selected_role or "toggle", toggle_btn)
+        # Keep the selection across a rebuild so ticks and the Mute action
+        # do not move the focus.
+        restore_target = self._role_widgets.get(self._last_selected_role or "mute", mute_btn)
         d.sel_widget(restore_target)
 
         self._panel = d
@@ -274,21 +258,6 @@ class EthernetMenu:
         self._pstack.push_panel(MessageDialog(self._pstack, "Ethernet cable disconnected.", title="Wired Connection"))
 
     # ----- actions -----
-
-    def _on_toggle_service(self, _event: object = None, _widget: object = None) -> None:
-        # Optimistic update: show the *new* state immediately, before the
-        # background poll observes systemctl's effect. The bg poll's
-        # notify_change() will re-render the dialog (full rebuild is needed
-        # there anyway, because the row *set* changes when service_active
-        # flips) and reconcile any drift.
-        if self._manager.service_active:
-            self._manager.stop_service()
-            new_label = "Enable"
-        else:
-            self._manager.start_service()
-            new_label = "Disable"
-        if self._toggle_btn is not None:
-            self._toggle_btn.set_text(new_label)
 
     def _on_toggle_mute(self, _event: object = None, _widget: object = None) -> None:
         if self._mute.is_muted():
