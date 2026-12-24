@@ -257,11 +257,7 @@ def main():
 
 
 def exit_now() -> NoReturn:
-    """Exit without Python's teardown, which reads the whole app back from swap only to free it.
-
-    On a Pi 3A+ that takes up to 2 s of the 5 s systemd allows. Libraries' exit hooks still
-    run: rpi_ws281x, for one, has DMA to release.
-    """
+    """Skip interpreter teardown: three full GC passes, over a heap that may be in swap."""
     atexit._run_exitfuncs()
     sys.stdout.flush()
     os._exit(0)
@@ -269,4 +265,4 @@ def exit_now() -> NoReturn:
 
 if __name__ == "__main__":
     main()
-    exit_now()  # not reached after an error, which must exit with its own status
+    exit_now()
