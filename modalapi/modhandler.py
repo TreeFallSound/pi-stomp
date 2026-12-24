@@ -661,6 +661,7 @@ class Modhandler(Handler):
     def poll_ethernet(self):
         if self._lcd is None:
             return
+        self.ethernet_manager.watch_link(self.lcd.ethernet_menu.showing)
         if self.ethernet_manager.drain_changed():
             # Carrier or service-active flipped: rebuild the wifi root menu so the
             # wired row appears/disappears, and re-render the ethernet sub-screen
