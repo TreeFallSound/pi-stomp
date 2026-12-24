@@ -26,7 +26,7 @@ def fake_ports(monkeypatch):
     MagicMock instance constructed via rtmidi.MidiOut(), so tests can assert on
     open_port / send_message / close_port calls.
     """
-    available_ports: list[str] = []
+    available_ports: list[str | None] = []
     created_outs: list[MagicMock] = []
 
     def _factory(*args, **kwargs):
@@ -109,6 +109,15 @@ class TestPortDiscovery:
         )
         mgr.send_messages_for_pedalboard()
         assert "Source Audio C4 Synth" not in mgr.midi_ports
+
+    def test_port_that_vanishes_during_listing_is_skipped(self, fake_ports):
+        available, _ = fake_ports
+        available[:] = [None, "HX Stomp:HX Stomp MIDI 1 21:0"]
+        mgr = ExternalMidiManager()
+        mgr.update_config({"enabled": True})
+        assert mgr.send_raw("Source Audio C4 Synth", [0xB0, 1, 1]) is False
+        assert mgr.send_raw("HX Stomp", [0xB0, 1, 1]) is True
+        _port(mgr, "HX Stomp").open_port.assert_called_once_with(1)
 
     def test_port_name_without_colon_matches_exactly(self, fake_ports):
         """Port strings with no colon (short names) match the key directly."""
