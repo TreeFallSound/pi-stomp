@@ -16,19 +16,18 @@
  * along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef PEAK_FRAME_H
-#define PEAK_FRAME_H
+#ifndef TUNER_FRAME_H
+#define TUNER_FRAME_H
 
 #include <stdatomic.h>
 #include <stdint.h>
 
-#define INPUTS 2
-#define SLOTS 1024
-
-/* PeakFrame in ring.py; tests/test_inputmeter_layout.py compares the two. */
-struct peak_frame {
-    _Atomic uint32_t write_index;
-    float peaks[SLOTS][INPUTS];
+/* TunerFrame in pistomp/tuner/client.py; tests/test_native_layout.py compares the two.
+ * seq is odd while the rest is being written. */
+struct tuner_frame {
+    _Atomic uint32_t seq;
+    _Atomic float hz; /* 0 for no pitch */
+    _Atomic double ts;
 };
 
 #endif

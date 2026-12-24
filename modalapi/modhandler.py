@@ -123,9 +123,7 @@ from pistomp.input.event import (
     SwitchEvent,
     SwitchEventKind,
 )
-from pistomp.tuner import TunerPanel, TunerSourceFactory
-from pistomp.tuner.client import TunerClient
-from pistomp.tuner.engine import TunerBackend, TunerEngine
+from pistomp.tuner import TunerBackend, TunerClient, TunerPanel
 from pistomp.inputmeter.client import InputMeterClient
 from pistomp.metronome.service import Metronome
 from rtmidi.midiconstants import CONTROL_CHANGE
@@ -229,8 +227,7 @@ class Modhandler(Handler):
         self._is_pedalboard_loading = False
 
         # Tuner state
-        self._tuner_source_factory: TunerSourceFactory | None = None
-        self._tuner_source_spec: str = "jack"
+        self._tuner_backend_factory: Callable[[int], TunerBackend] = self._jack_tuner
         self._tuner_muted: bool = False
 
         self.metronome = Metronome(self.settings, on_change=self._on_metronome_change)
@@ -1963,35 +1960,15 @@ class Modhandler(Handler):
         self.hardware.toggle_tap_tempo_enable(self.get_bpm())
         self.lcd.update_footswitches()
 
-    def set_tuner_source_factory(self, factory: TunerSourceFactory) -> None:
-        """Override tuner audio source with an in-process factory (for tests/emulator)."""
-        self._tuner_source_factory = factory
+    def set_tuner_backend_factory(self, factory: Callable[[int], TunerBackend]) -> None:
+        """Replace the JACK tuner, given the input port to listen to (for tests and the emulator)."""
+        self._tuner_backend_factory = factory
 
-    def set_tuner_source_spec(self, spec: str) -> None:
-        """Override the source spec passed to the tuner subprocess (e.g. 'tone:440')."""
-        self._tuner_source_spec = spec
-
-    def _make_tuner_backend_factory(self):
-        """Return a Callable[[int], TunerBackend] appropriate for the current config."""
-        if self._tuner_source_factory is not None:
-            source_factory = self._tuner_source_factory
-
-            def in_process(port: int) -> TunerBackend:
-                source = source_factory(f"system:capture_{port}", name=f"pistomp-tuner-{port}")
-                engine = TunerEngine(source)
-                engine.start()
-                return engine
-
-            return in_process
-
-        spec = self._tuner_source_spec
-
-        def subprocess_backend(port: int) -> TunerBackend:
-            client = TunerClient()
-            client.start(f"system:capture_{port}", spec)
-            return client
-
-        return subprocess_backend
+    @staticmethod
+    def _jack_tuner(port: int) -> TunerBackend:
+        client = TunerClient()
+        client.start(f"system:capture_{port}")
+        return client
 
     @property
     def _tuner_panel(self) -> TunerPanel | None:
@@ -2010,7 +1987,7 @@ class Modhandler(Handler):
                 self.audiocard.set_output_muted(True)
                 self._tuner_muted = True
             panel = TunerPanel(
-                self._make_tuner_backend_factory(),
+                self._tuner_backend_factory,
                 input_port,
                 on_dismiss=self.toggle_tuner_enable,
                 on_mute_toggle=self._toggle_tuner_mute,
