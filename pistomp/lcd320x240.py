@@ -27,7 +27,7 @@ import common.token as Token
 from pistomp.controller import ControlType
 import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
-from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
+from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
 from modalapi.plugin import Plugin
 from modalapi.user_files import FileProperty
 from ui.bluetooth_menu import BluetoothMenu
@@ -70,6 +70,7 @@ from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
+from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
 
 from pistomp.input.event import ControllerEvent
@@ -869,7 +870,7 @@ class Lcd:
             return d
 
         parameter = context.parameter
-        assert parameter.type not in (Type.ENUMERATION, Type.TOGGLED)
+        assert not parameter.has_choices
 
         d = Parameterdialog(
             self.pstack,
@@ -885,37 +886,20 @@ class Lcd:
         self.pstack.push_panel(d)
         return d
 
-    def _open_parameter_menu(self, context: EditContext):
+    def _open_parameter_menu(self, context: EditContext) -> ValueMenu:
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
 
-        parameter = context.parameter
-        assert parameter.type in (Type.ENUMERATION, Type.TOGGLED)
-        title = Parameterdialog.title_for(context)
-        current_value = parameter.value
-        if parameter.type == Type.ENUMERATION:
-            items = [
-                (label, self.parameter_commit_enum, (context, value), value == current_value)
-                for label, value in parameter.get_enum_value_list()
-            ]
-        else:
-            items = [
-                ("On", self.parameter_commit_enum, (context, 1), current_value == 1),
-                ("Off", self.parameter_commit_enum, (context, 0), current_value == 0),
-            ]
-        d = self.draw_selection_menu(items, title, auto_dismiss=True)
+        d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
+        self.pstack.push_panel(d)
         return d
 
     def open_parameter_editor(self, context: EditContext, timeout=None):
-        if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
+        if context.parameter.has_choices:
             return self._open_parameter_menu(context)
         return self.open_parameter_dialog(context, timeout)
-
-    def parameter_commit_enum(self, context_value):
-        context, value = context_value
-        context.commit(context.parameter, value)
 
     def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
@@ -935,7 +919,7 @@ class Lcd:
         return d
 
     def display_parameter_value(self, context: EditContext, value: float) -> None:
-        if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
+        if context.parameter.has_choices:
             self.open_parameter_editor(context)
             return
         self.open_parameter_dialog(context).update_value(value)

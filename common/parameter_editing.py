@@ -91,6 +91,8 @@ def effective_multiplier(
     so a full-speed spin covers the same fraction of any grid in roughly the
     same number of detents.
     """
+    if parameter is not None and parameter.has_choices:
+        return 1.0  # a fast turn must not skip entries of a list
     res = resolution(parameter, minimum, maximum)
     cap = res / FULL_SWEEP_DETENTS
     if cap <= 1.0:
