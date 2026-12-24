@@ -5,7 +5,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
+
 ### Changed
+- Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
 - Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
 - The input LEDs now follow every peak of the audio, so they no longer miss hard pick attacks. Red means the input clipped, and stays on for half a second; yellow means it came within 2 dB of clipping.
 - VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
@@ -26,6 +30,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
+- The setup hotspot keeps its SSID and password across reboots. pi-Stomp delegates hotspot control to the `pistomp-wifi` package, and `~/extras/hotspot.sh` changes the credentials.
+- Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed
