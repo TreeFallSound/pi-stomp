@@ -16,19 +16,35 @@
  * along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef PEAK_FRAME_H
-#define PEAK_FRAME_H
+#ifndef PAIR_RING_H
+#define PAIR_RING_H
 
+#include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
 
-#define INPUTS 2
-#define SLOTS 1024
+#define PAIR_SLOTS 1024
 
-/* PeakFrame in ring.py; tests/test_inputmeter_layout.py compares the two. */
-struct peak_frame {
+/* PairFrame in pair_ring.py; tests/test_native_layout.py compares the two. */
+struct pair_frame {
     _Atomic uint32_t write_index;
-    float peaks[SLOTS][INPUTS];
+    float pairs[PAIR_SLOTS][2];
 };
+
+static inline void pair_ring_push(struct pair_frame *ring, float first, float second)
+{
+    uint32_t index = atomic_load_explicit(&ring->write_index, memory_order_relaxed);
+    ring->pairs[index % PAIR_SLOTS][0] = first;
+    ring->pairs[index % PAIR_SLOTS][1] = second;
+    atomic_store_explicit(&ring->write_index, index + 1, memory_order_release);
+}
+
+static inline float rms(const float *samples, uint32_t count)
+{
+    double sum = 0.0;
+    for (uint32_t i = 0; i < count; i++)
+        sum += (double)samples[i] * samples[i];
+    return count ? (float)sqrt(sum / count) : 0.0f;
+}
 
 #endif

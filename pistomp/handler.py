@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from modalapi.user_files import FileProperty, OnListed
     from modalapi.websocket_bridge import AsyncWebSocketBridge
     from pistomp.hardware import Hardware
-    from pistomp.tuner.source import TunerSourceFactory
+    from pistomp.tuner.reading import TunerBackend
 
 
 class Handler(InputSink):
@@ -205,10 +205,7 @@ class Handler(InputSink):
         # No-op fallback; Modhandler runs the Ethernet/JackBridge integration.
         pass
 
-    def set_tuner_source_factory(self, factory: "TunerSourceFactory") -> None:
-        pass
-
-    def set_tuner_source_spec(self, spec: str) -> None:
+    def set_tuner_backend_factory(self, factory: "Callable[[int], TunerBackend]") -> None:
         # No-op fallback for handlers without a tuner; Modhandler overrides.
         pass
 

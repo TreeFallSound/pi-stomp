@@ -19,32 +19,29 @@ from __future__ import annotations
 
 import ctypes
 
-INPUTS = 2
-SLOTS = 1024  # over a second even at 64 frames, so a slow LCD redraw loses no peak
+SLOTS = 1024  # over a second even at 64 frames, so a slow LCD redraw loses nothing
 INDEX_MASK = 0xFFFFFFFF
 
 
-class PeakFrame(ctypes.Structure):
-    """Written by inputmeter.c; peak_frame.h must agree on this layout."""
+class PairFrame(ctypes.Structure):
+    """Two levels for each audio period. pair_ring.h must agree on this layout."""
 
     _fields_ = [
         ("write_index", ctypes.c_uint32),
-        ("peaks", ctypes.c_float * (SLOTS * INPUTS)),
+        ("pairs", ctypes.c_float * 2 * SLOTS),
     ]
 
 
-class PeakReader:
-    def __init__(self, frame: PeakFrame) -> None:
+class PairReader:
+    def __init__(self, frame: PairFrame) -> None:
         self._frame = frame
         self._next = frame.write_index
 
-    def read(self) -> tuple[float, float] | None:
-        """Each input's highest peak since the last read, or None if no audio ran."""
+    def read(self) -> list[tuple[float, float]]:
+        """The pairs published since the last read, oldest first."""
         f = self._frame
         w = f.write_index
         count = min((w - self._next) & INDEX_MASK, SLOTS - 1)
         self._next = w
-        if count == 0:
-            return None
-        slots = [((w - k) % SLOTS) * INPUTS for k in range(count, 0, -1)]
-        return max(f.peaks[s] for s in slots), max(f.peaks[s + 1] for s in slots)
+        slots = (f.pairs[(w - k) % SLOTS] for k in range(count, 0, -1))
+        return [(slot[0], slot[1]) for slot in slots]
