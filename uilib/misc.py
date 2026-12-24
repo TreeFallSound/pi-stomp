@@ -76,6 +76,25 @@ def get_line_height(font, size=0):
     return asc + desc
 
 
+def truncate_middle(text: str, font, max_w: int) -> str:
+    """Shorten *text* to *max_w* px with an ellipsis in the middle: names of
+    captures and IRs often differ only at the end."""
+    if get_text_size(text, font)[0] <= max_w:
+        return text
+    fitted = "…"
+    lo, hi = 1, len(text) - 1
+    while lo <= hi:
+        keep = (lo + hi) // 2
+        head = keep // 2
+        candidate = text[:head].rstrip() + "…" + text[len(text) - (keep - head) :].lstrip()
+        if get_text_size(candidate, font)[0] <= max_w:
+            fitted = candidate
+            lo = keep + 1
+        else:
+            hi = keep - 1
+    return fitted
+
+
 @lru_cache(maxsize=1024)
 def get_text_size(text_string, font, size=0):
     """Return (width, height) of `text_string` rendered with `font`.

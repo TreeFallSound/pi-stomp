@@ -203,7 +203,10 @@ class AnalogEntry(Struct, frozen=True, forbid_unknown_fields=True):
 
 
 class MidiSection(Struct, frozen=True, forbid_unknown_fields=True):
-    channel: FileMidiChannel
+    channel: Annotated[
+        FileMidiChannel,
+        Meta(description="Global MIDI channel, 1-16"),
+    ]
 
 
 class ExternalMidiSection(Struct, frozen=True, forbid_unknown_fields=True):

@@ -44,6 +44,9 @@ def init():
     # default to headless mode; this is the production use case
     if "SDL_VIDEODRIVER" not in os.environ:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
+    # SDL's mixer opens the default ALSA card, which JACK owns.
+    if "SDL_AUDIODRIVER" not in os.environ:
+        os.environ["SDL_AUDIODRIVER"] = "dummy"
     import pygame
     import pygame._freetype as _freetype
 
