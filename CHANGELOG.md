@@ -6,11 +6,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Changed
+- Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
+- A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
 - Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
 - Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
 - Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
 - Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
-- A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
+
+### Fixed
+- Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
+- pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
+- Turning a dial back no longer leaves a stray dot at its right edge.
 
 ## [v3.4.2] - 2026-12-18
 ### Changed
