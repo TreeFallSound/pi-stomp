@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Read the names of an external device's patches from a REAPER .reabank file."""
-
 from __future__ import annotations
 
 import logging

@@ -1,5 +1,3 @@
-"""An encoder that picks patches on an external MIDI device."""
-
 import shutil
 from pathlib import Path
 from unittest.mock import MagicMock
