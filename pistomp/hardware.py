@@ -184,7 +184,7 @@ class Hardware(ABC):
         for enc in self.encoders:
             if enc.type is ControlType.NAV:
                 continue  # NAV takes no config; its id is a screen position
-            binding = self.__binding(config.encoder, self.base_config.encoder, enc.id)
+            binding = self.encoder_binding(enc)
             if binding is not None:
                 self.__apply_encoder(enc, binding)
 
@@ -192,6 +192,9 @@ class Hardware(ABC):
             binding = self.__binding(config.analog_control, self.base_config.analog_control, ac.id)
             if binding is not None:
                 self.__apply_analog_control(ac, binding)
+
+    def encoder_binding(self, enc: EncoderController.EncoderController) -> EncoderBinding | None:
+        return self.__binding(self.config.encoder, self.base_config.encoder, enc.id)
 
     @staticmethod
     def __binding(

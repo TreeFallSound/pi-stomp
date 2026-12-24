@@ -176,3 +176,56 @@ def test_encoder_longpress_must_name_a_handler_callback():
     _parse({"hardware": {"encoders": [{"id": 1, "midi_CC": 70, "longpress": "toggle_recording"}]}})
     with pytest.raises(ConfigError):
         _parse({"hardware": {"encoders": [{"id": 1, "midi_CC": 70, "longpress": "not_a_handler_name"}]}})
+
+
+C4_ENCODER = {
+    "id": 1,
+    "midi_CC": 104,
+    "midi_port": "Source Audio C4 Synth",
+    "midi_channel": 0,
+    "patch_name": "c4.reabank",
+}
+
+
+def _encoder_1(base_entry, board_entry):
+    from pistomp.config.adapt_v1 import adapt
+    from pistomp.config.schema_v1 import merge
+
+    base = _parse({"hardware": {"encoders": [base_entry]}})
+    board = _parse({"hardware": {"encoders": [board_entry]}})
+    encoder = adapt(merge(base, board)).encoder(1)
+    assert encoder is not None
+    return encoder
+
+
+def test_board_can_set_only_midi_range():
+    encoder = _encoder_1(C4_ENCODER, {"id": 1, "midi_range": [0, 28]})
+    assert encoder.midi_range == (0, 28)
+    assert encoder.patch_name == "c4.reabank"
+    assert encoder.midi_port == "Source Audio C4 Synth"
+
+
+def test_board_can_clear_midi_range():
+    encoder = _encoder_1({**C4_ENCODER, "midi_range": [0, 28]}, {"id": 1, "midi_range": None})
+    assert encoder.midi_range is None
+
+
+def test_range_and_names_without_a_port_are_ignored(caplog):
+    encoder = _encoder_1({"id": 1, "midi_CC": 70}, {"id": 1, "midi_range": [0, 28], "patch_name": "c4.reabank"})
+    assert encoder.midi_range is None
+    assert encoder.patch_name is None
+    assert "needs a midi_port" in caplog.text
+
+
+@pytest.mark.parametrize("setting", [
+    {"midi_range": [28, 0]},
+    {"midi_range": [5, 5]},
+    {"midi_range": [0, 128]},
+    {"midi_range": [0]},
+    {"midi_range": "0-28"},
+    {"patch_name": "../c4.reabank"},
+    {"patch_name": ""},
+])
+def test_bad_range_or_patch_name_rejected(setting):
+    with pytest.raises(ConfigError):
+        _parse({"hardware": {"encoders": [{**C4_ENCODER, **setting}]}})

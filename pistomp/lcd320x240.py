@@ -70,6 +70,7 @@ from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
+from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
 
 from pistomp.input.event import ControllerEvent
@@ -781,6 +782,8 @@ class Lcd:
         for dialog in self.w_parameter_dialogs.values():
             if isinstance(dialog, Parameterdialog) and dialog.parent is not None:
                 dialog.set_tweak_badge(*self._parameter_dialog_badge_state(dialog.parameter))
+            elif isinstance(dialog, ValueMenu) and dialog.parent is not None:
+                dialog.set_tweak_id(self._parameter_dialog_badge_state(dialog.parameter)[0])
 
     def _active_analog_rotate_rows(self) -> Iterator[tuple[BindingDecl, str]]:
         """the rows a tweak badge can attribute to a real encoder"""
@@ -901,7 +904,20 @@ class Lcd:
         self.w_parameter_dialogs[context.cache_key] = d
         return d
 
+    def _open_value_menu(self, context: EditContext) -> ValueMenu:
+        d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
+        if d is not None and d.parent is not None:
+            return d
+
+        d = ValueMenu(context, width=270, max_height=200, auto_destroy=True)
+        d.set_tweak_id(self._parameter_dialog_badge_state(context.parameter)[0])
+        self.w_parameter_dialogs[context.cache_key] = d
+        self.pstack.push_panel(d)
+        return d
+
     def open_parameter_editor(self, context: EditContext, timeout=None):
+        if context.parameter.value_names:
+            return self._open_value_menu(context)
         if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
             return self._open_parameter_menu(context)
         return self.open_parameter_dialog(context, timeout)
@@ -930,6 +946,9 @@ class Lcd:
     def display_parameter_value(self, context: EditContext, value: float) -> None:
         if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
             self.open_parameter_editor(context)
+            return
+        if context.parameter.value_names:
+            self._open_value_menu(context).update_value(value)
             return
         self.open_parameter_dialog(context).update_value(value)
 

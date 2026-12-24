@@ -1,5 +1,6 @@
 """ControllerManager.bind() — controller→parameter binding, version-flagged."""
 
+from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
 
@@ -44,7 +45,7 @@ def test_bind_preserves_volume_binding_clears_others():
     hw.encoders = []
     hw.is_external.return_value = False
 
-    ControllerManager(hw).bind(current)
+    ControllerManager(hw, Path("unused")).bind(current)
 
     assert vol.parameter == "bound"
     assert knob.parameter is None
@@ -68,7 +69,7 @@ def test_external_controller_bound_and_displayed():
     hw.create_external_parameter.return_value = "SYNTH_PARAM"
 
     current = _make_current()
-    manager = ControllerManager(hw)
+    manager = ControllerManager(hw, Path("unused"))
     manager.bind(current)
 
     assert ctrl.parameter == "SYNTH_PARAM"
@@ -102,7 +103,7 @@ def test_orphaned_ttl_binding_recorded_in_effective_table():
 
     current = _make_current()
     current.pedalboard.plugins = cast(list[Plugin], [plugin])
-    manager = ControllerManager(hw)
+    manager = ControllerManager(hw, Path("unused"))
     manager.bind(current)
 
     rows = manager.effective_table.layers[0].rows[(ControlClass.ANALOG, EventKind.ROTATE)]
@@ -126,7 +127,7 @@ def _bind_orphan(binding: str, properties=None, symbol="gain", analog_controls=(
 
     current = _make_current()
     current.pedalboard.plugins = cast(list[Plugin], [plugin])
-    ControllerManager(hw).bind(current)
+    ControllerManager(hw, Path("unused")).bind(current)
     return current
 
 
@@ -183,7 +184,7 @@ def test_encoder_longpress_builds_callback_effect_row():
     hw.is_external.return_value = False
 
     current = _make_current()
-    manager = ControllerManager(hw)
+    manager = ControllerManager(hw, Path("unused"))
     manager.bind(current)
 
     rows = manager.effective_table.layers[0].rows.get((ControlClass.ANALOG, EventKind.LONGPRESS), [])
