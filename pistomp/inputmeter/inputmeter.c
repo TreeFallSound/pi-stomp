@@ -26,7 +26,6 @@
 #include <fcntl.h>
 #include <math.h>
 #include <stdatomic.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -34,15 +33,7 @@
 
 #include <jack/jack.h>
 
-#define INPUTS 2
-#define SLOTS 1024
-
-/* PeakFrame in ring.py */
-struct peak_frame {
-    _Atomic uint32_t write_index;
-    float peaks[SLOTS][INPUTS];
-};
-_Static_assert(sizeof(struct peak_frame) == 4 + SLOTS * INPUTS * 4, "layout differs from ring.py");
+#include "peak_frame.h"
 
 static const char *const capture_ports[INPUTS] = {"system:capture_1", "system:capture_2"};
 static jack_port_t *ports[INPUTS];

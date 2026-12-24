@@ -25,7 +25,7 @@ INDEX_MASK = 0xFFFFFFFF
 
 
 class PeakFrame(ctypes.Structure):
-    """Written by inputmeter.c, which must agree on this layout."""
+    """Written by inputmeter.c; peak_frame.h must agree on this layout."""
 
     _fields_ = [
         ("write_index", ctypes.c_uint32),

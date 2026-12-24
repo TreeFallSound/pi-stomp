@@ -7,7 +7,9 @@ Use this to try a working tree on real hardware. It is not a release; for that, 
 PISTOMP_HOST=192.168.1.50 ./deploy.sh    # another device; PISTOMP_USER also works
 ```
 
-`deploy.sh` rsyncs the working tree, uncommitted changes included, to `/home/pistomp/pi-stomp/`, compiles `pistomp/inputmeter/inputmeter.c` there if the device has `make` and `cc` (stock images do not, and keep the packaged binary), restarts `mod-ala-pi-stomp`, and prints about two seconds of logs. It exits non-zero if the service is not active by then. The app takes longer than that to load, so follow the logs before calling a deploy good.
+`deploy.sh` rsyncs the working tree, uncommitted changes included, to `/home/pistomp/pi-stomp/`, compiles `pistomp/inputmeter/inputmeter.c` there if the device has `make` and `cc`, restarts `mod-ala-pi-stomp`, and prints about two seconds of logs. It exits non-zero if the service is not active by then. The app takes longer than that to load, so follow the logs before calling a deploy good.
+
+Stock images have no compiler and keep the packaged `inputmeter`. If its C source differs from the device's copy, `deploy.sh` stops before copying anything: install `make` and `gcc` on the device, or install a `.deb`.
 
 It runs with `--delete`: files edited or added on the device are lost. Prefer it to `scp`, which leaves deleted and renamed modules behind.
 
