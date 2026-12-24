@@ -10,23 +10,33 @@ from typing import Optional
 import pytest
 
 from emulator.stubs import StubJackMute
+from modalapi.ethernet import LinkStatus
 from ui.ethernet_menu import EthernetMenu, SPLIT
 from uilib.dialog import MessageDialog
 
 
 class FakeEthernetManager:
-    """Mirrors the EthernetManager surface used by EthernetMenu, with no I/O."""
+    """Mirrors the read-only EthernetManager surface used by EthernetMenu."""
 
-    def __init__(self, carrier_up=True, service_active=False,
-                 ipv4="169.254.125.193/16", jack=(48000, 128),
-                 xruns=(0, 0, 0)):
+    def __init__(
+        self,
+        carrier_up=True,
+        service_active=False,
+        ipv4="169.254.125.193/16",
+        jack=(48000, 128),
+        xruns=(0, 0, 0),
+        health=(1, 6, "eth0"),
+        link=(False, 0),
+    ):
         self.carrier_up = carrier_up
         self.service_active = service_active
         self._ipv4 = ipv4
         self._jack = jack
         self._xruns = xruns
-        self.start_calls = 0
-        self.stop_calls = 0
+        self._health = health
+        self._link = link
+        self.link_read = True
+        self.watching = False
 
     def read_ipv4(self) -> Optional[str]:
         return self._ipv4
@@ -34,16 +44,15 @@ class FakeEthernetManager:
     def read_jack_settings(self):
         return self._jack
 
-    def read_xrun_buckets(self):
-        return self._xruns
+    def watch_link(self, on: bool) -> None:
+        self.watching = on
 
-    def start_service(self) -> None:
-        self.start_calls += 1
-        self.service_active = True
-
-    def stop_service(self) -> None:
-        self.stop_calls += 1
-        self.service_active = False
+    def read_link(self) -> Optional[LinkStatus]:
+        if not self.link_read:
+            return None
+        netadapters, ports_wired, route = self._health
+        resyncing, restarts = self._link
+        return LinkStatus(netadapters, ports_wired, route, resyncing, restarts, self._xruns)
 
     def shutdown(self) -> None:
         pass
@@ -51,7 +60,7 @@ class FakeEthernetManager:
 
 @pytest.fixture
 def ethernet_env(v3_system):
-    """Replace the live ethernet_manager and jack_mute with fakes; yield (lcd, fake_em, fake_mute)."""
+    """Replace ethernet_manager and jack_mute with fakes; yield (lcd, fake_em, fake_mute)."""
     handler = v3_system.handler
     handler.ethernet_manager.shutdown()
     fake_em = FakeEthernetManager()
@@ -73,7 +82,7 @@ def _open(lcd) -> EthernetMenu:
 
 
 def test_ethernet_menu_disabled(ethernet_env, snapshot):
-    """Service inactive — only IP shown, toggle says Enable, MOD not muted."""
+    """Service inactive — only IP shown, MOD not muted."""
     lcd, em, _ = ethernet_env
     em.service_active = False
     _open(lcd)
@@ -81,10 +90,29 @@ def test_ethernet_menu_disabled(ethernet_env, snapshot):
 
 
 def test_ethernet_menu_enabled_with_stats(ethernet_env, snapshot):
-    """Service active — sample rate, period, xrun buckets visible."""
+    """Service active — sample rate, period, xrun buckets, link ports visible."""
     lcd, em, _ = ethernet_env
     em.service_active = True
     em._xruns = (1, 3, 7)
+    _open(lcd)
+    snapshot()
+
+
+def test_ethernet_menu_duplicate_adapters_warning(ethernet_env, snapshot):
+    """netadapters > 1 surfaces the duplicate-slave warning row."""
+    lcd, em, _ = ethernet_env
+    em.service_active = True
+    em._health = (2, 6, "eth0")  # two netadapters contend for one stream
+    _open(lcd)
+    snapshot()
+
+
+def test_ethernet_menu_link_resyncing(ethernet_env, snapshot):
+    """netadapter is restarting its link — the port count is replaced by the
+    one row that reports it, plus the remedy."""
+    lcd, em, _ = ethernet_env
+    em.service_active = True
+    em._link = (True, 4)
     _open(lcd)
     snapshot()
 
@@ -99,7 +127,7 @@ def test_ethernet_menu_muted(ethernet_env, snapshot):
 
 
 def test_ethernet_menu_cable_disconnected(ethernet_env, snapshot):
-    """No carrier → dialog reports the cable is disconnected, no toggle row."""
+    """No carrier → dialog reports the cable is disconnected."""
     lcd, em, _ = ethernet_env
     em.carrier_up = False
     _open(lcd)
@@ -109,22 +137,6 @@ def test_ethernet_menu_cable_disconnected(ethernet_env, snapshot):
 # ---------------------------------------------------------------------------
 # Behaviour tests
 # ---------------------------------------------------------------------------
-
-
-def test_enable_calls_start_service(ethernet_env):
-    lcd, em, _ = ethernet_env
-    em.service_active = False
-    menu = _open(lcd)
-    menu._on_toggle_service()
-    assert em.start_calls == 1
-
-
-def test_disable_calls_stop_service(ethernet_env):
-    lcd, em, _ = ethernet_env
-    em.service_active = True
-    menu = _open(lcd)
-    menu._on_toggle_service()
-    assert em.stop_calls == 1
 
 
 def test_toggle_mute_when_unmuted_calls_mute(ethernet_env):
@@ -145,14 +157,19 @@ def test_toggle_mute_when_muted_calls_unmute(ethernet_env):
     assert mute.is_muted() is False
 
 
+def test_menu_has_no_enable_disable_button(ethernet_env):
+    """The Mac owns the service; nothing on this screen may toggle it."""
+    lcd, em, _ = ethernet_env
+    em.service_active = False
+    menu = _open(lcd)
+    assert menu._panel is not None
+    labels = [w.text for w in menu._panel.sel_list]
+    assert "Enable" not in labels
+    assert "Disable" not in labels
+
+
 # ---------------------------------------------------------------------------
 # In-place update regression tests
-#
-# The dialog used to be torn down and rebuilt on every 2-second tick and on
-# every button press, which both (a) destroyed the widget under the user's
-# finger and (b) forced a full-screen redraw. The current implementation
-# mutates a small set of widgets in place via set_text(), which takes the
-# per-widget dirty-rect path. These tests guard that contract.
 # ---------------------------------------------------------------------------
 
 
@@ -164,24 +181,44 @@ def test_tick_does_not_rebuild_panel(ethernet_env):
     first_panel = menu._panel
     menu.tick()
     assert menu._panel is first_panel, "tick() must not pop+rebuild the dialog"
-    # The xrun widgets must still be the same instances — that's how we know
-    # set_text mutated in place rather than _render recreating them.
-    assert len(menu._xrun_widgets) == 3
-    widget_ids = [id(w) for w in menu._xrun_widgets]
-    menu.tick()
-    assert [id(w) for w in menu._xrun_widgets] == widget_ids
 
 
-def test_tick_updates_xrun_text_in_place(ethernet_env):
+def test_tick_updates_rows_in_place(ethernet_env):
     lcd, em, _ = ethernet_env
     em.service_active = True
-    em._xruns = (0, 0, 0)
+    em._health = (1, 0, "eth0")
     menu = _open(lcd)
+    panel = menu._panel
     em._xruns = (1, 3, 7)
+    em._health = (1, 6, "eth0")
     menu.tick()
-    assert menu._xrun_widgets[0].text == "xruns 1m:" + SPLIT + "1"
-    assert menu._xrun_widgets[1].text == "xruns 5m:" + SPLIT + "3"
-    assert menu._xrun_widgets[2].text == "xruns 15m:" + SPLIT + "7"
+    assert menu._panel is panel
+    texts = [w.text for w in menu._row_widgets]
+    assert "xruns 1/5/15m:" + SPLIT + "1 / 3 / 7" in texts
+    assert "Link ports:" + SPLIT + "6/6 wired" in texts
+
+
+def test_tick_shows_a_new_warning(ethernet_env):
+    lcd, em, _ = ethernet_env
+    em.service_active = True
+    menu = _open(lcd)
+    em._health = (2, 6, "eth0")
+    menu.tick()
+    assert "Adapters:" + SPLIT + "⚠ 2 (duplicate)" in [w.text for w in menu._row_widgets]
+    assert lcd.pstack.current is menu._panel
+
+
+def test_every_warning_fits_above_the_buttons(ethernet_env, snapshot):
+    lcd, em, _ = ethernet_env
+    em.service_active = True
+    em._link = (True, 4)
+    em._health = (2, 6, "wlan0")
+    menu = _open(lcd)
+    assert menu._mute_btn is not None
+    last, button = menu._row_widgets[-1].box, menu._mute_btn.box
+    assert last is not None and button is not None
+    assert last.y1 <= button.y0
+    snapshot()
 
 
 def test_tick_noop_when_service_inactive(ethernet_env):
@@ -189,23 +226,8 @@ def test_tick_noop_when_service_inactive(ethernet_env):
     em.service_active = False
     menu = _open(lcd)
     first_panel = menu._panel
-    assert menu._xrun_widgets == []
     menu.tick()
     assert menu._panel is first_panel  # still untouched
-
-
-def test_toggle_service_updates_button_label(ethernet_env):
-    lcd, em, _ = ethernet_env
-    em.service_active = False
-    menu = _open(lcd)
-    toggle = menu._toggle_btn
-    assert toggle is not None
-    assert toggle.text == "Enable"
-    menu._on_toggle_service()
-    assert menu._panel is toggle.parent  # no rebuild
-    assert toggle.text == "Disable"  # mutated in place
-    menu._on_toggle_service()
-    assert toggle.text == "Enable"
 
 
 def test_toggle_mute_updates_button_label(ethernet_env):
@@ -260,13 +282,29 @@ def test_back_pops_panel(ethernet_env):
     assert lcd.pstack.current is not panel
 
 
-def test_enable_then_state_flip_shows_disable(ethernet_env):
-    """After Enable fires, the toggle button optimistically reads 'Disable'."""
+def test_link_rows_wait_for_the_first_reading(ethernet_env):
     lcd, em, _ = ethernet_env
-    em.service_active = False
+    em.service_active = True
+    em.link_read = False
     menu = _open(lcd)
-    menu._on_toggle_service()  # StubFake flips service_active to True synchronously
-    # Find the toggle widget by walking the panel's selectable list.
-    assert menu._panel is not None
-    labels = [w.text for w in menu._panel.sel_list]
-    assert "Disable" in labels
+    panel = menu._panel
+    assert "Link ports:" + SPLIT + "—" in [w.text for w in menu._row_widgets]
+    assert not any("⚠" in w.text for w in menu._row_widgets)
+    em.link_read = True
+    menu.tick()
+    assert "Link ports:" + SPLIT + "6/6 wired" in [w.text for w in menu._row_widgets]
+    assert menu._panel is panel
+
+
+def test_link_is_watched_only_while_the_screen_is_open(v3_system, ethernet_env):
+    lcd, em, _ = ethernet_env
+    em.drain_changed = lambda: False
+    v3_system.handler.poll_ethernet()
+    assert em.watching is False
+    lcd.ethernet_menu.open()
+    assert em.watching is True
+    v3_system.handler.poll_ethernet()
+    assert em.watching is True
+    lcd.ethernet_menu._on_back()
+    v3_system.handler.poll_ethernet()
+    assert em.watching is False
