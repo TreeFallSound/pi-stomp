@@ -11,7 +11,7 @@ To regenerate snapshots after intentional UI changes:
 from __future__ import annotations
 
 from typing import cast
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock, call, patch
 
 import pygame
 
@@ -252,10 +252,9 @@ class TestAudioMidiPanelMetronome:
         return panel
 
     @pytest.fixture
-    def client(self, audio_midi_system: SystemFixture) -> MagicMock:
-        client = MagicMock()
-        audio_midi_system.handler.metronome._client = client  # type: ignore[attr-defined]
-        return client
+    def client(self, audio_midi_system: SystemFixture):
+        with patch("pistomp.metronome.service.MetronomeClient") as client_class:
+            yield client_class.return_value
 
     def test_tweak1_trims_level_when_on(self, audio_midi_system: SystemFixture, client: MagicMock, snapshot):
         from tests.v3.nav_helpers import nav_click

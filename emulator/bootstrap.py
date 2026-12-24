@@ -23,7 +23,7 @@ from rtmidi.midiutil import open_midioutput
 
 import pistomp.config as config
 import pistomp.settings as Settings_module
-from pistomp.tuner.source import ToneSweepSource
+from emulator.tuner import SweepTuner
 
 EmulatorVersion = Literal["emulator_v2", "emulator_v3"]
 
@@ -87,6 +87,6 @@ def bootstrap_emulator(version: EmulatorVersion, cwd: str):
     handler.system_info_load()
     handler.software_version = "Emulator"
 
-    handler.set_tuner_source_factory(lambda port, *, name: ToneSweepSource())
+    handler.set_tuner_backend_factory(lambda port: SweepTuner())
 
     return handler, midiout
