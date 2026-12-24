@@ -18,9 +18,7 @@
 
 /* Adds a click to system:playback, in time with the JACK transport.
  *
- * stdin takes one command per line: enable, disable, level DB, stop. While disabled
- * the client is not active, so JACK does not schedule it; it stays open because
- * opening is the slow part of starting. */
+ * stdin takes one command per line: level DB, stop. */
 
 #include "client.h"
 #include "click.h"
@@ -64,41 +62,24 @@ static void set_level(const char *db)
     atomic_store_explicit(&gain, powf(10.0f, strtof(db, NULL) / 20.0f), memory_order_relaxed);
 }
 
-static void enable(void)
-{
-    click_reset(&click);
-    activate(client);
-    connect_ports(client, jack_port_name(left), "system:playback_1");
-    connect_ports(client, jack_port_name(right), "system:playback_2");
-}
-
 int main(int argc, char **argv)
 {
-    if (argc != 3)
-        usage("metronome <enabled|disabled> <level_db>");
+    if (argc != 2)
+        usage("metronome <level_db>");
     client = open_client("pistomp-metronome", process, NULL);
     left = add_port(client, "out_L", JackPortIsOutput);
     right = add_port(client, "out_R", JackPortIsOutput);
     if (click_init(&click, jack_get_sample_rate(client)))
         return 1;
-    set_level(argv[2]);
-
-    int enabled = strcmp(argv[1], "enabled") == 0;
-    if (enabled)
-        enable();
+    set_level(argv[1]);
+    activate(client);
+    connect_ports(client, jack_port_name(left), "system:playback_1");
+    connect_ports(client, jack_port_name(right), "system:playback_2");
 
     char line[64];
-    while (fgets(line, sizeof line, stdin) && strcmp(line, "stop\n") != 0) {
-        if (strcmp(line, "enable\n") == 0 && !enabled) {
-            enable();
-            enabled = 1;
-        } else if (strcmp(line, "disable\n") == 0 && enabled) {
-            jack_deactivate(client);
-            enabled = 0;
-        } else if (strncmp(line, "level ", 6) == 0) {
+    while (fgets(line, sizeof line, stdin) && strcmp(line, "stop\n") != 0)
+        if (strncmp(line, "level ", 6) == 0)
             set_level(line + 6);
-        }
-    }
     jack_client_close(client);
     return 0;
 }
