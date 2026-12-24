@@ -9,12 +9,13 @@ parsing via `ip`, jackbridge-pi-status parsing, the "service=active
 unlocks the hw_params read" gating, and the read_* accessor contract.
 """
 
+import threading
 from typing import Generator
 from unittest.mock import mock_open, patch
 
 import pytest
 
-from modalapi.ethernet.manager import EthernetManager
+from modalapi.ethernet.manager import EthernetManager, LinkStatus
 from pistomp.alsa_pcm import read_hw_params
 
 # _refresh calls read_hw_params through the manager's namespace.
@@ -118,6 +119,7 @@ def test_refresh_flips_changed_on_state_transition(em: EthernetManager):
     assert em.drain_changed() is False  # baseline
     with (
         patch.object(EthernetManager, "_probe_carrier", return_value=True),
+        patch.object(EthernetManager, "_probe_service_active", return_value=True),
         patch.object(EthernetManager, "_probe_ipv4", return_value="10.0.0.5/24"),
         patch("subprocess.check_output", return_value=_pi_status(service="active")),
         patch(_HW, return_value={"rate": "48000", "period_size": "64"}),
@@ -134,6 +136,7 @@ def test_refresh_no_change_keeps_flag_clear(em: EthernetManager):
     em.service_active = True
     with (
         patch.object(EthernetManager, "_probe_carrier", return_value=True),
+        patch.object(EthernetManager, "_probe_service_active", return_value=True),
         patch.object(EthernetManager, "_probe_ipv4", return_value="10.0.0.5/24"),
         patch("subprocess.check_output", return_value=_pi_status(service="active")),
         patch(_HW, return_value={"rate": "48000", "period_size": "64"}),
@@ -155,10 +158,54 @@ def test_refresh_skips_status_and_jack_when_carrier_down(em: EthernetManager):
     assert em.read_jack_settings() == (None, None)
 
 
-def test_refresh_caches_values_for_ui_thread(em):
-    """The read_* accessors return what the last _refresh stored, with no I/O."""
+@pytest.mark.parametrize(("audio_on", "watching"), [(False, True), (True, False)])
+def test_helper_needs_audio_on_and_the_screen_open(em: EthernetManager, audio_on: bool, watching: bool):
+    em.watch_link(watching)
     with (
         patch.object(EthernetManager, "_probe_carrier", return_value=True),
+        patch.object(EthernetManager, "_probe_service_active", return_value=audio_on),
+        patch.object(EthernetManager, "_probe_ipv4", return_value="10.0.0.5/24"),
+        patch.object(EthernetManager, "_read_pi_status") as helper,
+        patch(_HW, return_value={}),
+    ):
+        em._refresh()
+    helper.assert_not_called()
+    assert em.read_link() is None
+    assert em.service_active is audio_on
+
+
+def test_closing_the_screen_drops_the_last_reading(em: EthernetManager):
+    em.watch_link(True)
+    with (
+        patch.object(EthernetManager, "_probe_carrier", return_value=True),
+        patch.object(EthernetManager, "_probe_service_active", return_value=True),
+        patch.object(EthernetManager, "_probe_ipv4", return_value=None),
+        patch("subprocess.check_output", return_value=_pi_status()),
+        patch(_HW, return_value={}),
+    ):
+        em._refresh()
+    assert em.read_link() is not None
+    em.watch_link(False)
+    assert em.read_link() is None
+
+
+def test_opening_the_screen_wakes_the_poll_thread():
+    refreshed = threading.Event()
+    with patch.object(EthernetManager, "_refresh", lambda self: refreshed.set()):
+        m = EthernetManager()
+        assert refreshed.wait(1)
+        refreshed.clear()
+        m.watch_link(True)
+        assert refreshed.wait(0.5)
+        m.shutdown()
+
+
+def test_refresh_caches_values_for_ui_thread(em):
+    """The read_* accessors return what the last _refresh stored, with no I/O."""
+    em.watch_link(True)
+    with (
+        patch.object(EthernetManager, "_probe_carrier", return_value=True),
+        patch.object(EthernetManager, "_probe_service_active", return_value=True),
         patch.object(EthernetManager, "_probe_ipv4", return_value="10.0.0.5/24"),
         patch(
             "subprocess.check_output",
@@ -177,39 +224,23 @@ def test_refresh_caches_values_for_ui_thread(em):
         em._refresh()
     assert em.read_ipv4() == "10.0.0.5/24"
     assert em.read_jack_settings() == (48000, 64)
-    assert em.read_xrun_buckets() == (1, 2, 3)
-    assert em.read_netadapter_health() == (2, 4, "eth0")
-    assert em.read_link_health() == (False, 0)
-
-
-def test_refresh_flips_changed_when_link_starts_resyncing(em: EthernetManager):
-    """netadapter restarts leave the graph, the ports and the xrun rate
-    healthy, so a link flip is its own state change or the screen keeps
-    the readout it had."""
-    em.carrier_up = True
-    em.service_active = True
-    with (
-        patch.object(EthernetManager, "_probe_carrier", return_value=True),
-        patch.object(EthernetManager, "_probe_ipv4", return_value="10.0.0.5/24"),
-        patch("subprocess.check_output", return_value=_pi_status(link="resyncing", net_restarts="4")),
-        patch(_HW, return_value={"rate": "48000", "period_size": "64"}),
-    ):
-        em._refresh()
-    assert em.read_link_health() == (True, 4)
-    assert em.drain_changed() is True
+    assert em.read_link() == LinkStatus(2, 4, "eth0", False, 0, (1, 2, 3))
 
 
 def test_refresh_link_unknown_reads_as_not_resyncing(em: EthernetManager):
     """`link=unknown` means the watcher has written nothing yet. That is not
     evidence of a fault."""
+    em.watch_link(True)
     with (
         patch.object(EthernetManager, "_probe_carrier", return_value=True),
+        patch.object(EthernetManager, "_probe_service_active", return_value=True),
         patch.object(EthernetManager, "_probe_ipv4", return_value="10.0.0.5/24"),
         patch("subprocess.check_output", return_value=_pi_status(link="unknown")),
         patch(_HW, return_value={"rate": "48000", "period_size": "64"}),
     ):
         em._refresh()
-    assert em.read_link_health() == (False, 0)
+    link = em.read_link()
+    assert link is not None and link.resyncing is False
 
 
 # ---------- _probe_ipv4 ----------

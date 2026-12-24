@@ -10,6 +10,7 @@ from typing import Optional
 import pytest
 
 from emulator.stubs import StubJackMute
+from modalapi.ethernet import LinkStatus
 from ui.ethernet_menu import EthernetMenu, SPLIT
 from uilib.dialog import MessageDialog
 
@@ -34,6 +35,8 @@ class FakeEthernetManager:
         self._xruns = xruns
         self._health = health
         self._link = link
+        self.link_read = True
+        self.watching = False
 
     def read_ipv4(self) -> Optional[str]:
         return self._ipv4
@@ -41,14 +44,15 @@ class FakeEthernetManager:
     def read_jack_settings(self):
         return self._jack
 
-    def read_xrun_buckets(self):
-        return self._xruns
+    def watch_link(self, on: bool) -> None:
+        self.watching = on
 
-    def read_netadapter_health(self):
-        return self._health
-
-    def read_link_health(self):
-        return self._link
+    def read_link(self) -> Optional[LinkStatus]:
+        if not self.link_read:
+            return None
+        netadapters, ports_wired, route = self._health
+        resyncing, restarts = self._link
+        return LinkStatus(netadapters, ports_wired, route, resyncing, restarts, self._xruns)
 
     def shutdown(self) -> None:
         pass
@@ -276,3 +280,31 @@ def test_back_pops_panel(ethernet_env):
     menu._on_back()
     assert menu._panel is None
     assert lcd.pstack.current is not panel
+
+
+def test_link_rows_wait_for_the_first_reading(ethernet_env):
+    lcd, em, _ = ethernet_env
+    em.service_active = True
+    em.link_read = False
+    menu = _open(lcd)
+    panel = menu._panel
+    assert "Link ports:" + SPLIT + "—" in [w.text for w in menu._row_widgets]
+    assert not any("⚠" in w.text for w in menu._row_widgets)
+    em.link_read = True
+    menu.tick()
+    assert "Link ports:" + SPLIT + "6/6 wired" in [w.text for w in menu._row_widgets]
+    assert menu._panel is panel
+
+
+def test_link_is_watched_only_while_the_screen_is_open(v3_system, ethernet_env):
+    lcd, em, _ = ethernet_env
+    em.drain_changed = lambda: False
+    v3_system.handler.poll_ethernet()
+    assert em.watching is False
+    lcd.ethernet_menu.open()
+    assert em.watching is True
+    v3_system.handler.poll_ethernet()
+    assert em.watching is True
+    lcd.ethernet_menu._on_back()
+    v3_system.handler.poll_ethernet()
+    assert em.watching is False

@@ -25,6 +25,7 @@ import logging
 import os
 import subprocess
 import threading
+from dataclasses import dataclass
 from functools import cached_property
 from typing import Optional
 
@@ -33,6 +34,7 @@ from pistomp.alsa_pcm import read_hw_params
 
 # From pistomp-companion, packaged by pi-gen-pistomp's `jackbridge` deb.
 STATUS_BIN = "/usr/local/libexec/jackbridge/jackbridge-pi-status"
+SERVICE = "pi-stomp-jackbridge.service"
 POLL_INTERVAL_S = 2.0
 
 
@@ -46,10 +48,20 @@ def _int(s: Optional[str]) -> int:
         return 0
 
 
+@dataclass(frozen=True)
+class LinkStatus:
+    netadapters: int
+    ports_wired: int
+    route: str
+    resyncing: bool
+    restarts: int
+    xruns: tuple[int, int, int]
+
+
 class EthernetManager:
     """Poll the Ethernet carrier and the JackBridge status on a background thread.
 
-    `_changed` is set when the carrier, service or link-resyncing state flips.
+    `_changed` is set when the carrier or service state flips.
     """
 
     @cached_property
@@ -69,23 +81,21 @@ class EthernetManager:
     def __init__(self) -> None:
         self.carrier_up: bool = False
         self.service_active: bool = False
-        self._netadapters: int = 0
-        self._ports_wired: int = 0
-        self._route: str = ""
-        self._link_resyncing: bool = False
-        self._net_restarts: int = 0
+        self._link: Optional[LinkStatus] = None
+        self._watching: bool = False
         self._ipv4: Optional[str] = None
         self._sample_rate: Optional[int] = None
         self._period: Optional[int] = None
-        self._xruns: tuple[int, int, int] = (0, 0, 0)
         self._changed: bool = False
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True, name="ethernet-mgr")
         self._thread.start()
 
     def shutdown(self) -> None:
         self._stop.set()
+        self._wake.set()
         self._thread.join(timeout=TEARDOWN_JOIN_S)
 
     # ----- background polling -----
@@ -93,24 +103,26 @@ class EthernetManager:
     def _run(self) -> None:
         # Prime state immediately so the first UI tick sees real values.
         self._refresh()
-        while not self._stop.wait(POLL_INTERVAL_S):
-            self._refresh()
+        while not self._stop.is_set():
+            self._wake.wait(POLL_INTERVAL_S)
+            self._wake.clear()
+            if not self._stop.is_set():
+                self._refresh()
+
+    def watch_link(self, on: bool) -> None:
+        """Read the link status only while someone is looking: the helper opens a JACK client."""
+        with self._lock:
+            if on == self._watching:
+                return
+            self._watching = on
+            self._link = None
+        if on:
+            self._wake.set()
 
     def _refresh(self) -> None:
         carrier = self._probe_carrier()
-        status = self._read_pi_status() if carrier else {}
-
-        active = status.get("service") == "active"
-        netadapters = _int(status.get("netadapters"))
-        ports_wired = _int(status.get("ports_wired"))
-        route = status.get("route", "") or ""
-        link_resyncing = status.get("link") == "resyncing"
-        net_restarts = _int(status.get("net_restarts"))
-        xruns = (
-            _int(status.get("xruns_1m")),
-            _int(status.get("xruns_5m")),
-            _int(status.get("xruns_15m")),
-        )
+        active = carrier and self._probe_service_active()
+        link = self._probe_link() if active and self._watching else None
         ipv4 = self._probe_ipv4() if carrier else None
 
         if active:
@@ -123,19 +135,14 @@ class EthernetManager:
             sample_rate = period = None
 
         with self._lock:
-            if carrier != self.carrier_up or active != self.service_active or link_resyncing != self._link_resyncing:
+            if carrier != self.carrier_up or active != self.service_active:
                 self._changed = True
             self.carrier_up = carrier
             self.service_active = active
-            self._netadapters = netadapters
-            self._ports_wired = ports_wired
-            self._route = route
-            self._link_resyncing = link_resyncing
-            self._net_restarts = net_restarts
+            self._link = link if self._watching else None
             self._ipv4 = ipv4
             self._sample_rate = sample_rate
             self._period = period
-            self._xruns = xruns
 
     def drain_changed(self) -> bool:
         with self._lock:
@@ -151,11 +158,32 @@ class EthernetManager:
             return False
 
     @staticmethod
+    def _probe_service_active() -> bool:
+        try:
+            return subprocess.call(["systemctl", "is-active", "--quiet", SERVICE], timeout=3) == 0
+        except Exception as e:
+            logging.warning("systemctl is-active failed for %s: %s", SERVICE, e)
+            return False
+
+    def _probe_link(self) -> Optional[LinkStatus]:
+        status = self._read_pi_status()
+        if not status:
+            return None
+        return LinkStatus(
+            netadapters=_int(status.get("netadapters")),
+            ports_wired=_int(status.get("ports_wired")),
+            route=status.get("route", ""),
+            resyncing=status.get("link") == "resyncing",
+            restarts=_int(status.get("net_restarts")),
+            xruns=(_int(status.get("xruns_1m")), _int(status.get("xruns_5m")), _int(status.get("xruns_15m"))),
+        )
+
+    @staticmethod
     def _read_pi_status() -> dict[str, str]:
         """Run jackbridge-pi-status and parse its key=value lines.
 
         The helper only reads and always exits 0. Any error gives an empty
-        dict, which the callers treat as zeros.
+        dict.
         """
         try:
             out = subprocess.check_output(
@@ -199,20 +227,7 @@ class EthernetManager:
         with self._lock:
             return self._sample_rate, self._period
 
-    def read_xrun_buckets(self) -> tuple[int, int, int]:
+    def read_link(self) -> Optional[LinkStatus]:
+        """None until the first reading after watch_link(True)."""
         with self._lock:
-            return self._xruns
-
-    def read_link_health(self) -> tuple[bool, int]:
-        """(resyncing, restarts). Cached; read from the UI thread."""
-        with self._lock:
-            return self._link_resyncing, self._net_restarts
-
-    def read_netadapter_health(self) -> tuple[int, int, str]:
-        """(netadapters, ports_wired, route). Cached; read from the UI thread.
-
-        `netadapters > 1` means the duplicate-slave bug. An empty route, or
-        a route on a wireless interface, means the Wi-Fi-escape case.
-        """
-        with self._lock:
-            return self._netadapters, self._ports_wired, self._route
+            return self._link

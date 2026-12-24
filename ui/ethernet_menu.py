@@ -99,12 +99,17 @@ class EthernetMenu:
     def _pstack(self):
         return self.lcd.pstack
 
+    @property
+    def showing(self) -> bool:
+        return self._panel is not None and self._pstack.current is self._panel
+
     # ----- entry points -----
 
     def open(self, event: object = None, widget: object = None) -> None:
         if not self._manager.carrier_up:
             self._show_disconnected_dialog()
             return
+        self._manager.watch_link(True)
         self._render()
 
     def notify_change(self) -> None:
@@ -112,7 +117,7 @@ class EthernetMenu:
 
         If the cable was pulled, pop the sub-screen and show the
         disconnected dialog so no stale IP stays on screen."""
-        if self._panel is None or self._pstack.current is not self._panel:
+        if not self.showing:
             return
         if not self._manager.carrier_up:
             old = self._panel
@@ -127,7 +132,7 @@ class EthernetMenu:
 
         Rebuilds only when the set of rows changes: a rebuild redraws the
         whole dialog over SPI and drops button presses."""
-        if self._panel is None or self._pstack.current is not self._panel:
+        if not self.showing:
             return
         if not self._manager.carrier_up:
             return  # notify_change will handle pop-and-dialog
@@ -147,22 +152,24 @@ class EthernetMenu:
         if not self._manager.service_active:
             return rows
         sr, period = self._manager.read_jack_settings()
-        n_adapters, n_wired, route = self._manager.read_netadapter_health()
-        resyncing, restarts = self._manager.read_link_health()
+        link = self._manager.read_link()
         rows.append(("Sample Rate:", f"{sr} Hz" if sr else "—"))
         rows.append(("Period:", f"{period} frames" if period else "—"))
-        rows.append(("xruns 1/5/15m:", " / ".join(str(n) for n in self._manager.read_xrun_buckets())))
-        if resyncing:
+        rows.append(("xruns 1/5/15m:", " / ".join(str(n) for n in link.xruns) if link else "—"))
+        if link is None:
+            rows.append(("Link ports:", "—"))
+            return rows
+        if link.resyncing:
             # The ports stay wired through a netadapter restart, so their
             # count would read healthy.
-            rows.append(("Link:", f"⚠ resyncing (x{restarts})"))
+            rows.append(("Link:", f"⚠ resyncing (x{link.restarts})"))
             rows.append(("", "Restart JackBridge on Host"))
         else:
-            rows.append(("Link ports:", f"{n_wired}/6 wired"))
-        if n_adapters > 1:
-            rows.append(("Adapters:", f"⚠ {n_adapters} (duplicate)"))
-        if not route or route.startswith("wl"):
-            rows.append(("Route:", f"⚠ {route or 'none'}"))
+            rows.append(("Link ports:", f"{link.ports_wired}/6 wired"))
+        if link.netadapters > 1:
+            rows.append(("Adapters:", f"⚠ {link.netadapters} (duplicate)"))
+        if not link.route or link.route.startswith("wl"):
+            rows.append(("Route:", f"⚠ {link.route or 'none'}"))
         return rows
 
     def _render(self) -> None:

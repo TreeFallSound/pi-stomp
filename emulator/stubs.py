@@ -30,7 +30,7 @@ from typing import Callable, Optional
 
 from modalapi.bluetooth import BtDevice, BtStatus, DeviceKind
 from modalapi.bluetooth.manager import BluetoothManager
-from modalapi.ethernet import EthernetManager
+from modalapi.ethernet import EthernetManager, LinkStatus
 from modalapi.jack_mute import JackMute
 from modalapi.wifi import SavedConnection, ScannedNetwork, WifiStatus
 from common.command_queue import CommandQueue
@@ -453,14 +453,11 @@ class StubEthernetManager(EthernetManager):
     def read_jack_settings(self) -> tuple[Optional[int], Optional[int]]:
         return (48000, 128)
 
-    def read_xrun_buckets(self) -> tuple[int, int, int]:
-        return (0, 0, 0)
+    def watch_link(self, on: bool) -> None:
+        pass
 
-    def read_netadapter_health(self) -> tuple[int, int, str]:
-        return (1, 6, "eth0")
-
-    def read_link_health(self) -> tuple[bool, int]:
-        return (False, 0)
+    def read_link(self) -> Optional[LinkStatus]:
+        return LinkStatus(netadapters=1, ports_wired=6, route="eth0", resyncing=False, restarts=0, xruns=(0, 0, 0))
 
 
 class StubJackMute(JackMute):
