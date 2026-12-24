@@ -78,6 +78,7 @@ from plugins.customization import patch_extra_data
 import modalapi.external_midi as ExternalMidi
 from modalapi.ethernet import EthernetManager
 from modalapi.jack_mute import JackMute
+from modalapi.patch_names import PATCH_NAMES_DIR
 from pistomp.lcd320x240 import Lcd
 from uilib.menu import row_label
 from pistomp.hardware import Hardware
@@ -305,7 +306,7 @@ class Modhandler(Handler):
     def add_hardware(self, hardware):
         self._hardware = hardware
         hardware.external_midi = self.external_midi
-        self._controller_manager = ControllerManager(hardware)
+        self._controller_manager = ControllerManager(hardware, Path(self.data_dir) / PATCH_NAMES_DIR)
         self.bind_volume_encoder()
         hardware.register_sink(self)
 
@@ -1275,6 +1276,8 @@ class Modhandler(Handler):
             return self._publish_audio
         control = self._current.control_for(param) if self._current is not None else None
         if isinstance(control, EncoderController) and control.midi_CC is not None:
+            if param.instance_id == ExternalMidi.EXTERNAL_INSTANCE_ID:
+                return functools.partial(self._publish_external_cc, control)
             return functools.partial(self._publish_cc, control)
         if param.instance_id in (ExternalMidi.EXTERNAL_INSTANCE_ID, Pedalboard.TRANSPORT_INSTANCE_ID):
             return None
@@ -1307,6 +1310,14 @@ class Modhandler(Handler):
         if self._is_pedalboard_loading:
             return False
         self._emit_midi(controller, controller.to_midi(param.value))
+        return True
+
+    def _publish_external_cc(self, controller: Controller, param: Parameter) -> bool:
+        """An external parameter's value is the CC value: scaling it as
+        _publish_cc does would stretch a narrowed range back over 0-127."""
+        if self._is_pedalboard_loading:
+            return False
+        self._emit_midi(controller, round(param.value))
         return True
 
     def _publish_switch_cc(self, fs: Footswitch, param: Parameter) -> bool:

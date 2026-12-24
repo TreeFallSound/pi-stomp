@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- An encoder that picks patches on an external MIDI device can show their names. Put a REAPER `.reabank` file in `~/data/patch-names/` and set `patch_name` on the encoder: turning it opens a list of patches, and each click loads the highlighted one.
+- `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
+
 ### Changed
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
 

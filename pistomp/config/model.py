@@ -107,6 +107,8 @@ class EncoderBinding:
     midi_CC: int | None
     midi_channel: int
     midi_port: str | None
+    midi_range: tuple[int, int] | None
+    patch_name: str | None
     longpress: str | None
     disable: bool
 
