@@ -331,10 +331,6 @@ class StubBluetoothManager(BluetoothManager):
     def supported(self) -> bool:
         return True
 
-    @property
-    def capable(self) -> bool:
-        return self._capable
-
     def status(self) -> BtStatus:
         return BtStatus(
             supported=True,

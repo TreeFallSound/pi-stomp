@@ -170,9 +170,7 @@ All glyphs live in `uilib/glyphs/`, render to SRCALPHA pygame surfaces, and are 
 | `PillGlyph` | `pill.py` | Rounded-rect badge with label | Status badges |
 | `RoundedRectGlyph` | `rounded_rect.py` | Filled rounded rect, per-side border | Plugin tiles, buttons |
 | `SignalBarsGlyph` | `signal_bars.py` | Cellphone-style signal bars | WiFi status |
-| `SpinnerGlyph` | `spinner.py` | Tape-reel spinner | Loading indicators |
 | `EthernetCableGlyph` | `ethernet_cable.py` | RJ45 plug silhouette | Ethernet status |
-| `KeycapCornerGlyph` | `keycap_corner.py` | Top-left rounded corner arc | Footswitch keycap outlines |
 
 Most glyphs cache their surface factory with `@lru_cache` so repeated renders with the same parameters share one surface.
 

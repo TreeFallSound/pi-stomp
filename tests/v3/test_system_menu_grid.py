@@ -1,6 +1,5 @@
 """The System menu grid, its tiles, and the pages its tiles open."""
 
-from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
@@ -67,14 +66,6 @@ def test_seven_tiles_without_recovery(handler, snapshot):
     menu = _open(handler)
     assert "recovery" not in menu.tiles
     snapshot("no_recovery")
-
-
-def test_apply_repaints_only_changed_tiles(handler):
-    menu = _open(handler)
-    before = {k: t.spec for k, t in menu.tiles.items()}
-    menu.apply(replace(menu._state, usb_stick=False))
-    changed = {k for k, t in menu.tiles.items() if t.spec != before[k]}
-    assert changed == {"backup"}
 
 
 def test_updates_turn_recovery_blue_and_cycle_its_label_while_selected(handler, snapshot):

@@ -1916,11 +1916,6 @@ class Modhandler(Handler):
     def _tuner_panel(self) -> TunerPanel | None:
         return self.lcd.pstack.find_panel_type(TunerPanel)
 
-    @property
-    def _tuner_engine(self) -> TunerBackend | None:
-        p = self._tuner_panel
-        return p._engine if p is not None else None
-
     def toggle_tuner_enable(self, *argv) -> None:
         if self._tuner_panel is None:
             muted = bool(self.settings.get_setting(Token.TUNER_MUTE))

@@ -40,7 +40,6 @@ class EventKind(Enum):
 class ContextKind(Enum):
     PEDALBOARD = auto()  # singleton, always at the bottom of the stack
     PANEL = auto()  # pushed/popped with an accepts_input panel
-    SYSTEM = auto()  # main-panel chrome
     BLEND = auto()  # blend mode, between PANEL and PEDALBOARD
 
 
