@@ -8,7 +8,7 @@ import pytest
 
 from pistomp.inputled import HOLD_S, InputLed, InputState
 from pistomp.inputmeter.client import RETRY_S, InputMeterClient
-from pistomp.inputmeter.ring import INDEX_MASK, SLOTS, PeakFrame, PeakReader
+from pistomp.native.pair_ring import PairFrame
 
 
 class _Pixel:
@@ -85,29 +85,21 @@ def test_led_goes_dark_when_audio_stops() -> None:
     assert not pixel.enabled
 
 
-def _write(frame: PeakFrame, first: float, second: float) -> None:
-    slot = frame.write_index % SLOTS * 2
-    frame.peaks[slot], frame.peaks[slot + 1] = first, second
-    frame.write_index = (frame.write_index + 1) & INDEX_MASK
-
-
-def test_reader_reports_the_highest_peak_since_the_last_read() -> None:
-    frame = PeakFrame()
-    reader = PeakReader(frame)
-    assert reader.read() is None
-    for pair in ((0.25, 0.0), (1.0, 0.5), (0.125, 0.25)):
-        _write(frame, *pair)
-    assert reader.read() == (1.0, 0.5)
-    assert reader.read() is None
-
-
-def test_reader_survives_index_wrap_and_overrun() -> None:
-    frame = PeakFrame()
-    frame.write_index = INDEX_MASK - 2
-    reader = PeakReader(frame)
-    for _ in range(SLOTS * 2):
-        _write(frame, 0.5, 0.25)
-    assert reader.read() == (0.5, 0.25)
+def test_reports_the_highest_peak_since_the_last_read() -> None:
+    client = InputMeterClient()
+    with patch("pistomp.process_client.subprocess.Popen") as popen:
+        popen.return_value.poll.return_value = None
+        client.start()
+        assert client.read() is None
+        frame = client._frame
+        assert isinstance(frame, PairFrame)
+        for slot, (first, second) in enumerate(((0.25, 0.0), (1.0, 0.5), (0.125, 0.25))):
+            frame.pairs[slot][0], frame.pairs[slot][1] = first, second
+        frame.write_index = 3
+        assert client.read() == (1.0, 0.5)
+        assert client.read() is None
+        del frame
+        client.stop()
 
 
 def test_dead_client_is_restarted_after_a_pause() -> None:

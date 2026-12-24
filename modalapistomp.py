@@ -73,11 +73,6 @@ def main():
         default=["mod"],
         choices=["mod", "emulator_v2", "emulator_v3"],
     )
-    parser.add_argument(
-        "--tuner-source",
-        default=None,
-        help="Audio source for tuner: 'jack' or 'tone:<hz>' (e.g. tone:440). Defaults to 'tone:440' on emulator, 'jack' otherwise.",
-    )
 
     args = parser.parse_args()
 
@@ -185,9 +180,6 @@ def main():
     assert handler is not None
 
     handler.maybe_show_welcome()
-
-    if not is_emulator and args.tuner_source:
-        handler.set_tuner_source_spec(args.tuner_source)
 
     logging.info("Entering main loop. Press Control-C to exit.")
     period = 0

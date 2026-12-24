@@ -28,6 +28,19 @@ REMOTE_DIR="/home/pistomp/pi-stomp"
 
 echo "==> Deploying to ${TARGET}"
 
+# Without a compiler the pedal keeps its old JACK clients, which must match the Python we send.
+NATIVE_SUM="$(cat pistomp/native/*.[ch] | cksum)"
+NATIVE="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null; then echo build
+elif [ -d ${REMOTE_DIR}/pistomp/native/bin ] &&
+    [ \"\$(cat ${REMOTE_DIR}/pistomp/native/*.[ch] | cksum)\" = '${NATIVE_SUM}' ]; then echo keep
+else echo stale
+fi")"
+if [ "${NATIVE}" = stale ]; then
+    echo "ERROR: the C sources in pistomp/native differ from the device's, and it has no compiler."
+    echo "Install make and gcc on the device, or install a .deb of this tree. Nothing was deployed."
+    exit 1
+fi
+
 rsync -az --delete \
     --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='.pytest_cache' --exclude='.ruff_cache' --exclude='.coverage' \
@@ -37,18 +50,16 @@ rsync -az --delete \
     --exclude='debian' --exclude='build.sh' \
     --exclude='setup' --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' \
     --exclude='*.json' --exclude='*.toml' --exclude='*.lock' \
-    --exclude='/pistomp/inputmeter/inputmeter' \
+    --exclude='/pistomp/native/bin' \
     --filter='protect .git-meta' \
     ./ \
     "${TARGET}:${REMOTE_DIR}/"
 
-echo "==> Building the input meter"
-# -B: rsync keeps source mtimes, so make cannot tell that a file changed.
-ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null; then
-    make -B -C ${REMOTE_DIR}/pistomp/inputmeter
-else
-    echo 'WARNING: no compiler on the device; keeping the installed inputmeter, if any'
-fi"
+if [ "${NATIVE}" = build ]; then
+    echo "==> Building the JACK clients"
+    # -B: rsync keeps source mtimes, so make cannot tell that a file changed.
+    ssh "${TARGET}" "make -B -C ${REMOTE_DIR}/pistomp/native"
+fi
 
 echo "==> Restarting mod-ala-pi-stomp"
 ssh "${TARGET}" 'sudo systemctl restart mod-ala-pi-stomp'

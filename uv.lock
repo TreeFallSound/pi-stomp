@@ -956,7 +956,7 @@ requires-dist = [
     { name = "adafruit-circuitpython-rgb-display", marker = "extra == 'hardware'", specifier = "==3.14.3" },
     { name = "dbus-fast", specifier = ">=5.0" },
     { name = "gpiozero", marker = "sys_platform == 'linux'", specifier = ">=2.0" },
-    { name = "jack-client", specifier = "==0.5.5" },
+    { name = "jack-client", specifier = ">=0.5.5" },
     { name = "lgpio", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=0.2" },
     { name = "matplotlib", marker = "extra == 'hardware'", specifier = ">=3.5" },
     { name = "msgspec", specifier = ">=0.21.1" },

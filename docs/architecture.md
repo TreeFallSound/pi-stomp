@@ -144,9 +144,10 @@ The blend system is in `blend/`.
 
 Smaller pieces the loop drives, each self-contained — start at the named file:
 
-- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection over a JACK audio source. Toggled by a footswitch longpress group.
+- **JACK clients** (`pistomp/native/`) — the tuner, metronome, compressor meter and input meter are C programs, run as subprocesses by an `AudioProcessClient`: Python there costs far more DSP load and takes seconds to start on a Pi 3. They take commands on stdin and publish through shared memory, whose structs are declared in both C and `ctypes`. `offline.py` loads their DSP without JACK for tests and tools.
+- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection in its JACK client. Toggled by a footswitch longpress group.
 - **NAM Capture** (`pistomp/nam/`) — records an external pedal between Out2 and In2. The panel only shows `engine.status()`; the engine's worker thread owns the JACK routing, the right channels of the codec's levels and a recorder subprocess, and puts the first two back on closing.
-- **Input meter** (`pistomp/inputmeter/`, `pistomp/inputled.py`) — a JACK client in C, run as a subprocess, publishes each period's peak on both capture ports; the LEDs show signal, near clipping and clipped.
+- **Input meter** (`pistomp/inputmeter/`, `pistomp/inputled.py`) — its JACK client publishes each period's peak on both capture ports; the LEDs show signal, near clipping and clipped.
 - **Local-monitor mute** (`modalapi/jack_mute.py`) — disconnects mod-monitor from `system:playback` to silence the pi's output while other JACK clients still get signal.
 - **Network managers** (`modalapi/wifi/`, `modalapi/ethernet/`) — nmcli-backed status/config polled at 2s. Blocking subprocess work runs off the UI thread.
 - **Audio cards** (`pistomp/audiocard*.py`, `hifiberry.py`, `iqaudiocodec.py`) — per-card init/volume behind `audiocardfactory`.

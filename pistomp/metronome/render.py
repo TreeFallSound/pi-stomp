@@ -18,113 +18,12 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
-import os
-import sys
-import types
 import wave
 from pathlib import Path
 
 import numpy as np
 
-_ROLLING = 1
-_POSITION_BBT = 0x10
-
-
-class _Position:
-    """The part of ``jack_position_t`` that the process callback reads."""
-
-    valid: int
-    frame: int
-    bar: int
-    beat: int
-    tick: float
-    ticks_per_beat: float
-    beats_per_bar: float
-    beats_per_minute: float
-
-
-class _Port:
-    def __init__(self, frames: int) -> None:
-        self.buf = np.zeros(frames, dtype=np.float32)
-
-    def get_array(self) -> np.ndarray:
-        return self.buf
-
-
-class _Ports(list):
-    def __init__(self, frames: int) -> None:
-        super().__init__()
-        self._frames = frames
-
-    def register(self, name: str) -> _Port:
-        port = _Port(self._frames)
-        self.append(port)
-        return port
-
-
-class _FakeClient:
-    """Runs the callback from ``activate()``, after the callback is registered."""
-
-    def __init__(self, spec: RenderSpec) -> None:
-        self.samplerate = spec.samplerate
-        self.blocksize = spec.frames
-        self.outports = _Ports(spec.frames)
-        self._spec = spec
-        self._callback = None
-        self._frame = 0
-        self.audio = np.zeros(0, dtype=np.float32)
-
-    def set_process_callback(self, fn):
-        self._callback = fn
-        return fn
-
-    def transport_query_struct(self) -> tuple[int, _Position]:
-        spec = self._spec
-        pos = _Position()
-        pos.valid = _POSITION_BBT
-        pos.frame = self._frame
-        beats, bpm = spec.beats_at(self._frame)
-        whole = int(beats)
-        frac = beats - whole
-        pos.bar = whole // spec.beats_per_bar + 1
-        pos.beat = whole % spec.beats_per_bar + 1
-        # A jack_position_t holds the tick as an int32. The value "float" for
-        # --tick-mode models a master that does not round the tick. This hides
-        # the error that the integer tick causes.
-        pos.tick = frac * spec.ticks_per_beat
-        if spec.tick_mode == "int":
-            pos.tick = float(int(pos.tick))
-        pos.ticks_per_beat = spec.ticks_per_beat
-        pos.beats_per_bar = float(spec.beats_per_bar)
-        pos.beats_per_minute = bpm
-        return _ROLLING, pos
-
-    def activate(self) -> None:
-        callback = self._callback
-        if callback is None:
-            raise RuntimeError("process callback was never registered")
-        spec = self._spec
-        total = int(spec.duration_s * spec.samplerate)
-        out = np.zeros(total, dtype=np.float32)
-        frame = 0
-        while frame + spec.frames <= total:
-            self._frame = frame
-            for port in self.outports:
-                port.buf[:] = 0.0
-            callback(spec.frames)
-            out[frame : frame + spec.frames] = self.outports[0].buf
-            frame += spec.frames
-        self.audio = out
-
-    def connect(self, source: str, dest: str) -> None:
-        pass
-
-    def deactivate(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
+from pistomp.native.offline import ClickRenderer, Transport
 
 
 class RenderSpec:
@@ -184,64 +83,30 @@ class RenderSpec:
                 break
         return beats_at_start + (frame - start) * bpm / (self.samplerate * 60.0), bpm
 
-
-def _fake_jack_module(spec: RenderSpec) -> tuple[types.ModuleType, list[_FakeClient]]:
-    module = types.ModuleType("jack")
-    made: list[_FakeClient] = []
-
-    def client_factory(name: str, no_start_server: bool = False) -> _FakeClient:
-        client = _FakeClient(spec)
-        made.append(client)
-        return client
-
-    module.Client = client_factory  # pyright: ignore[reportAttributeAccessIssue]
-    module.ROLLING = _ROLLING  # pyright: ignore[reportAttributeAccessIssue]
-    module.POSITION_BBT = _POSITION_BBT  # pyright: ignore[reportAttributeAccessIssue]
-    return module, made
-
-
-def _load_entry_point(source: Path | None) -> types.ModuleType:
-    if source is None:
-        import pistomp.metronome.__main__ as entry
-
-        return entry
-    spec = importlib.util.spec_from_file_location("metronome_under_test", source)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {source}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    def transport_at(self, frame: int) -> Transport:
+        beats, bpm = self.beats_at(frame)
+        whole = int(beats)
+        # JACK holds the tick as an int32. "float" models a master that does not
+        # round it, which hides the error the rounding causes.
+        tick = (beats - whole) * self.ticks_per_beat
+        return Transport(
+            rolling=1,
+            frame=frame,
+            bar=whole // self.beats_per_bar + 1,
+            beat=whole % self.beats_per_bar + 1,
+            tick=int(tick) if self.tick_mode == "int" else tick,
+            ticks_per_beat=self.ticks_per_beat,
+            beats_per_bar=self.beats_per_bar,
+            beats_per_minute=bpm,
+        )
 
 
-def render(spec: RenderSpec, source: Path | None = None) -> np.ndarray:
-    entry = _load_entry_point(source)
-
-    fake, made = _fake_jack_module(spec)
-    saved_modules = sys.modules.get("jack")
-    saved_argv, saved_stdin = sys.argv, sys.stdin
-
-    # main() waits in select() on stdin for a command. Send "stop" first. Then
-    # main() exits through its own deactivate and close path.
-    read_fd, write_fd = os.pipe()
-    os.write(write_fd, b"stop\n")
-    os.close(write_fd)
-
-    sys.modules["jack"] = fake
-    sys.argv = ["metronome", "enabled", "0.0"]
-    sys.stdin = os.fdopen(read_fd)
-    try:
-        entry.main()  # pyright: ignore[reportAttributeAccessIssue]
-    finally:
-        sys.stdin.close()
-        sys.argv, sys.stdin = saved_argv, saved_stdin
-        if saved_modules is None:
-            del sys.modules["jack"]
-        else:
-            sys.modules["jack"] = saved_modules
-
-    if not made:
-        raise RuntimeError("no JACK client was opened")
-    return made[0].audio
+def render(spec: RenderSpec) -> np.ndarray:
+    renderer = ClickRenderer(spec.samplerate)
+    out = np.zeros(int(spec.duration_s * spec.samplerate) // spec.frames * spec.frames, dtype=np.float32)
+    for frame in range(0, len(out), spec.frames):
+        renderer.render(spec.transport_at(frame), 1.0, out[frame : frame + spec.frames])
+    return out
 
 
 def write_wav(path: Path, audio: np.ndarray, samplerate: int) -> None:
@@ -264,9 +129,6 @@ def main() -> None:
     parser.add_argument("--samplerate", type=int, default=48000)
     parser.add_argument("--ticks-per-beat", type=float, default=1920.0)
     parser.add_argument("--tick-mode", choices=("int", "float"), default="int")
-    parser.add_argument(
-        "--source", type=Path, default=None, help="render this copy of __main__.py in place of the installed one"
-    )
     parser.add_argument(
         "--tempo-change",
         action="append",
@@ -300,7 +162,7 @@ def main() -> None:
         tempo_changes,
         args.restart_grid,
     )
-    audio = render(spec, args.source)
+    audio = render(spec)
     write_wav(args.out, audio, args.samplerate)
 
     peak = float(np.abs(audio).max())

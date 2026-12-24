@@ -19,19 +19,21 @@
 from __future__ import annotations
 
 from common.util import TEARDOWN_JOIN_S
+from pistomp.native import program
 from pistomp.process_client import AudioProcessClient
 
 
 class MetronomeClient(AudioProcessClient):
     """Subprocess-backed click. Control is via stdin, one command per line::
 
-        enable   — start clicking
-        disable  — silence (stay connected, write zeros)
-        level DB — set the click level in dB
-        stop     — deactivate and exit
+    enable   — start clicking
+    disable  — leave the JACK graph, so an unused click costs no DSP load
+    level DB — set the click level in dB
+    stop     — deactivate and exit
     """
 
-    _module = "pistomp.metronome"
+    def _command(self) -> list[str]:
+        return [program("metronome")]
 
     def start(self, *, enabled: bool, level_db: float) -> None:
         self._spawn("enabled" if enabled else "disabled", repr(float(level_db)))

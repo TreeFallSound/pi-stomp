@@ -461,7 +461,7 @@ def test_removing_the_plugin_closes_its_panels_but_not_the_tuner(v3_system, list
     _, picker = _open_picker(v3_system, _plugin(T[0]))
     _press(v3_system, picker, picker._title)
     assert isinstance(handler.lcd.pstack.current, Menu)
-    handler.set_tuner_source_factory(lambda port, *, name: MagicMock())
+    handler.set_tuner_backend_factory(lambda port: MagicMock(get_reading=lambda: None))
     handler.toggle_tuner_enable()
     _from_modui(v3_system, "remove /graph/nam")
     assert handler.lcd.pstack.current is handler._tuner_panel  # which alone can unmute the output

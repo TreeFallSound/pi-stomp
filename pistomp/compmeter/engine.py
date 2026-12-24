@@ -21,9 +21,7 @@ import math
 import time
 from dataclasses import dataclass
 
-import numpy as np
-
-from pistomp.compmeter.ring import TapFrame, TapReader
+from pistomp.native.pair_ring import PairFrame, PairReader
 
 _SILENCE_DB = -60.0  # below this input level, GR is meaningless
 _MIN_LIN = 1e-9  # floor before log10
@@ -41,17 +39,15 @@ class GrReading:
     ts: float
 
 
-def _level_db(samples: bytes) -> float:
-    block = np.frombuffer(samples, dtype=np.float32).astype(np.float64)
-    rms = math.sqrt(float(np.mean(block**2))) if block.size else 0.0
+def _to_db(rms: float) -> float:
     return 20.0 * math.log10(max(rms, _MIN_LIN))
 
 
 class GrMeter:
     """Per-period ``GR = in_db + makeup_db − out_db``: the output is ``input · comp_gain · makeup``."""
 
-    def __init__(self, frame: TapFrame, makeup_db: float = 0.0) -> None:
-        self._reader = TapReader(frame)
+    def __init__(self, frame: PairFrame, makeup_db: float = 0.0) -> None:
+        self._reader = PairReader(frame)
         self._makeup_db = makeup_db
         self._latest: GrReading | None = None
 
@@ -60,13 +56,10 @@ class GrMeter:
 
     def get_reading(self) -> GrReading | None:
         gr_max = 0.0
-        for in_samples, out_samples in self._reader.read_new():
-            in_db, out_db = _level_db(in_samples), _level_db(out_samples)
+        for in_rms, out_rms in self._reader.read():
+            in_db, out_db = _to_db(in_rms), _to_db(out_rms)
             valid = in_db >= _SILENCE_DB
             gr_db = max(0.0, in_db + self._makeup_db - out_db) if valid else 0.0
             gr_max = max(gr_max, gr_db)
             self._latest = GrReading(in_db, out_db, gr_db, gr_max, valid, time.monotonic())
         return self._latest
-
-    def close(self) -> None:
-        self._reader.close()
