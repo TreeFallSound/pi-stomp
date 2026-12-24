@@ -23,7 +23,16 @@ import urllib.parse
 from typing import Optional
 
 
-from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol, json_default
+from common.parameter import (
+    BYPASS_SYMBOL,
+    TTL_INTEGER,
+    MidiCC,
+    Parameter,
+    PortInfo,
+    Symbol,
+    json_default,
+    resolve_port_info,
+)
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
 from modalapi.plugin_customization import Customizer, default_customizer
@@ -155,7 +164,7 @@ class Pedalboard:
         hi = float(cc.get("maximum", 1.0))
         return (lo, hi) if hi > lo else None
 
-    def hydrate(self, plugin_dict) -> None:
+    def hydrate(self, plugin_dict, sample_rate: float) -> None:
         """Populate plugins and connections from mod-ui. Idempotent."""
         if self.hydrated:
             return
@@ -202,7 +211,7 @@ class Pedalboard:
                 if port is None:
                     continue
                 parameters[symbol] = Parameter(
-                    pp,
+                    resolve_port_info(pp, sample_rate),
                     float(port["value"]),
                     self._binding(port.get("midiCC")),
                     instance_id,
@@ -302,7 +311,9 @@ class Pedalboard:
             return self.transport_plugin
         return None
 
-    def _build_plugin(self, instance_id: str, uri: str, x: float, y: float, info: dict) -> Optional[Plugin.Plugin]:
+    def _build_plugin(
+        self, instance_id: str, uri: str, x: float, y: float, info: dict, sample_rate: float
+    ) -> Optional[Plugin.Plugin]:
         """Build a Plugin from REST metadata (no LILV). Used for dynamic adds.
 
         Parameters start at REST defaults; bypass is set false. MIDI bindings
@@ -324,9 +335,10 @@ class Pedalboard:
             sym = pp.get("symbol")
             if not sym:
                 continue
-            default_val = (pp.get("ranges") or {}).get("default")
+            resolved = resolve_port_info(pp, sample_rate)
+            default_val = (resolved.get("ranges") or {}).get("default")
             parameters[Symbol(sym)] = Parameter(
-                pp, float(default_val) if default_val is not None else 0.0, None, instance_id
+                resolved, float(default_val) if default_val is not None else 0.0, None, instance_id
             )
 
         # TODO: extra_data can't be populated here — mod-ui's `add` WS message

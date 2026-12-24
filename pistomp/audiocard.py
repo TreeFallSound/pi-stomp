@@ -20,7 +20,7 @@ import re
 import subprocess
 import time
 
-from pistomp.alsa_pcm import read_hw_params
+from pistomp.alsa_pcm import read_active_hw_params
 
 
 class Audiocard:
@@ -79,9 +79,9 @@ class Audiocard:
     def get_sample_rate(self) -> int:
         # Raises rather than returning None: we Requires=jack.service, so jackd
         # holds the PCM open whenever we run and a missing rate is a broken invariant
-        rate = read_hw_params(self.card_index).get("rate")
+        rate = read_active_hw_params().get("rate")
         if rate is None:
-            raise RuntimeError("no PCM rate for card %d; is jackd holding it?" % self.card_index)
+            raise RuntimeError("no open PCM rate; is jackd holding it?")
         return int(rate)
 
     def _amixer_sget(self, param_name):
