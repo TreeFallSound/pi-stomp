@@ -51,17 +51,10 @@ class _EthernetHost(Protocol):
 
 
 class EthernetMenu:
-    """The Wired Connection sub-screen. Status readout only.
+    """The Wired Connection sub-screen: status plus local mute.
 
-    The Enable/Disable toggle is gone (see modalapi/ethernet/manager.py).
-    pi-stomp-jackbridge starts when the Mac asks for it and stays under
-    systemd supervision. A musician has nothing to toggle here. The repair
-    verbs live in the Mac menu.
-
-    One Dialog sits on the panel stack. A re-render pops and rebuilds it
-    (like WifiMenu.notify_status_change). State comes from EthernetManager,
-    which polls on a background thread. This class touches the panel stack
-    only from the UI thread.
+    The Mac owns the bridge lifecycle, so nothing here starts or stops it.
+    Touches the panel stack only from the UI thread.
     """
 
     def __init__(self, lcd: "Lcd") -> None:
@@ -71,11 +64,8 @@ class EthernetMenu:
         # One of: 'back', 'mute', or None.
         self._last_selected_role: Optional[str] = None
         self._role_widgets: dict[str, object] = {}
-        # Widgets that mutate in place. Reset on every _render(). tick()
-        # updates the xrun rows with set_text(); the mute handler updates its
-        # own label the same way. Neither path rebuilds the dialog, so a
-        # button never moves under the user's finger.
-        self._xrun_widgets: list[TextWidget] = []
+        self._rows: list[tuple[str, str]] = []
+        self._row_widgets: list[TextWidget] = []
         self._mute_btn: Optional[TextWidget] = None
 
     def _capture_selected_role(self) -> None:
@@ -133,25 +123,47 @@ class EthernetMenu:
         self._render()
 
     def tick(self) -> None:
-        """Update the xrun counters in place while this panel is on top.
+        """Refresh the rows while this panel is on top.
 
-        The other rows and the buttons are static between state changes.
-        set_text() takes the per-widget dirty-rect path, so the buttons stay
-        put and the SPI bus sees no full redraw."""
+        Rebuilds only when the set of rows changes: a rebuild redraws the
+        whole dialog over SPI and drops button presses."""
         if self._panel is None or self._pstack.current is not self._panel:
             return
         if not self._manager.carrier_up:
             return  # notify_change will handle pop-and-dialog
-        if not self._manager.service_active:
-            return  # no xrun rows to update
-        if not self._xrun_widgets:
+        rows = self._status_rows()
+        if [label for label, _ in rows] != [label for label, _ in self._rows]:
+            self._render()
             return
-        b1, b5, b15 = self._manager.read_xrun_buckets()
-        self._xrun_widgets[0].set_text("xruns 1m:" + SPLIT + str(b1))
-        self._xrun_widgets[1].set_text("xruns 5m:" + SPLIT + str(b5))
-        self._xrun_widgets[2].set_text("xruns 15m:" + SPLIT + str(b15))
+        for w, old, new in zip(self._row_widgets, self._rows, rows):
+            if new != old:
+                w.set_text(SPLIT.join(new))
+        self._rows = rows
 
     # ----- rendering -----
+
+    def _status_rows(self) -> list[tuple[str, str]]:
+        rows = [("IP:", self._manager.read_ipv4() or "—")]
+        if not self._manager.service_active:
+            return rows
+        sr, period = self._manager.read_jack_settings()
+        n_adapters, n_wired, route = self._manager.read_netadapter_health()
+        resyncing, restarts = self._manager.read_link_health()
+        rows.append(("Sample Rate:", f"{sr} Hz" if sr else "—"))
+        rows.append(("Period:", f"{period} frames" if period else "—"))
+        rows.append(("xruns 1/5/15m:", " / ".join(str(n) for n in self._manager.read_xrun_buckets())))
+        if resyncing:
+            # The ports stay wired through a netadapter restart, so their
+            # count would read healthy.
+            rows.append(("Link:", f"⚠ resyncing (x{restarts})"))
+            rows.append(("", "Restart JackBridge on Host"))
+        else:
+            rows.append(("Link ports:", f"{n_wired}/6 wired"))
+        if n_adapters > 1:
+            rows.append(("Adapters:", f"⚠ {n_adapters} (duplicate)"))
+        if not route or route.startswith("wl"):
+            rows.append(("Route:", f"⚠ {route or 'none'}"))
+        return rows
 
     def _render(self) -> None:
         if self._panel is not None:
@@ -162,55 +174,29 @@ class EthernetMenu:
 
         # The old widgets are gone. Drop the refs so a render that races a
         # poll does not touch a dead widget.
-        self._xrun_widgets = []
+        self._row_widgets = []
         self._mute_btn = None
-
-        active = self._manager.service_active
-        n_adapters, n_wired, route = self._manager.read_netadapter_health()
-        resyncing, restarts = self._manager.read_link_health()
 
         d = Dialog(width=DIALOG_W, height=DIALOG_H, title="Ethernet Audio Interface", auto_destroy=True)
         font = _make_font(_FONTS_DIR / "DejaVuSans.ttf", 14)
-
-        rows: list[tuple[str, str]] = [("IP:", self._manager.read_ipv4() or "—")]
-        if active:
-            sr, period = self._manager.read_jack_settings()
-            b1, b5, b15 = self._manager.read_xrun_buckets()
-            rows.append(("Sample Rate:", "%d Hz" % sr if sr else "—"))
-            rows.append(("Period:", "%d frames" % period if period else "—"))
-            rows.append(("xruns 1m:", str(b1)))
-            rows.append(("xruns 5m:", str(b5)))
-            rows.append(("xruns 15m:", str(b15)))
-            if resyncing:
-                # The ports stay wired through a netadapter restart, so the
-                # port count (unfortunately) continues to read healthy
-                rows.append(("Link:", f"⚠ resyncing (x{restarts})"))
-                rows.append(("", "Restart JackBridge on Host"))
-            else:
-                rows.append(("Link ports:", f"{n_wired}/6 wired"))
-            if n_adapters > 1:
-                rows.append(("Adapters:", f"⚠ {n_adapters} (duplicate)"))
-            if not route or route.startswith("wl"):
-                rows.append(("Route:", f"⚠ {route or 'none'}"))
+        self._rows = self._status_rows()
 
         muted = self._mute.is_muted()
         mute_label = "Unmute MOD" if muted else "Mute MOD"
 
         line_h = 18
         y = 4
-        xrun_label_set = {"xruns 1m:", "xruns 5m:", "xruns 15m:"}
-        for label, value in rows:
+        for row in self._rows:
             w = TextWidget(
                 box=Box.xywh(8, y, DIALOG_W - 16, line_h),
-                text=label + SPLIT + value,
+                text=SPLIT.join(row),
                 font=font,
                 parent=d,
                 outline=0,
                 sel_width=0,
                 align=WidgetAlign.NONE,
             )
-            if label in xrun_label_set:
-                self._xrun_widgets.append(w)
+            self._row_widgets.append(w)
             y += line_h
 
         btn_y = DIALOG_H - 36
@@ -265,9 +251,6 @@ class EthernetMenu:
         self._pstack.push_panel(MessageDialog(self._pstack, "Ethernet cable disconnected.", title="Wired Connection"))
 
     # ----- actions -----
-
-    # No _on_toggle_service: the Enable/Disable button is gone. The Mac menu
-    # owns start and stop; this screen only renders.
 
     def _on_toggle_mute(self, _event: object = None, _widget: object = None) -> None:
         if self._mute.is_muted():

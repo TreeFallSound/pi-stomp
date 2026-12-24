@@ -15,17 +15,10 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Ethernet (wired) status — a read-only view of the pi JackBridge slave.
+"""Ethernet (wired) status: a read-only view of the pi's JackBridge slave.
 
-The Mac drives the bridge lifecycle: this class only reports what the unit
-does. There is no start or stop method here — that path caused the
-duplicate-netadapter bug.
-
-`jackbridge-pi-status` supplies the data (pistomp-companion installs it).
-The helper only reads: systemd state, the jack_lsp graph, the IP route,
-xrun counts, and netadapter link restarts. Like WifiManager, a background thread does all blocking
-I/O and caches the result. The UI thread reads the cache through the
-read_* methods.
+The Mac drives the bridge lifecycle. Starting it from here as well leaves two
+netadapters contending for one stream.
 """
 
 import logging
@@ -38,10 +31,7 @@ from typing import Optional
 from common.util import TEARDOWN_JOIN_S
 from pistomp.alsa_pcm import read_hw_params
 
-# Source: pistomp-companion jackbridge/pi/bin/. It reaches the pi only
-# through pi-gen-pistomp's `jackbridge` deb — add it to that deb's
-# debian/rules install list, which is a separate manifest from
-# companion's own install.sh.
+# From pistomp-companion, packaged by pi-gen-pistomp's `jackbridge` deb.
 STATUS_BIN = "/usr/local/libexec/jackbridge/jackbridge-pi-status"
 POLL_INTERVAL_S = 2.0
 
@@ -59,10 +49,7 @@ def _int(s: Optional[str]) -> int:
 class EthernetManager:
     """Poll the Ethernet carrier and the JackBridge status on a background thread.
 
-    Read-only. `_changed` is set when the carrier, the service-active state
-    or the link-resyncing state changes, so the handler poll loop can refresh the UI. Field
-    changes (IP, sample rate, xruns, port counts) appear on the next
-    render without `_changed`.
+    `_changed` is set when the carrier, service or link-resyncing state flips.
     """
 
     @cached_property

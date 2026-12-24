@@ -4,8 +4,7 @@ The polling thread is suppressed, so each test drives state through
 _refresh() or the _probe_* helpers. All blocking I/O is mocked, so this
 runs off-device.
 
-The start/stop verbs are gone (the Mac owns the lifecycle), so their
-tests went with them. What remains: carrier detection via sysfs, IPv4
+Covers carrier detection via sysfs, IPv4
 parsing via `ip`, jackbridge-pi-status parsing, the "service=active
 unlocks the hw_params read" gating, and the read_* accessor contract.
 """

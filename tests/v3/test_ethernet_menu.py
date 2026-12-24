@@ -3,9 +3,6 @@
 Replaces the live EthernetManager (sysfs polling thread) and JackMute
 (subprocess) on the handler with controllable fakes, then exercises the
 menu's render and action paths.
-
-The menu is *read-only* since the "Mac owns the lifecycle" change: there
-is no Enable/Disable button anymore, only status rows + Mute MOD + Back.
 """
 
 from typing import Optional
@@ -157,8 +154,7 @@ def test_toggle_mute_when_muted_calls_unmute(ethernet_env):
 
 
 def test_menu_has_no_enable_disable_button(ethernet_env):
-    """The Enable/Disable verb went with the Mac-owns-lifecycle change.
-    Nothing on this screen may let a musician toggle the service."""
+    """The Mac owns the service; nothing on this screen may toggle it."""
     lcd, em, _ = ethernet_env
     em.service_active = False
     menu = _open(lcd)
@@ -181,22 +177,44 @@ def test_tick_does_not_rebuild_panel(ethernet_env):
     first_panel = menu._panel
     menu.tick()
     assert menu._panel is first_panel, "tick() must not pop+rebuild the dialog"
-    assert len(menu._xrun_widgets) == 3
-    widget_ids = [id(w) for w in menu._xrun_widgets]
-    menu.tick()
-    assert [id(w) for w in menu._xrun_widgets] == widget_ids
 
 
-def test_tick_updates_xrun_text_in_place(ethernet_env):
+def test_tick_updates_rows_in_place(ethernet_env):
     lcd, em, _ = ethernet_env
     em.service_active = True
-    em._xruns = (0, 0, 0)
+    em._health = (1, 0, "eth0")
     menu = _open(lcd)
+    panel = menu._panel
     em._xruns = (1, 3, 7)
+    em._health = (1, 6, "eth0")
     menu.tick()
-    assert menu._xrun_widgets[0].text == "xruns 1m:" + SPLIT + "1"
-    assert menu._xrun_widgets[1].text == "xruns 5m:" + SPLIT + "3"
-    assert menu._xrun_widgets[2].text == "xruns 15m:" + SPLIT + "7"
+    assert menu._panel is panel
+    texts = [w.text for w in menu._row_widgets]
+    assert "xruns 1/5/15m:" + SPLIT + "1 / 3 / 7" in texts
+    assert "Link ports:" + SPLIT + "6/6 wired" in texts
+
+
+def test_tick_shows_a_new_warning(ethernet_env):
+    lcd, em, _ = ethernet_env
+    em.service_active = True
+    menu = _open(lcd)
+    em._health = (2, 6, "eth0")
+    menu.tick()
+    assert "Adapters:" + SPLIT + "⚠ 2 (duplicate)" in [w.text for w in menu._row_widgets]
+    assert lcd.pstack.current is menu._panel
+
+
+def test_every_warning_fits_above_the_buttons(ethernet_env, snapshot):
+    lcd, em, _ = ethernet_env
+    em.service_active = True
+    em._link = (True, 4)
+    em._health = (2, 6, "wlan0")
+    menu = _open(lcd)
+    assert menu._mute_btn is not None
+    last, button = menu._row_widgets[-1].box, menu._mute_btn.box
+    assert last is not None and button is not None
+    assert last.y1 <= button.y0
+    snapshot()
 
 
 def test_tick_noop_when_service_inactive(ethernet_env):
@@ -204,7 +222,6 @@ def test_tick_noop_when_service_inactive(ethernet_env):
     em.service_active = False
     menu = _open(lcd)
     first_panel = menu._panel
-    assert menu._xrun_widgets == []
     menu.tick()
     assert menu._panel is first_panel  # still untouched
 
