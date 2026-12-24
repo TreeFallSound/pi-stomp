@@ -93,6 +93,9 @@ class PluginCustomization:
     # handles the ones that do.
     hidden_params: frozenset[Symbol] = frozenset()
 
+    # The plugin ignores a file sent while it is still loading another.
+    drops_overlapping_loads: bool = False
+
     # Live label for a bound control (knob/footswitch/dialog title).
     control_label_fn: Callable[[Parameter], str] | None = field(default=None, compare=False, hash=False)
 

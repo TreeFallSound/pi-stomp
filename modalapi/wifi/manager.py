@@ -187,7 +187,7 @@ class WifiManager:
         return ops.get_psk_for(name)
 
     def enable_hotspot(self) -> Optional[bytes]:
-        return ops.enable_hotspot(self.iface_name)
+        return ops.enable_hotspot()
 
     def disable_hotspot(self) -> Optional[bytes]:
-        return ops.disable_hotspot(self.iface_name)
+        return ops.disable_hotspot()
