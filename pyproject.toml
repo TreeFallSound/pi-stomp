@@ -35,7 +35,6 @@ dependencies = [
 [project.optional-dependencies]
 # Raspberry Pi hardware dependencies (platform-specific)
 hardware = [
-    "matplotlib>=3.5",
     "rpi-ws281x>=5.0; sys_platform == 'linux'",
     "spidev>=3.0; sys_platform == 'linux'",
     "adafruit-circuitpython-neopixel>=6.3",
