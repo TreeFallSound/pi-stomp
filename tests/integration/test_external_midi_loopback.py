@@ -131,8 +131,8 @@ def _port_is_visible(port_name, timeout=1.0):
 
 @functools.cache
 def _coremidi_accepts_us() -> bool:
-    """CoreMIDI occasionally refuses a process for good, and rtmidi then aborts
-    Python instead of raising. The client is left open: one per process is enough."""
+    """Under load, MIDIClientCreate sometimes fails, and keeps failing for that process.
+    rtmidi up to 6.0.0 then aborts Python: it throws from a function declared throw()."""
     frameworks = "/System/Library/Frameworks"
     cf = ctypes.CDLL(f"{frameworks}/CoreFoundation.framework/CoreFoundation")
     midi = ctypes.CDLL(f"{frameworks}/CoreMIDI.framework/CoreMIDI")
@@ -147,9 +147,9 @@ def _coremidi_accepts_us() -> bool:
 
 @pytest.fixture
 def _coremidi():
-    """Sole use of CoreMIDI: every process on the Mac shares its port list, and
-    listing ports fails while another test run changes them. The lock is not in
-    $TMPDIR, which can differ between runs."""
+    """One test run at a time: CoreMIDI's port list is system-wide, and get_ports()
+    returns None for a port that another run closes during the call."""
+    # Not $TMPDIR: it can differ between runs.
     with open(f"/tmp/pistomp-coremidi-{os.getuid()}.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not _coremidi_accepts_us():
