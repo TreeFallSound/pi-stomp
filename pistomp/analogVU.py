@@ -18,6 +18,8 @@
 import pistomp.analogcontrol as AnalogControl
 import logging
 
+from common.color import ColorRGB
+
 from collections import deque
 from enum import Enum
 
@@ -46,7 +48,12 @@ class AnalogVU(AnalogControl.AnalogControl):
 
         self.last_avg = 0
         self.state = VuState.OFF
-        self.color_map = {VuState.OFF: None, VuState.SIG: "forestgreen", VuState.WARN: "orange", VuState.CLIP: "red"}
+        self.color_map: dict[VuState, ColorRGB] = {
+            VuState.OFF: (0, 0, 0),
+            VuState.SIG: (34, 139, 34),
+            VuState.WARN: (255, 165, 0),
+            VuState.CLIP: (255, 0, 0),
+        }
 
         self.units_per_volt = 512 / 1.665   # ADC units/2 / supplyVoltage/2
 
