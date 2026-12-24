@@ -15,13 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""User files (models, IRs, soundfonts, audio) that plugins load by path.
-
-Plugins declare what they accept with `mod:fileTypes`; mod-ui owns the mapping
-from a type to its folder and extensions. Never repeat that mapping here: pass a
-plugin's declared types through untouched and show what mod-ui returns.
-"""
-
 from __future__ import annotations
 
 import json
@@ -59,6 +52,10 @@ class UserFile:
 
 @dataclass(frozen=True)
 class Folder:
+    """`files` is empty for a folder that only leads to other folders."""
+
+    path: str
+    parent: str | None  # None for a root
     label: str
     files: tuple[UserFile, ...]
 
@@ -122,23 +119,29 @@ def _is_utf8(path: str) -> bool:
 
 
 def _group(entries: Iterable[dict]) -> tuple[Folder, ...]:
-    """Folders in the order mod-ui lists their roots, each root before its subfolders."""
+    """Folders in the order mod-ui lists their roots, each folder before its subfolders."""
     roots: list[str] = []
-    grouped: dict[tuple[str, str], list[UserFile]] = {}
+    grouped: dict[tuple[str, tuple[str, ...]], list[UserFile]] = {}
     for e in entries:
         if not _is_utf8(e["fullname"]):
             logging.warning("Skipping a user file whose name is not UTF-8: %a", e["fullname"])
             continue
-        if e["basepath"] not in roots:
-            roots.append(e["basepath"])
+        root = e["basepath"]
+        if root not in roots:
+            roots.append(root)
+        parts = tuple(p for p in e["dirname"].split("/") if p)
+        for depth in range(len(parts) + 1):
+            grouped.setdefault((root, parts[:depth]), [])
         stem, _ = os.path.splitext(e["basename"])
-        grouped.setdefault((e["basepath"], e["dirname"]), []).append(UserFile(path=e["fullname"], name=stem))
+        grouped[root, parts].append(UserFile(path=e["fullname"], name=stem))
     return tuple(
         Folder(
-            label=dirname or os.path.basename(root),
-            files=tuple(sorted(grouped[root, dirname], key=lambda f: (f.name.casefold(), f.path))),
+            path=os.path.join(root, *parts),
+            parent=os.path.join(root, *parts[:-1]) if parts else None,
+            label="/".join(parts) or os.path.basename(root),
+            files=tuple(sorted(grouped[root, parts], key=lambda f: (f.name.casefold(), f.path))),
         )
-        for root, dirname in sorted(grouped, key=lambda k: (roots.index(k[0]), k[1].casefold(), k[1]))
+        for root, parts in sorted(grouped, key=lambda k: (roots.index(k[0]), [p.casefold() for p in k[1]], k[1]))
     )
 
 
@@ -147,7 +150,10 @@ OnListed = Callable[[tuple[Folder, ...] | None], None]
 
 
 class UserFileLister:
-    """Lists user files off the UI thread; `poll` delivers results on it."""
+    """Lists user files off the UI thread; `poll` delivers results on it.
+
+    mod-ui owns the mapping from a file type to its folder and extensions. Never
+    repeat it here: pass a plugin's declared types through untouched."""
 
     def __init__(self, root_uri: str) -> None:
         self._root_uri = root_uri

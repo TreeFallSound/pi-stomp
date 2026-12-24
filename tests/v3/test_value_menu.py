@@ -1,5 +1,3 @@
-"""The menu for a parameter picked from a list: a knob commits as it turns, NAV on a click."""
-
 from collections.abc import Iterator
 from unittest.mock import patch
 
