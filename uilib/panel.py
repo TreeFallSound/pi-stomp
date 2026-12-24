@@ -448,7 +448,7 @@ class PanelStack(ContainerWidget):
         self.lcd_needs_update = False
         self._pending_lcd_clip: Optional[Box] = None  # None = full screen or nothing pending
         self.capture_callback = None
-        self._batching = False
+        self._batch_depth = 0
         self._frozen = False
 
     def freeze(self):
@@ -463,14 +463,14 @@ class PanelStack(ContainerWidget):
         During a batch, ``propagate_dirty`` always coalesces into
         ``_pending_lcd_clip`` instead of pushing small clips inline.
         On exit, any coalesced dirty region is flushed in a single
-        ``lcd.update()`` call.
+        ``lcd.update()`` call. A nested batch leaves that to the outermost.
         """
-        self._batching = True
+        self._batch_depth += 1
         try:
             yield
         finally:
-            self._batching = False
-            if self.lcd_needs_update:
+            self._batch_depth -= 1
+            if self._batch_depth == 0 and self.lcd_needs_update:
                 self._flush_lcd()
 
     def poll_updates(self):
@@ -550,7 +550,7 @@ class PanelStack(ContainerWidget):
         if self.capture_callback:
             self.capture_callback(self.surface)
 
-        if not self._batching and self.lcd.transfer_ms(clip) <= self.INLINE_BUDGET_MS:
+        if self._batch_depth == 0 and self.lcd.transfer_ms(clip) <= self.INLINE_BUDGET_MS:
             self.lcd.update(self.surface, clip)
             return
 
