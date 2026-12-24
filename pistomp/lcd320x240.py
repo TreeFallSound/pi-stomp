@@ -27,7 +27,7 @@ import common.token as Token
 from pistomp.controller import ControlType
 import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
-from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, Type
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
 from modalapi.user_files import FileProperty
 from ui.bluetooth_menu import BluetoothMenu
@@ -64,7 +64,7 @@ from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.footer import FooterButton
 from uilib.menu import row_label
-from uilib.misc import truncate_middle
+from uilib.misc import TextHAlign, truncate_middle
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
@@ -782,8 +782,6 @@ class Lcd:
         for dialog in self.w_parameter_dialogs.values():
             if isinstance(dialog, Parameterdialog) and dialog.parent is not None:
                 dialog.set_tweak_badge(*self._parameter_dialog_badge_state(dialog.parameter))
-            elif isinstance(dialog, ValueMenu) and dialog.parent is not None:
-                dialog.set_tweak_id(self._parameter_dialog_badge_state(dialog.parameter)[0])
 
     def _active_analog_rotate_rows(self) -> Iterator[tuple[BindingDecl, str]]:
         """the rows a tweak badge can attribute to a real encoder"""
@@ -865,7 +863,7 @@ class Lcd:
             return d
 
         parameter = context.parameter
-        assert parameter.type not in (Type.ENUMERATION, Type.TOGGLED)
+        assert not parameter.has_choices
 
         d = Parameterdialog(
             self.pstack,
@@ -881,50 +879,30 @@ class Lcd:
         self.pstack.push_panel(d)
         return d
 
-    def _open_parameter_menu(self, context: EditContext):
+    def _open_parameter_menu(self, context: EditContext) -> ValueMenu:
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
 
-        parameter = context.parameter
-        assert parameter.type in (Type.ENUMERATION, Type.TOGGLED)
-        title = Parameterdialog.title_for(context)
-        current_value = parameter.value
-        if parameter.type == Type.ENUMERATION:
-            items = [
-                (label, self.parameter_commit_enum, (context, value), value == current_value)
-                for label, value in parameter.get_enum_value_list()
-            ]
+        if context.parameter.value_names:
+            d = ValueMenu(
+                context,
+                title=context.parameter.name,
+                width=270,
+                text_halign=TextHAlign.LEFT,
+                max_height=200,
+                auto_destroy=True,
+            )
         else:
-            items = [
-                ("On", self.parameter_commit_enum, (context, 1), current_value == 1),
-                ("Off", self.parameter_commit_enum, (context, 0), current_value == 0),
-            ]
-        d = self.draw_selection_menu(items, title, auto_dismiss=True)
-        self.w_parameter_dialogs[context.cache_key] = d
-        return d
-
-    def _open_value_menu(self, context: EditContext) -> ValueMenu:
-        d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
-        if d is not None and d.parent is not None:
-            return d
-
-        d = ValueMenu(context, width=270, max_height=200, auto_destroy=True)
-        d.set_tweak_id(self._parameter_dialog_badge_state(context.parameter)[0])
+            d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
         return d
 
     def open_parameter_editor(self, context: EditContext, timeout=None):
-        if context.parameter.value_names:
-            return self._open_value_menu(context)
-        if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
+        if context.parameter.has_choices:
             return self._open_parameter_menu(context)
         return self.open_parameter_dialog(context, timeout)
-
-    def parameter_commit_enum(self, context_value):
-        context, value = context_value
-        context.commit(context.parameter, value)
 
     def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
@@ -944,11 +922,8 @@ class Lcd:
         return d
 
     def display_parameter_value(self, context: EditContext, value: float) -> None:
-        if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
+        if context.parameter.has_choices:
             self.open_parameter_editor(context)
-            return
-        if context.parameter.value_names:
-            self._open_value_menu(context).update_value(value)
             return
         self.open_parameter_dialog(context).update_value(value)
 

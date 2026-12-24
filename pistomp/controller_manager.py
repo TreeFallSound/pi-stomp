@@ -226,7 +226,11 @@ class ControllerManager:
                         ),
                     )
                 else:
-                    current.bind(controller, self._external_parameter(controller, port_name, key))
+                    param = current.external_parameters.get(controller)
+                    if param is None:
+                        param = self._external_parameter(controller, port_name, key)
+                        current.external_parameters[controller] = param
+                    current.bind(controller, param)
 
             pedalboard_layer.add(
                 BindingDecl(

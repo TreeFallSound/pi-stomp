@@ -152,6 +152,7 @@ class Plugin:
                 u()
 
         return _unsub
+
     def restore_saved_files(self, paths: dict[str, str]) -> None:
         """Seed the paths a saved board holds. One it leaves out is not necessarily
         empty: some plugins save their files in a form only they can read."""

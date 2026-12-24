@@ -1,5 +1,3 @@
-"""File picker: the parameter window's file rows, browsing, auditioning, cancel/apply."""
-
 from __future__ import annotations
 
 import json
@@ -157,7 +155,7 @@ def _report(path: str) -> str:
 
 def _pick(system: SystemFixture, picker: FilePickerPanel, index: int) -> None:
     picker.sel_widget(picker._list)
-    nav_step(system.handler, index - picker._list.cursor)
+    nav_step(system.handler, len(picker._list.folders) + index - picker._list.cursor)
     nav_click(system.handler)
 
 
@@ -203,7 +201,7 @@ def test_nav_browses_and_click_loads(v3_system, listing) -> None:
     nav_click(handler, long=True)  # jumps to the folder name, loading nothing
     assert picker.sel_ref is picker._title
     nav_step(handler, 1)
-    assert (picker.sel_ref, picker._list.cursor) == (picker._list, 7)
+    assert (picker.sel_ref, picker._list.cursor) == (picker._list, 8)
     assert _sent(v3_system) == []
     nav_click(handler)
     nav_click(handler)  # already loaded
@@ -212,7 +210,7 @@ def test_nav_browses_and_click_loads(v3_system, listing) -> None:
     nav_step(handler, 1)  # off the end of the list, and back
     assert picker.sel_ref is picker._btn_cancel
     nav_step(handler, -1)
-    assert (picker.sel_ref, picker._list.cursor) == (picker._list, 7)
+    assert (picker.sel_ref, picker._list.cursor) == (picker._list, 8)
 
     _press(v3_system, picker, picker._btn_apply)
     handler.poll_lcd_updates()
@@ -242,6 +240,37 @@ def test_knobs_load_only_where_they_rest(v3_system, listing, clock) -> None:
     _turn(v3_system, 1, 1)
     _press(v3_system, picker, picker._btn_apply)  # does not wait for the knob
     assert _sent(v3_system)[-1] == _path("", "Root")
+
+
+def test_folders_open_from_the_list(v3_system, listing, clock, snapshot) -> None:
+    handler = v3_system.handler
+    listing.text = json.dumps({"files": [*LIBRARY, _entry("Amps/Vox", "Clean"), _entry("Amps/Vox", "Crunch")]})
+    _, picker = _open_picker(v3_system, _plugin(_path("", "Root")))
+    snapshot("root")
+
+    nav_step(handler, -3)
+    nav_click(handler)  # Amps holds only another folder, so there is nothing to audition
+    _turn(v3_system, 1, 1)
+    _settle(v3_system, clock)
+    assert _sent(v3_system) == []
+    nav_click(handler)
+    snapshot("nested")
+
+    nav_step(handler, -1)
+    _turn(v3_system, 1, -1)  # from Parent folder, to the last file
+    _settle(v3_system, clock)
+    assert _sent(v3_system) == [_path("Amps/Vox", "Crunch")]
+
+    for left in ("Vox", "Amps"):
+        nav_step(handler, -picker._list.cursor)
+        nav_click(handler)
+        assert picker._list.folders[picker._list.cursor].name == left
+
+    seen = []
+    for _ in range(4):
+        _turn(v3_system, 2, 1)
+        seen.append(picker._folders[picker._folder].label)
+    assert seen == ["Amps/Vox", "Boost", "TS9", "NAM Models"]
 
 
 FLUID = "urn:distrho:a-fluidsynth"
@@ -338,6 +367,7 @@ def test_row_steps_through_the_folder(v3_system, listing, clock, snapshot) -> No
 
 
 def test_row_turn_on_an_empty_slot_and_across_a_snapshot(v3_system, listing, clock) -> None:
+    listing.text = json.dumps({"files": LIBRARY[1:]})  # the top folder holds only folders
     window = _open_window(v3_system, _plugin())
     row = window._file_rows[0]
     window.sel_widget(row)
@@ -348,7 +378,7 @@ def test_row_turn_on_an_empty_slot_and_across_a_snapshot(v3_system, listing, clo
     assert _sent(v3_system) == []
     _turn(v3_system, 1, 1)
     _settle(v3_system, clock)
-    assert _sent(v3_system) == [_path("", "Root")]
+    assert _sent(v3_system) == [_path("Boost", "Grind")]
 
 
 SNAPSHOT = "pedal_snapshot 1 Lead"
@@ -436,7 +466,7 @@ def test_nothing_is_sent_while_a_board_loads(v3_system, listing) -> None:
 def test_reset_restores_what_the_board_was_saved_with(v3_system, listing, readable) -> None:
     """Even when only mod-ui, not the saved state, can tell us what that was."""
     window = _open_window(v3_system, _plugin(T[0] if readable else ""))
-    _from_modui(v3_system, _report(T[0]), _report(T[1]))
+    _from_modui(v3_system, *([] if readable else [_report(T[0])]), _report(T[1]))
     window._on_reset()
     assert _sent(v3_system) == [T[0]]
 

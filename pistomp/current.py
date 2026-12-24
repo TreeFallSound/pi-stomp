@@ -37,6 +37,8 @@ class Current:
     presets: dict[int, str] = field(default_factory=dict)
     preset_index: int = 0  # Assumes pedalboard loads at snapshot 0 (default behavior)
     analog_controllers: AnalogControllers = field(default_factory=dict)
+    # Outlives a rebind: the external device can't tell us its value again.
+    external_parameters: dict[Controller, Parameter] = field(default_factory=dict)
     _controllers: list[Controller] = field(default_factory=list)
     _plugin_bindings: list[tuple[Plugin, Controller]] = field(default_factory=list)
     _control_by_param: dict[Parameter, Controller] = field(default_factory=dict)

@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Sends file loads to plugins, pacing those that drop a load requested during another."""
-
 from __future__ import annotations
 
 import logging
@@ -39,6 +37,8 @@ class _Load:
 
 
 class FileLoads:
+    """Sends file loads to plugins, pacing those that drop a load requested during another."""
+
     def __init__(self, bridge: AsyncWebSocketBridge) -> None:
         self._bridge = bridge
         self._loading: dict[tuple[str, str], _Load] = {}

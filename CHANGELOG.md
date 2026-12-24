@@ -6,17 +6,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Added
+- Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
+- An encoder that picks patches on an external MIDI device can show their names. Put a REAPER `.reabank` file in `~/data/patch-names/` and set `patch_name` on the encoder: turning it opens a list of patches, and each click loads the highlighted one.
+- `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
 - Compressor panels now include Attack and Release plus plugin-specific controls such as Mix, Limiter, Gate, Slew, Sidechain, RMS and Stereo Link. The panel shows a live gain-reduction dot and bar on the transfer graph and a pinned GR readout with peak hold.
 - Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
 - With no expression pedal configured, a continuous parameter MIDI-learned to CC 11 (e.g. from a Bluetooth EV-1-WL) now shows as the expression pedal in the first control slot, with a live value bar.
 - Session recording can be toggled by giving a footswitch `longpress: toggle_recording` (opt-in). Its LED blinks while recording; a short press still runs the switch's normal action. Switching to a pedalboard that removes that footswitch stops the recording.
-- Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files the web UI offers. Tweak1 auditions as you turn, there or right on the file row; Tweak2 changes folder; without a Tweak2, long-press a file to jump up to the folder name, then click it. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
-- An encoder that picks patches on an external MIDI device can show their names. Put a REAPER `.reabank` file in `~/data/patch-names/` and set `patch_name` on the encoder: turning it opens a list of patches, and each click loads the highlighted one.
-- `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
 
 ### Changed
-- Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
 - Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
+- Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
 - Compressor panels are redesigned around a transfer graph, scrollable parameter rows and a pinned GR readout, replacing the arc dial column and target reticule. The graph and values use each plugin's real units (Calf linear gain, CAPS strength, MDA signed ratios).
 - Tweak1 edits the selected row, Tweak2 is Threshold, and Tweak3/Volume is Ratio; encoder badges follow the resolved bindings.
 - Compressor rows abbreviate long enum labels, use adaptive millisecond precision and show `OFF` at the MDA gate threshold. Parameter values now use magnitude-aware significant digits and round rather than truncate.
@@ -37,9 +37,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
 
 ### Fixed
+- An encoder routed to an external MIDI device keeps its position when you learn or clear a MIDI mapping in the web UI. Before, it jumped back to its starting value.
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 - Turning a dial back no longer leaves a stray dot at its right edge.
+- Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.

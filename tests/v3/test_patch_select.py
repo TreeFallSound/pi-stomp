@@ -1,5 +1,4 @@
-"""An encoder that picks patches on an external MIDI device."""
-
+import shutil
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -12,13 +11,7 @@ from uilib.parameterdialog import Parameterdialog
 from uilib.value_menu import ValueMenu
 
 PORT = "Source Audio C4 Synth"
-NAMES = """Bank 0 0 C4
-0 Dry
-1 BladeRunnerBrass
-2 WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
-20 [EXP] [Am] Synth Feedback
-64 Wide Pad
-"""
+NAMES = Path(__file__).parents[1] / "fixtures" / "c4.reabank"
 
 
 @pytest.fixture
@@ -28,8 +21,7 @@ def load_board(v3_system: SystemFixture, tmp_path: Path):
     handler, hw = v3_system.handler, v3_system.hw
     names_dir = tmp_path / "data" / "patch-names"
     names_dir.mkdir(parents=True)
-    (names_dir / "c4.reabank").write_text(NAMES)
-    handler._controller_manager._patch_names_dir = names_dir
+    shutil.copy(NAMES, names_dir)
 
     sent: list[int] = []
 
@@ -100,7 +92,7 @@ def test_next_board_does_not_keep_the_range(load_board):
     enc, _ = load_board()
     assert enc.parameter is not None
     assert (enc.parameter.minimum, enc.parameter.maximum) == (0, 127)
-    assert enc.parameter.name_of(1) is None
+    assert not enc.parameter.value_names
 
 
 def _top(v3_system: SystemFixture):
@@ -116,11 +108,9 @@ def _menu(v3_system: SystemFixture) -> ValueMenu:
 def test_turning_the_knob_opens_the_list(v3_system, load_board, snapshot):
     enc, _ = load_board(", midi_range: [0, 28], patch_name: c4.reabank")
     _turn(enc, 1)
-    snapshot("short-name")
-    _turn(enc, 1)
+    snapshot("opened")
+    _turn(enc, 19)
     snapshot("long-name")
-    _turn(enc, 18)
-    snapshot("scrolled")
     _turn(enc, 8)
     snapshot("last")
     menu = _menu(v3_system)
@@ -138,19 +128,34 @@ def test_all_128_values_are_reachable(v3_system, load_board, snapshot):
     snapshot()
 
 
-def test_knob_and_nav_both_wrap_within_the_range(v3_system, load_board):
+def test_knob_stops_at_the_ends(v3_system, load_board):
     enc, sent = load_board(", midi_range: [0, 2], patch_name: c4.reabank")
+    _turn(enc, 5)
+    _turn(enc, -5)
+    assert list(dict.fromkeys(sent)) == [1, 2, 0]
+    assert _menu(v3_system).selected_label() == "0 [EXP] Surge XT E-Bass"
+
+
+def test_nav_loads_a_patch_only_on_a_click(v3_system, load_board):
+    enc, sent = load_board(", midi_range: [0, 28], patch_name: c4.reabank")
     _turn(enc, 1)
     menu = _menu(v3_system)
     sent.clear()
 
-    _turn(enc, 2)
-    _turn(enc, -1)
-    menu.input_event(InputEvent.RIGHT)
-    menu.input_step(-1, 2)
+    menu.input_step(1, 3)
+    assert sent == []
+    menu.input_event(InputEvent.CLICK)
+    assert sent == [4]
+    assert _top(v3_system) is not menu
 
-    assert sent == [2, 0, 2, 0, 1]
-    assert menu.selected_label() == "1 BladeRunnerBrass"
+
+@pytest.mark.parametrize("extra", ["", ", patch_name: c4.reabank"])
+def test_midi_learn_keeps_the_position(v3_system, load_board, extra):
+    enc, sent = load_board(", midi_range: [0, 28]" + extra)
+    _turn(enc, 5)
+    v3_system.handler._rebind_pedalboard()  # what a mapping learned in mod-ui does
+    _turn(enc, 1)
+    assert sent == [1, 2, 3, 4, 5, 6]
 
 
 def test_click_closes_the_list_without_sending(v3_system, load_board):

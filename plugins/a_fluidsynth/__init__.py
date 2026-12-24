@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""a-fluidsynth soundfont player customization."""
-
 from __future__ import annotations
 
 from plugins.customization import PluginCustomization, register

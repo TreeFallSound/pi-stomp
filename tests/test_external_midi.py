@@ -107,7 +107,7 @@ class TestPortDiscovery:
         available, _ = fake_ports
         available[:] = [None, "HX Stomp:HX Stomp MIDI 1 21:0"]
         mgr = ExternalMidiManager()
-        mgr.update_config({"enabled": True})
+        mgr.set_config({"enabled": True})
         assert mgr.send_raw("Source Audio C4 Synth", [0xB0, 1, 1]) is False
         assert mgr.send_raw("HX Stomp", [0xB0, 1, 1]) is True
         _port(mgr, "HX Stomp").open_port.assert_called_once_with(1)

@@ -321,6 +321,21 @@ class Parameter:
     def get_enum_value_list(self) -> list[tuple[str, float]]:
         return [(v["label"], v["value"]) for v in self.enum_values]
 
+    @property
+    def has_choices(self) -> bool:
+        """The player picks from a list, rather than sweeping a range."""
+        return self.type in (Type.ENUMERATION, Type.TOGGLED) or bool(self.value_names)
+
+    def choices(self) -> list[tuple[str, float]]:
+        if self.type is Type.TOGGLED:
+            return [("On", 1), ("Off", 0)]
+        if self.type is Type.ENUMERATION:
+            return self.get_enum_value_list()
+        return [
+            (f"{v} {self.value_names.get(v, '')}".rstrip(), v)
+            for v in range(round(self.minimum), round(self.maximum) + 1)
+        ]
+
     def is_ordered_enum(self) -> bool:
         """An enumeration that reads as a magnitude rather than a categorical
         pick: its scale points are a contiguous ascending integer ramp (Filter

@@ -1,5 +1,3 @@
-"""Pure parts of user_files: plugin metadata, saved state, and mod-ui's listing."""
-
 from __future__ import annotations
 
 import json
@@ -64,6 +62,8 @@ def test_listing_asks_mod_ui_by_type_and_groups_by_folder() -> None:
         _entry("/u/NAM Models", "b", "One.nam"),
         _entry("/u/NAM Models", "b", "Caf\udce9.nam"),  # Latin-1 on disk: can't be drawn or sent
         _entry("/u/NAM Models", "", "root.nam"),
+        _entry("/u/NAM Models", "b 2", "x.nam"),
+        _entry("/u/NAM Models", "b/deep/er", "y.nam"),
     ]
     response = MagicMock(status_code=200, text=json.dumps({"ok": True, "files": files}))
     results = []
@@ -77,4 +77,8 @@ def test_listing_asks_mod_ui_by_type_and_groups_by_folder() -> None:
         ("Aida DSP Models", ["z"]),
         ("NAM Models", ["root"]),
         ("b", ["One", "two"]),
+        ("b/deep", []),  # only leads to a subfolder
+        ("b/deep/er", ["y"]),
+        ("b 2", ["x"]),
     ]
+    assert [f.parent for f in results[0]][1:4] == [None, "/u/NAM Models", "/u/NAM Models/b"]
