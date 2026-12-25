@@ -162,10 +162,8 @@ class Parameter:
         # acknowledgement of work already superseded, not a new state.
         self._generation: int = 0
         self._pending_echoes: deque[tuple[float, int, float]] = deque(maxlen=128)
+        # mod-ui's "channel:controller" mapping, whether or not a control of ours sends it.
         self.binding: str | None = binding
-        # mod-ui's "channel:controller" mapping, whether or not a control of ours
-        # owns it; binding is only the owned subset.
-        self.midi_address: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
         self.type = Type.DEFAULT
         self.enum_values: list[ScalePoint] = []

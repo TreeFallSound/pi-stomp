@@ -186,12 +186,11 @@ class ControllerManager:
             if plugin.parameters is None:
                 continue
             for param in plugin.parameters.values():
-                address = param.midi_address
-                if address is None or address in self._hw.controllers:
+                if param.binding is None or param.binding in self._hw.controllers:
                     continue
                 if param.symbol == BYPASS_SYMBOL or param.type in (Type.TOGGLED, Type.TAPTEMPO):
                     continue
-                if address.split(":")[1] != str(EXTERNAL_EXPRESSION_CC):
+                if param.binding.split(":")[1] != str(EXTERNAL_EXPRESSION_CC):
                     continue
                 current.analog_controllers[f"{plugin.instance_id}:{param.name}"] = {
                     "type": ControlType.EXPRESSION,

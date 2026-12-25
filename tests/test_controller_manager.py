@@ -150,7 +150,7 @@ def test_orphaned_cc11_not_surfaced_when_expression_configured():
     exp = MagicMock()
     exp.type = ControlType.EXPRESSION
     exp.disabled = False
-    exp.id = 0
+    exp.id = 1  # leaves slot 0 free, so only the EXPRESSION check can refuse
     assert _bind_orphan("0:11", analog_controls=[exp]).analog_controllers == {}
 
 
