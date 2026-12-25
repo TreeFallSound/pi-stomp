@@ -253,13 +253,11 @@ def test_v3_log_parameter_commit_emits_tapered_cc(v3_system: SystemFixture, make
     assert abs(util.from_normalized(sent_cc / 127.0, 30.0, 800.0, logarithmic=True) - 400.0) < 12.0
 
 
-def test_v3_midi_learn_external_controller_is_refused(v3_system: SystemFixture, make_plugin, make_parameter):
+def test_v3_midi_learn_external_controller_is_not_wired(v3_system: SystemFixture, make_plugin, make_parameter):
     """A midi_map whose channel:CC collides with an externally-routed control is
-    ignored, matching the board-load guard (_bind_plugin_parameters). Accepting it
-    would clobber the control's synthetic external parameter and leave its
-    MidiCcEffect row shadowing the learned ParamEffect row, so the dialog commit
-    would emit the raw param value out the external port instead of updating
-    mod-host."""
+    recorded but not wired, matching the board-load guard (_bind_plugin_parameters).
+    Wiring it would replace the control's synthetic external parameter, and a
+    dialog commit would go out the external port instead of updating mod-host."""
     from pistomp.controller import RoutingInfo
 
     handler = v3_system.handler
@@ -272,7 +270,6 @@ def test_v3_midi_learn_external_controller_is_refused(v3_system: SystemFixture, 
     key = _binding_for(hw, enc1)
     channel, cc = key.split(":")
     hw.external_routing[enc1] = RoutingInfo.external("My MIDI Device")
-    parameter_before = enc1.parameter
 
     gain = make_parameter("Gain", "noise", value=0.5)
     plugin = make_plugin("noise", bypassed=False, parameters={"gain": gain})
@@ -281,8 +278,9 @@ def test_v3_midi_learn_external_controller_is_refused(v3_system: SystemFixture, 
     ws_bridge.inject(f"midi_map /graph/noise gain {channel} {cc} 0.0 1.0")
     handler.poll_ws_messages()
 
-    assert gain.binding is None
-    assert enc1.parameter is parameter_before
+    assert gain.binding == key
+    assert handler.current.control_for(gain) is None
+    assert enc1.parameter is not gain
     assert enc1 not in plugin.controllers
     rows = handler.effective_table.layers[0].rows.get((ControlClass.ANALOG, EventKind.ROTATE), [])
     assert not any(r.control.id == key and isinstance(r.effects[0], ParamEffect) for r in rows)
@@ -308,7 +306,7 @@ def test_v3_midi_learn_external_expression_cc_shows_tile(
     handler.poll_ws_messages()
     key = f"noise:{gain.name}"
     assert handler.current.analog_controllers[key].get("id") == 0
-    assert gain.binding is None
+    assert gain.binding == "0:11"
     snapshot("mapped")
 
     ws_bridge.inject("midi_map /graph/noise gain 0 11 0.0 1.0")
@@ -326,6 +324,34 @@ def test_v3_midi_learn_external_expression_cc_shows_tile(
     snapshot("unmapped")
 
 
+def test_v3_midi_learn_external_expression_to_external_controller_clears_tile(
+    v3_system: SystemFixture, make_plugin, make_parameter
+):
+    """Moving the map from the pedal to an externally-routed control drops the tile."""
+    from pistomp.controller import RoutingInfo
+
+    handler = v3_system.handler
+    hw = v3_system.hw
+    ws_bridge = v3_system.ws_bridge
+    assert handler.current
+
+    enc1 = next(e for e in hw.encoders if e.id == 1)
+    channel, cc = _binding_for(hw, enc1).split(":")
+    hw.external_routing[enc1] = RoutingInfo.external("My MIDI Device")
+
+    gain = make_parameter("Gain", "noise", value=0.5)
+    plugin = make_plugin("noise", bypassed=False, parameters={"gain": gain})
+    handler.current.pedalboard.plugins = [plugin]
+
+    ws_bridge.inject("midi_map /graph/noise gain 0 11 0.0 1.0")
+    handler.poll_ws_messages()
+    assert f"noise:{gain.name}" in handler.current.analog_controllers
+
+    ws_bridge.inject(f"midi_map /graph/noise gain {channel} {cc} 0.0 1.0")
+    handler.poll_ws_messages()
+    assert f"noise:{gain.name}" not in handler.current.analog_controllers
+
+
 def test_v3_midi_learn_external_expression_log_bar(v3_system: SystemFixture, make_plugin):
     """The expression tile's bar projects a logarithmic port geometrically,
     the same way a bound analog control's or encoder's bar does."""
@@ -338,7 +364,6 @@ def test_v3_midi_learn_external_expression_log_bar(v3_system: SystemFixture, mak
     handler.lcd.draw_main_panel()
     ws_bridge.inject("midi_map /graph/noise hpfreq 0 11 30.0 800.0")
     handler.poll_ws_messages()
-    assert param.binding is None
 
     icon = next(w for w in handler.lcd.w_controls if w.object is None and w.progress is not None)
     param.reconcile(util.from_normalized(0.5, 30.0, 800.0, True))
@@ -769,9 +794,10 @@ def test_v3_midi_learn_free_cc_preserves_physical_extents(v3_system: SystemFixtu
     ws_bridge.inject(f"midi_map /graph/noise gain {channel} {cc} 0.0 0.5")
     handler.poll_ws_messages()
 
-    # No physical control to wire, so the binding is not adopted...
-    assert gain.binding is None
-    # ...but the external sub-range is preserved, not clobbered by 0..1 or dropped.
+    # The mapping is recorded with no physical control to wire...
+    assert gain.binding == binding
+    assert handler.current.control_for(gain) is None
+    # ...and the external sub-range is preserved, not clobbered by 0..1 or dropped.
     assert (gain.minimum, gain.maximum) == (0.0, 0.5)
 
 
