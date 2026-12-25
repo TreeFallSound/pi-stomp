@@ -1,0 +1,29 @@
+name: Changelog
+
+# Apart from test.yml, so that changing a label does not run the tests again.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  changelog:
+    name: Changelog entry
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: A change to the app needs a CHANGELOG.md bullet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+          NOT_APP: ^(\.github|debian|docs|emulator|tests|tools|typings)/|\.md$|^(\.gitignore|pyproject\.toml|uv\.lock|analyze_layout\.sh|deploy\.sh|run_emulator\.sh)$
+        run: |
+          files="$(gh api --paginate "${FILES}" --jq '.[].filename')"
+          if grep -qx 'CHANGELOG.md' <<< "${files}"; then exit 0; fi
+          app="$(grep -vE "${NOT_APP}" <<< "${files}" || true)"
+          if [ -z "${app}" ]; then exit 0; fi
+          echo "${app}"
+          echo "::error::Add a bullet under [Unreleased] in CHANGELOG.md, or label this PR no-changelog if players won't notice it."
+          exit 1
