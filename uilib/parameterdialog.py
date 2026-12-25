@@ -54,6 +54,9 @@ import time
 # render exactly as they always have.
 MIN_BAR_PX = 3
 
+_MAX_LABEL_X = 220
+_LABEL_RIGHT_MARGIN = 6
+
 
 # Bar geometry/colors are fixed constants so the rendered bar surface depends
 # only on the taper shape and color. A log port's height curve depends only on
@@ -190,10 +193,10 @@ class Parameterdialog(Dialog):
         self._draw_graph()
 
     def _update_text_widget(self):
-        val_text = self.parameter.format(self.parameter.value)
+        val_text = self.edit_context.display(self.parameter.value)
         y0 = 80
-        min_text = self.parameter.format(self.minimum)
-        max_text = self.parameter.format(self.maximum)
+        min_text = self.edit_context.display(self.minimum)
+        max_text = self.edit_context.display(self.maximum)
 
         # Calculate centered position
         font = Config().get_font("default")
@@ -212,8 +215,15 @@ class Parameterdialog(Dialog):
             TextWidget(
                 box=Box.xywh(0, y0, 0, 0), text=min_text, parent=self, outline=0, align=WidgetAlign.NONE, name="value"
             )
+            max_w, _ = get_text_size(max_text, font)
+            auto_w = int(1.2 * max_w)
+            hoff = (auto_w - max_w) // 2
+            if _MAX_LABEL_X + hoff + max_w > self.box.width - _LABEL_RIGHT_MARGIN:
+                max_box = Box.xywh(max(0, self.box.width - _LABEL_RIGHT_MARGIN - max_w), y0, max_w, 0)
+            else:
+                max_box = Box.xywh(_MAX_LABEL_X, y0, 0, 0)
             TextWidget(
-                box=Box.xywh(220, y0, 0, 0), text=max_text, parent=self, outline=0, align=WidgetAlign.NONE, name="value"
+                box=max_box, text=max_text, parent=self, outline=0, align=WidgetAlign.NONE, name="value"
             )
         elif val_text != self.w_value.text:
             # set_text() would refresh at the *old* box, painting the new string
@@ -325,6 +335,8 @@ class Parameterdialog(Dialog):
         delta = int(
             round(effective_multiplier(multiplier, self.parameter, self.minimum, self.maximum) * direction * count)
         )
+        if self.edit_context.inverted:
+            delta = -delta
         if delta == 0:
             return
         new_value = self.steps.move(delta)
