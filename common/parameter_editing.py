@@ -146,3 +146,23 @@ class ParameterSteps:
     def move(self, delta_steps: int) -> float:
         self.index = max(0, min(self.index + delta_steps, len(self.values) - 1))
         return self.value
+
+
+class EnumSteps:
+    """Step through declared enum values in their original order."""
+
+    def __init__(self, choices: tuple[tuple[float, str], ...], value: float) -> None:
+        self.values = [choice[0] for choice in choices]
+        self.index = 0
+        self.set_value(value)
+
+    @property
+    def value(self) -> float:
+        return self.values[self.index]
+
+    def set_value(self, value: float) -> None:
+        self.index = min(range(len(self.values)), key=lambda i: abs(self.values[i] - value))
+
+    def move(self, delta_steps: int) -> float:
+        self.index = max(0, min(len(self.values) - 1, self.index + delta_steps))
+        return self.value

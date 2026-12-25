@@ -600,18 +600,16 @@ def _open_dialog(v3_system: SystemFixture, plugin: Plugin) -> Parameterdialog:
 
 
 def test_open_dialog_follows_external_param_set(v3_system: SystemFixture, make_plugin):
-    """An external write (MOD-UI web page, tweak encoder) to the parameter an open
-    dialog is showing must repaint the dialog. `last_param_value` is what the graph
-    last rendered, so it tracking the new value is the proof it redrew."""
+    """An external write to the displayed parameter repaints the dialog."""
     plugin = _install(v3_system, make_plugin, bypassed=False)
     dialog = _open_dialog(v3_system, plugin)
-    assert dialog.last_param_value == 0.5
+    dialog.body.refresh = MagicMock(wraps=dialog.body.refresh)
 
     v3_system.ws_bridge.inject("param_set /graph/fuzz gain 0.9")
     v3_system.handler.poll_ws_messages()
 
     assert plugin.parameters[Symbol("gain")].value == 0.9
-    assert dialog.last_param_value == 0.9
+    dialog.body.refresh.assert_called()
 
 
 def test_open_dialog_resyncs_steps_on_external_write(v3_system: SystemFixture, make_plugin):
@@ -637,6 +635,7 @@ def test_dismissed_dialog_unsubscribes(v3_system: SystemFixture, make_plugin):
 
     dialog.pop()
     v3_system.handler.poll_lcd_updates()
+    dialog.body.refresh = MagicMock(wraps=dialog.body.refresh)
 
     gain.reconcile(0.75)
-    assert dialog.last_param_value == 0.5  # never redrew after dismissal
+    dialog.body.refresh.assert_not_called()

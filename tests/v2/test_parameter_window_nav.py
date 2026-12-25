@@ -8,10 +8,43 @@ dialog for whichever slot is focused directly, no submenu.
 from __future__ import annotations
 
 from uilib.parameterdialog import Parameterdialog
+from plugins.single_value_window import SingleValueWindow
+from tests.v3.test_single_value_editor import make_single, open_single
 
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
 from tests.v3.test_caps_noisegate_menu import open_menu
+
+
+def test_v2_direct_entry_edit_close_reset_bypass_and_back(v2_system, make_plugin, nav_handler):
+    plugin, param = make_single(make_plugin, minimum=0, maximum=100, value=40)
+    handler = v2_system.handler
+    window = open_single(v2_system, plugin)
+    assert isinstance(window, SingleValueWindow)
+    assert v2_system.ws_bridge.sent_values_for("single", "value") == []
+
+    nav_click(handler)
+    assert isinstance(handler.lcd.pstack.current, Parameterdialog)
+    nav_handler(3)
+    assert param.value > 40
+    edited = param.value
+    nav_click(handler)
+    assert handler.lcd.pstack.current is window
+    assert param.value == edited
+
+    nav_handler(2)
+    nav_click(handler)
+    assert plugin.is_bypassed()
+    nav_handler(1)
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert param.value == 40
+    assert v2_system.ws_bridge.sent_values_for("single", "value")[-1] == 40
+    assert plugin.is_bypassed()
+    nav_handler(-2)
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert handler.lcd.pstack.current is handler.lcd.main_panel
 
 
 def current_dialog(v2_system: SystemFixture) -> Parameterdialog | None:

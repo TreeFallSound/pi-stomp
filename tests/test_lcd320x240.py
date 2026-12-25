@@ -5,6 +5,7 @@ Run with --snapshot-update to accept new baselines.
 
 from unittest.mock import patch, MagicMock
 
+import pygame
 import pytest
 
 from tests.conftest import PROJECT_ROOT
@@ -336,30 +337,52 @@ def test_parameter_dialog_uses_context_range_and_title(lcd):
 
 
 def test_parameter_dialog_batches_detents(lcd):
-    """A tick's worth of detents advances the value once, in a single render.
-
-    On v2 the nav encoder is the only way into this dialog, so a per-detent
-    render would put a fast spin over the 10ms tick budget.
-    """
+    """A batch updates only the readout and changed graph strip, not each detent."""
     instance, _ = lcd
     setup_main_ui(instance)
     mock_param = _real_param(name="Gain", instance_id="delay", value=0.5)
     dialog = instance.open_parameter_editor(EditContext(mock_param, instance.handler.parameter_ui_value_commit))
 
     renders = 0
-    original = dialog._draw_graph
+    original = dialog.body.refresh
 
-    def counting_draw_graph():
+    def counting_draw_graph(box=None):
         nonlocal renders
         renders += 1
-        original()
+        original(box)
 
-    dialog._draw_graph = counting_draw_graph
+    dialog.body.refresh = counting_draw_graph
     _enc_step(instance, 3)
 
     # 0.5 sits on step 63 of the 128-step grid; 3 detents → step 66.
     assert dialog.parameter.value == pytest.approx(dialog.steps.values[66])
-    assert renders == 1
+    assert 1 <= renders <= 2
+
+
+def test_parameter_dialog_repaints_only_changed_bars(lcd):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    param = _real_param(name="Gain", instance_id="delay", value=0.5)
+    dialog = instance.open_parameter_editor(EditContext(param, instance.handler.parameter_ui_value_commit))
+    regions = []
+    refresh = dialog.body.refresh
+
+    def capture(box=None):
+        regions.append(box)
+        refresh(box)
+
+    dialog.body.refresh = capture
+    _enc_step(instance, 3)
+    assert regions and all(box is not None and box.width < 100 for box in regions)
+    before = pygame.image.tobytes(instance.pstack.surface, "RGB")
+    refresh()
+    assert pygame.image.tobytes(instance.pstack.surface, "RGB") == before
+
+    for detents in (-3, 20, -20, 125, -125):
+        _enc_step(instance, detents)
+        before = pygame.image.tobytes(instance.pstack.surface, "RGB")
+        refresh()
+        assert pygame.image.tobytes(instance.pstack.surface, "RGB") == before
 
 
 def test_parameter_dialog_applies_encoder_multiplier(lcd):
