@@ -1,9 +1,4 @@
-"""Ordered integer enums (Filter Order, Compressor Mode) pin as arc rings.
-
-An enumeration whose scale points are a contiguous ascending integer ramp reads
-as a magnitude, not a categorical pick — so the pin heuristic should treat it
-like a continuous param, and the ring should show the scale-point label.
-"""
+"""Enums stay in the list except for explicit, meaningful dial choices."""
 
 from __future__ import annotations
 
@@ -30,6 +25,7 @@ def _cont(symbol: str) -> Parameter:
 
 # ── the predicate ──────────────────────────────────────────────────────────
 
+
 def test_filter_order_is_ordered_enum():
     # mod-lpf Order: values 0/1/2, labels "1"/"2"/"3".
     order = _enum("Order", 0, 2, [("1", 0), ("2", 1), ("3", 2)])
@@ -55,6 +51,7 @@ def test_continuous_param_is_not_ordered_enum():
 
 # ── the heuristic ──────────────────────────────────────────────────────────
 
+
 def _window(params: dict[Symbol, Parameter]) -> ParameterWindow:
     plugin = Plugin("P", params, {}, "Filter")
     win = ParameterWindow.__new__(ParameterWindow)
@@ -62,24 +59,18 @@ def _window(params: dict[Symbol, Parameter]) -> ParameterWindow:
     return win
 
 
-def test_heuristic_pins_ordered_enum():
+def test_heuristic_skips_numeric_enum_without_customization():
     params = {
         Symbol("Order"): _enum("Order", 0, 2, [("1", 0), ("2", 1), ("3", 2)]),
     }
     slots = _window(params)._heuristic_slots()
     symbols = [s.symbol for s in slots]
-    assert Symbol("Order") in symbols
+    assert Symbol("Order") not in symbols
 
 
-def test_heuristic_pins_contiguous_word_label_enum():
-    # A contiguous ramp pins even with word labels; the ring shows the label.
-    params = {
-        Symbol("mode"): _enum("mode", 0, 2, [("Bypass", 0), ("Warm", 1), ("Bright", 2)]),
-    }
-    (slot,) = _window(params)._heuristic_slots()
-    assert slot.symbol == Symbol("mode")
-    assert slot.display_fn is not None
-    assert slot.display_fn(1.0) == ("Warm", "")
+def test_heuristic_skips_contiguous_word_label_enum():
+    params = {Symbol("mode"): _enum("mode", 0, 2, [("Bypass", 0), ("Warm", 1), ("Bright", 2)])}
+    assert _window(params)._heuristic_slots() == []
 
 
 def test_heuristic_skips_categorical_enum():
@@ -92,7 +83,12 @@ def test_heuristic_skips_categorical_enum():
 
 def test_pinned_ordered_enum_shows_scalepoint_label():
     params = {Symbol("Order"): _enum("Order", 0, 2, [("1", 0), ("2", 1), ("3", 2)])}
-    (slot,) = _window(params)._heuristic_slots()
+    window = _window(params)
+    window.plugin.uri = "http://moddevices.com/plugins/mod-devel/LowPassFilter"
+    from plugins.customization import lookup
+
+    window.plugin.customization = lookup(window.plugin.uri)
+    (slot,) = window.build_slots()
     assert slot.display_fn is not None
     assert slot.display_fn(0.0) == ("1", "")
     assert slot.display_fn(2.0) == ("3", "")
@@ -100,8 +96,14 @@ def test_pinned_ordered_enum_shows_scalepoint_label():
 
 # ── toggles ────────────────────────────────────────────────────────────────
 
+
 def _toggle(symbol: str) -> Parameter:
-    info: PortInfo = {"symbol": symbol, "shortName": symbol, "ranges": {"minimum": 0.0, "maximum": 1.0}, "properties": ["toggled"]}
+    info: PortInfo = {
+        "symbol": symbol,
+        "shortName": symbol,
+        "ranges": {"minimum": 0.0, "maximum": 1.0},
+        "properties": ["toggled"],
+    }
     return Parameter(info, 0.0, None, "P")
 
 
@@ -119,4 +121,5 @@ def test_pinned_toggle_shows_on_off():
 
 def test_toggle_ring_is_ms_green():
     from uilib.misc import _UNIT_COLORS, color_for_param
+
     assert color_for_param(_toggle("boost")) == _UNIT_COLORS["ms"]

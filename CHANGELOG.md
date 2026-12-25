@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Mute is gone: leave Out1 unplugged to capture in silence.
 - NAM Capture stops if the audio drops out during a take, instead of saving a damaged file.
 - Cancelling a NAM capture stops at once and no longer leaves a partial file in Audio Recordings.
+- Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
+- Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
+- Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
+- Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
+- Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
