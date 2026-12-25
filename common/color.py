@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 ColorRGB = tuple[int, int, int]
 
 SELECT_COLOR: ColorRGB = (255, 255, 0)
+REC_COLOR: ColorRGB = (255, 0, 0)
 
 # ── Plugin category colors ─────────────────────────────────────────────
 # Two distinct maps for two distinct surfaces. The accent map drives the

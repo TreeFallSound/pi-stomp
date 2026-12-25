@@ -92,6 +92,8 @@ from modalapi.ws_protocol import (
     PedalSnapshotMessage,
     PluginBypassMessage,
     TransportMessage,
+    RecordingStateMessage,
+    RecordingErrorMessage,
     AddPluginMessage,
     PatchSetMessage,
     RemovePluginMessage,
@@ -215,6 +217,7 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
+        self.recording = False
         self._user_files = UserFileLister(self.root_uri)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
@@ -248,6 +251,7 @@ class Modhandler(Handler):
             "toggle_tap_tempo_enable": self.toggle_tap_tempo_enable,
             "toggle_tuner_enable": self.toggle_tuner_enable,
             "toggle_metronome_enable": self.metronome.toggle,
+            "toggle_recording": self.toggle_recording,
             "next_pedalboard": self.next_pedalboard,
             "previous_pedalboard": self.previous_pedalboard,
         }
@@ -644,6 +648,20 @@ class Modhandler(Handler):
     def poll_indicators(self):
         if self.hardware:
             self.hardware.poll_indicators()
+        if self._lcd is not None:
+            self.lcd.refresh_footswitch_leds()
+
+    def _apply_recording_state(self, recording: bool) -> None:
+        self.recording = recording
+        if self._hardware is None:
+            return
+        now = time.monotonic()
+        for fs in self.hardware.footswitches:
+            if fs.recording_overlay is not None:
+                fs.recording_overlay.set_state(recording, now)
+        if self._lcd is not None:
+            self.lcd.update_footswitches()
+            self.lcd.refresh_footswitch_leds()
 
     def poll_wifi(self):
         self.wifi_manager.poll()
@@ -943,6 +961,12 @@ class Modhandler(Handler):
                 self.current.pedalboard.remove_connection(msg.port_from, msg.port_to)
                 logging.info(f"WebSocket: Disconnected {msg.port_from} -> {msg.port_to}")
                 self.lcd.draw_main_panel()
+
+        elif isinstance(msg, RecordingStateMessage):
+            self._apply_recording_state(msg.recording)
+
+        elif isinstance(msg, RecordingErrorMessage):
+            logging.warning("mod-ui refused recording command: %s", msg.reason)
 
         elif isinstance(msg, TransportMessage):
             new_sync = SyncMode.parse(msg.sync_mode)
@@ -1246,8 +1270,16 @@ class Modhandler(Handler):
                         self._apply_patch(plugin, msg)
             self._pending_dump_patch.clear()
 
+        had_recording_modal = any(fs.recording_overlay is not None for fs in self.hardware.footswitches)
         pedalboard_config = config.resolve(self.hardware.default_cfg, pedalboard.bundle)
         self.hardware.reinit(pedalboard_config)
+        has_recording_modal = any(fs.recording_overlay is not None for fs in self.hardware.footswitches)
+        if self.recording and had_recording_modal and not has_recording_modal:
+            self.ws_bridge.send_recording_stop()
+        now = time.monotonic()
+        for fs in self.hardware.footswitches:
+            if fs.recording_overlay is not None:
+                fs.recording_overlay.set_state(self.recording, now)
 
         # Initialize the data and draw on LCD
         self.bind_current_pedalboard()
@@ -2000,6 +2032,14 @@ class Modhandler(Handler):
     def toggle_tap_tempo_enable(self, *argv):
         self.hardware.toggle_tap_tempo_enable(self.get_bpm())
         self.lcd.update_footswitches()
+
+    def toggle_recording(self, *argv):
+        if self.recording:
+            sent = self.ws_bridge.send_recording_stop()
+        else:
+            sent = self.ws_bridge.send_recording_start()
+        if not sent:
+            logging.warning("Recording toggle ignored: mod-ui WebSocket is not connected")
 
     def set_tuner_source_factory(self, factory: TunerSourceFactory) -> None:
         """Override tuner audio source with an in-process factory (for tests/emulator)."""

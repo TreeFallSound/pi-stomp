@@ -322,6 +322,22 @@ class AsyncWebSocketBridge:
         self._worker.notify()
         return True
 
+    def send_recording_start(self) -> bool:
+        """Ask mod-ui to start a session recording. Returns False when disconnected."""
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait("recording-start")
+        self._worker.notify()
+        return True
+
+    def send_recording_stop(self) -> bool:
+        """Ask mod-ui to stop a session recording. Returns False when disconnected."""
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait("recording-stop")
+        self._worker.notify()
+        return True
+
     def send_parameter(self, instance_id: str, symbol: Symbol, value: float) -> bool:
         """Queue a parameter update. instance_id should be canonical (no leading slash).
         Returns False if there is no connection to send it over."""
