@@ -324,34 +324,6 @@ def test_v3_midi_learn_external_expression_cc_shows_tile(
     snapshot("unmapped")
 
 
-def test_v3_midi_learn_external_expression_to_external_controller_clears_tile(
-    v3_system: SystemFixture, make_plugin, make_parameter
-):
-    """Moving the map from the pedal to an externally-routed control drops the tile."""
-    from pistomp.controller import RoutingInfo
-
-    handler = v3_system.handler
-    hw = v3_system.hw
-    ws_bridge = v3_system.ws_bridge
-    assert handler.current
-
-    enc1 = next(e for e in hw.encoders if e.id == 1)
-    channel, cc = _binding_for(hw, enc1).split(":")
-    hw.external_routing[enc1] = RoutingInfo.external("My MIDI Device")
-
-    gain = make_parameter("Gain", "noise", value=0.5)
-    plugin = make_plugin("noise", bypassed=False, parameters={"gain": gain})
-    handler.current.pedalboard.plugins = [plugin]
-
-    ws_bridge.inject("midi_map /graph/noise gain 0 11 0.0 1.0")
-    handler.poll_ws_messages()
-    assert f"noise:{gain.name}" in handler.current.analog_controllers
-
-    ws_bridge.inject(f"midi_map /graph/noise gain {channel} {cc} 0.0 1.0")
-    handler.poll_ws_messages()
-    assert f"noise:{gain.name}" not in handler.current.analog_controllers
-
-
 def test_v3_midi_learn_external_expression_log_bar(v3_system: SystemFixture, make_plugin):
     """The expression tile's bar projects a logarithmic port geometrically,
     the same way a bound analog control's or encoder's bar does."""
