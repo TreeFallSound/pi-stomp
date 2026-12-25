@@ -59,6 +59,7 @@ class PinnedParam:
     # value -> (value_text, unit_text); unit "" ⇒ single centred line, non-empty
     # ⇒ unit stacked on a second line (same contract as arc_dial.DialFormatter).
     display_fn: Callable[[float], tuple[str, str]] | None = None
+    allow_enum: bool = False
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,8 @@ class PluginCustomization:
     display_name_fn: Callable[[Plugin], str | None] | None = field(default=None, compare=False, hash=False)
     subtitle_fn: Callable[[Plugin], str | None] | None = field(default=None, compare=False, hash=False)
     intercept_shortpress: bool = False
+    # Replaces the category mod-ui reports; colors, dialog tint and LEDs follow it.
+    category: str | None = None
     tile_active_color: tuple[int, int, int] | None = None
     tile_border: RectBorder | None = None
     extra_data: PluginExtraData | None = None
@@ -79,6 +82,13 @@ class PluginCustomization:
     # Arc-ring slots pinned to the top of the parameter window. When set, these
     # replace the heuristic (first N continuous params). None = use heuristic.
     pinned_params: tuple[PinnedParam, ...] | None = None
+
+    # Generic menu presentation overrides, keyed by LV2 port symbol.
+    param_labels: dict[Symbol, str] = field(default_factory=dict, compare=False, hash=False)
+    param_display_fns: dict[Symbol, Callable[[float], tuple[str, str]]] = field(
+        default_factory=dict, compare=False, hash=False
+    )
+    param_choice_fns: dict[Symbol, Callable[[str], str]] = field(default_factory=dict, compare=False, hash=False)
 
     # Redundant ports the UI must never paint: author-rolled bypass/enable ports
     # carrying no LV2 metadata to catch them. `common.parameter.is_hidden_port`
