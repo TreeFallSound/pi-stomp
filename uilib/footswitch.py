@@ -51,7 +51,6 @@ LABEL_TOP = DOT_TOP + DOT_DIAMETER + 1  # 17
 
 # Letter badge: same size and y position as a bound dot.
 BADGE_RADIUS = DOT_RADIUS
-BADGE_DIAMETER = 2 * BADGE_RADIUS
 BADGE_CENTER_Y = DOT_TOP + DOT_RADIUS
 
 # Font threshold: below this slot width the label won't fit at 18pt, so

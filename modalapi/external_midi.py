@@ -64,25 +64,6 @@ class ExternalMidiManager:
         self.send_delay_ms = cfg.get("send_delay_ms", 10)
         self.messages = dict(cfg.get("messages", {}))
 
-    def update_config(self, cfg: ExternalMidiConfig | None) -> None:
-        """Update configuration incrementally; only fields present are updated."""
-        if cfg is None:
-            return
-
-        if "enabled" in cfg:
-            self.enabled = cfg["enabled"]
-            if self.enabled:
-                logging.debug("External MIDI enabled")
-            else:
-                logging.debug("External MIDI disabled")
-
-        if "send_delay_ms" in cfg:
-            self.send_delay_ms = cfg["send_delay_ms"]
-
-        if "messages" in cfg:
-            # Merge messages at port level (replace entire message list per port)
-            self.messages.update(cfg["messages"])
-
     def _get_available_ports(self) -> list[str]:
         try:
             temp_out = rtmidi.MidiOut()

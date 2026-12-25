@@ -5,7 +5,7 @@ The LCD (CE0, Blinka) and the MCP3008 (CE1, raw spidev @1MHz) sit on the same
 SPI master. Today they never overlap: poll_lcd_updates() and poll_controls()
 both run on the UI thread, so the kernel sees one transfer at a time.
 
-Moving the LCD push to a worker thread (docs/spi_lcd_timing_pi5.md) would remove
+Moving the LCD push to a worker thread would remove
 a 19-25ms UI-thread stall -- but only if it doesn't simply relocate that stall
 into poll_controls(). With spidev.bufsiz=163840 a full frame is ONE kernel SPI
 message, and the spi core serializes messages per master: an ADC read issued

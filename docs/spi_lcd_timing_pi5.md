@@ -121,43 +121,6 @@ The gain is ~1.5 ms — modest given the 25 ms wire time dominates.
 
 ---
 
-## Making the transfer async
-
-The ~25–26 ms that `write()` blocks Python is the dominant cost for the poll loop.  Wire time is hardware-fixed, but it can be hidden by decoupling the LCD push from the main thread.
-
-This section applies equally to the Pi 3A+.
-
-### Background thread
-
-Wrap `LcdIli9341.update()` in a daemon thread.  The poll loop calls a non-blocking submit; if the previous transfer is still in progress it drops the frame.
-
-```
-poll loop (10 ms cadence)
-  → submit_frame(surface, clip)           # non-blocking
-      if lock.locked(): return            # drop frame
-      Thread(target=_do_update).start()
-
-_do_update()                              # runs on worker thread
-  lock.acquire()
-  SDL 565 convert-blit (~0.3 ms)         # no rot90: panel is landscape-native
-  os.write(spidev_fd, data)              # blocks ~25 ms on worker thread
-  lock.release()
-```
-
-`LcdIli9341` already has `self.lock`; the only change is moving the `update()` body onto a thread and making the call-site non-blocking.
-
-**What changes:**
-
-| Metric | Before | After |
-|--------|--------|-------|
-| Poll loop blocked per frame | ~25 ms | ~0 ms (lock check only) |
-| Wall-clock frame latency | ~25 ms | ~25 ms (unchanged — same hardware) |
-| Visible tearing risk | None (sequential) | Low — drop-frame policy means LCD always shows a complete frame |
-| Kernel / boot changes | None | None |
-| Partial update (`box=`) | Works as-is | Works as-is |
-
----
-
 ## Shared bus: LCD and ADC interaction
 
 Both the ILI9341 (CE0) and MCP3008 (CE1) share `rp1_spi0`.  The DW SSI driver reconfigures BAUDR per-transfer per chip-select, so the two devices run at their own speeds without interfering:

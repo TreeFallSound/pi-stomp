@@ -29,8 +29,11 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/59/71/b200a30082261d5fd5213d9078bacc433cd2b1a0d56ef82c0e11b11441a9/adafruit_blinka_raspberry_pi5_neopixel-1.0.0rc2.tar.gz", hash = "sha256:1faa48461020ba7e55a0b6f0b4e8dc4cd048571c118a7ed2710a9de33f90cbeb", size = 54592, upload-time = "2025-01-23T14:02:22.611Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0d/63/8208062a274e3a7b7f1b39ac7c94382125849f9ae93c4198c37acecaa616/Adafruit_Blinka_Raspberry_Pi5_Neopixel-1.0.0rc2-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:0b6ddcfcda2f64231913328b17190e4ed65b65ad459c9a6e9a698e77761663c2", size = 79765, upload-time = "2025-01-23T14:02:13.625Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/f5/66f00ded0a49506a4132dc618eda773b09cccbbc47099e99f66cdf6ad06d/Adafruit_Blinka_Raspberry_Pi5_Neopixel-1.0.0rc2-cp311-cp311-manylinux_2_24_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:9f9fad9aa23c90e73779f857dd9f6c1a920f7f32865ee269394b8fc2ef8ffd0c", size = 72223, upload-time = "2025-01-23T14:02:15.208Z" },
     { url = "https://files.pythonhosted.org/packages/3b/a9/7e0bfaf6487d109ac2e124ed435e402f2a1bdaba4bb3541603b7dbe50b8b/Adafruit_Blinka_Raspberry_Pi5_Neopixel-1.0.0rc2-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:734b10ea60940caa40398f80699261a4b5606e1829595d99a2dcff7c2b739e60", size = 79856, upload-time = "2025-01-23T14:02:16.257Z" },
+    { url = "https://files.pythonhosted.org/packages/60/e0/8d9ef24c35d966edae08171014ebfc537d0eb7a9b6f8482462d495310d85/Adafruit_Blinka_Raspberry_Pi5_Neopixel-1.0.0rc2-cp312-cp312-manylinux_2_24_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:cea6ae40ba8b250a80c48065d440b93916282858748ddd9b00a77f5de250b2ed", size = 71221, upload-time = "2025-01-23T14:02:17.917Z" },
     { url = "https://files.pythonhosted.org/packages/a1/d4/e637b0ac2a84b0b71fb4cd2fd7c54c0706f1b9a1ae9a029e666edd306fea/Adafruit_Blinka_Raspberry_Pi5_Neopixel-1.0.0rc2-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:eacec8eb4ce6cd3f10073668dca8549b93bf0b57831cc0e350d2e9de594c7967", size = 80786, upload-time = "2025-01-23T14:02:19.471Z" },
+    { url = "https://files.pythonhosted.org/packages/15/d9/b86c4d9a0679feb7f7b72362ac48248ba5cf5d1a3154faa8b72ecc642e28/Adafruit_Blinka_Raspberry_Pi5_Neopixel-1.0.0rc2-cp313-cp313-manylinux_2_24_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:cb10e650a4bf8cc5e2a154d0c1fc23a92ce2a6e308c6c3187ec98cb7e48e529c", size = 71170, upload-time = "2025-01-23T14:02:21.046Z" },
 ]
 
 [[package]]
@@ -56,19 +59,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/bc/82/69ca5ef604b0513a5f85a583d255b2d0c48042592842dfbc955b610cf3b6/adafruit_circuitpython_connectionmanager-3.1.6.tar.gz", hash = "sha256:daa41f7675533fbb451c0f522c894911dd003f67b26f0e7be832f2e240ba28b4", size = 33798, upload-time = "2025-10-20T20:38:47.369Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6e/9e/174bff10a4ff6f74973ee6da43e7b715b07e34426cf4e71d625a7f96e1e5/adafruit_circuitpython_connectionmanager-3.1.6-py3-none-any.whl", hash = "sha256:83c7eafa294fc6e889076d1ba8a7ff902e29d062977d3602078b1594868b7042", size = 7768, upload-time = "2025-10-20T20:38:45.959Z" },
-]
-
-[[package]]
-name = "adafruit-circuitpython-mcp3xxx"
-version = "1.4.22"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "adafruit-blinka" },
-    { name = "adafruit-circuitpython-busdevice" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/37/1a/7b854b6a8e1b1d7b32f6ff584119c5e8bf565403d5c0ca0e5e3143b068f2/adafruit_circuitpython_mcp3xxx-1.4.22.tar.gz", hash = "sha256:a8cc688b836063912ea3b2459029fd843fb189f985d3487c5a760593172d9bbb", size = 25211, upload-time = "2025-10-20T18:36:53.233Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e4/67/4f51da8db5bf847ecf0a8764ff3ceb3f8c801ed427bb4d69377fe2862172/adafruit_circuitpython_mcp3xxx-1.4.22-py3-none-any.whl", hash = "sha256:2a93a250411d942fb32cf299054b1cc647a38f493bf0ea704567a544a068c808", size = 9679, upload-time = "2025-10-20T18:36:52.475Z" },
 ]
 
 [[package]]
@@ -174,15 +164,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/68/36/29b7b896e83e195fac6d64ccff95c0f24a18ee86e7437a22e60e0331d90a/binho-host-adapter-0.1.6.tar.gz", hash = "sha256:1e6da7a84e208c13b5f489066f05774bff1d593d0f5bf1ca149c2b8e83eae856", size = 10068, upload-time = "2020-06-04T19:38:11.789Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7b/6b/0f13486003aea3eb349c2946b7ec9753e7558b78e35d22c938062a96959c/binho_host_adapter-0.1.6-py3-none-any.whl", hash = "sha256:f71ca176c1e2fc1a5dce128beb286da217555c6c7c805f2ed282a6f3507ec277", size = 10540, upload-time = "2020-06-04T19:38:10.612Z" },
-]
-
-[[package]]
-name = "cap1xxx"
-version = "0.1.4"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/05/5c/a35e94423c6db150645afe54b8cbcabb618ffc9dd120906e45993be10348/Cap1xxx-0.1.4.tar.gz", hash = "sha256:31a326ebc26e670167c8ad25dfca3376e0a53ebfce94b06edd2594afec50ea9e", size = 8793, upload-time = "2021-11-09T12:55:27.747Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b9/c6/5cebf75ed95358c75f989c67be99263a305d46da827c5f3c1fa54a1ed9d0/Cap1xxx-0.1.4-py3-none-any.whl", hash = "sha256:ddebfc784ffb42a5b2c173e1a6e814fe011da76db92047d328df153644287969", size = 8203, upload-time = "2021-11-09T12:55:26.575Z" },
 ]
 
 [[package]]
@@ -550,19 +531,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/b4/40/cc11f378b561a67bea850ab50063366a0d1dd3f6d0a30ce0f874b0ad5664/fonttools-4.61.1-cp314-cp314t-win32.whl", hash = "sha256:aed04cabe26f30c1647ef0e8fbb207516fd40fe9472e9439695f5c6998e60ac5", size = 2335377, upload-time = "2025-12-12T17:31:16.49Z" },
     { url = "https://files.pythonhosted.org/packages/e4/ff/c9a2b66b39f8628531ea58b320d66d951267c98c6a38684daa8f50fb02f8/fonttools-4.61.1-cp314-cp314t-win_amd64.whl", hash = "sha256:2180f14c141d2f0f3da43f3a81bc8aa4684860f6b0e6f9e165a4831f24e6a23b", size = 2400613, upload-time = "2025-12-12T17:31:18.769Z" },
     { url = "https://files.pythonhosted.org/packages/c7/4e/ce75a57ff3aebf6fc1f4e9d508b8e5810618a33d900ad6c19eb30b290b97/fonttools-4.61.1-py3-none-any.whl", hash = "sha256:17d2bf5d541add43822bcf0c43d7d847b160c9bb01d15d5007d84e2217aaa371", size = 1148996, upload-time = "2025-12-12T17:31:21.03Z" },
-]
-
-[[package]]
-name = "gfxhat"
-version = "0.0.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "cap1xxx" },
-    { name = "sn3218" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/48/ca/4ffef1e20a9235516df9e79feb1af7f6c613a32816119b056aaf980adb71/gfxhat-0.0.1.tar.gz", hash = "sha256:60aa0f576ffc54277eda772b914b2047e062210337a3b1299e1ae829b200af48", size = 240181, upload-time = "2018-08-23T14:39:54.395Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a5/29/c04d56b51e7aad72671a72247459d3e05fff9a7c827a7cebcb2af35e1c94/gfxhat-0.0.1-py3-none-any.whl", hash = "sha256:973aefcdafa903c8bcbeb53a0771718e735e6a497eb9d6c2bb15d712c8885a18", size = 240576, upload-time = "2018-08-23T14:39:52.159Z" },
 ]
 
 [[package]]
@@ -949,11 +917,11 @@ dependencies = [
     { name = "msgspec" },
     { name = "numpy" },
     { name = "pillow" },
-    { name = "pyalsaaudio", marker = "sys_platform == 'linux'" },
     { name = "pygame-ce" },
     { name = "python-rtmidi" },
     { name = "pyyaml" },
     { name = "qrcode" },
+    { name = "typing-extensions" },
     { name = "uvloop" },
     { name = "websockets" },
 ]
@@ -961,10 +929,8 @@ dependencies = [
 [package.optional-dependencies]
 hardware = [
     { name = "adafruit-blinka-raspberry-pi5-neopixel", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
-    { name = "adafruit-circuitpython-mcp3xxx" },
     { name = "adafruit-circuitpython-neopixel" },
     { name = "adafruit-circuitpython-rgb-display" },
-    { name = "gfxhat", marker = "sys_platform == 'linux'" },
     { name = "lgpio", marker = "sys_platform == 'linux'" },
     { name = "matplotlib" },
     { name = "rpi-lgpio", marker = "sys_platform == 'linux'" },
@@ -981,17 +947,14 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "soundfile" },
-    { name = "typing-extensions" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "adafruit-blinka-raspberry-pi5-neopixel", marker = "platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'hardware'", specifier = ">=1.0.0rc2" },
-    { name = "adafruit-circuitpython-mcp3xxx", marker = "extra == 'hardware'", specifier = ">=1.4" },
     { name = "adafruit-circuitpython-neopixel", marker = "extra == 'hardware'", specifier = ">=6.3" },
     { name = "adafruit-circuitpython-rgb-display", marker = "extra == 'hardware'", specifier = "==3.14.3" },
     { name = "dbus-fast", specifier = ">=5.0" },
-    { name = "gfxhat", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=0.0.1" },
     { name = "gpiozero", marker = "sys_platform == 'linux'", specifier = ">=2.0" },
     { name = "jack-client", specifier = "==0.5.5" },
     { name = "lgpio", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=0.2" },
@@ -999,7 +962,6 @@ requires-dist = [
     { name = "msgspec", specifier = ">=0.21.1" },
     { name = "numpy", specifier = ">=2.4" },
     { name = "pillow", specifier = ">=9.4" },
-    { name = "pyalsaaudio", marker = "sys_platform == 'linux'", specifier = ">=0.9" },
     { name = "pygame-ce", specifier = ">=2.5.7" },
     { name = "python-rtmidi", specifier = ">=1.4" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -1007,6 +969,7 @@ requires-dist = [
     { name = "rpi-lgpio", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=0.4" },
     { name = "rpi-ws281x", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=5.0" },
     { name = "spidev", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=3.0" },
+    { name = "typing-extensions", specifier = ">=4.15.0" },
     { name = "uvloop", specifier = ">=0.19.0" },
     { name = "websockets", specifier = ">=15.0.1" },
 ]
@@ -1021,7 +984,6 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.0.0" },
     { name = "ruff", specifier = ">=0.1.0" },
     { name = "soundfile", specifier = ">=0.12" },
-    { name = "typing-extensions", specifier = ">=4.15.0" },
 ]
 
 [[package]]
@@ -1117,12 +1079,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/f9/e2/3e91f31a7d2b083fe
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/20/4d324d65cc6d9205fabedc306948156824eb9f0ee1633355a8f7ec5c66bf/pluggy-1.6.0-py3-none-any.whl", hash = "sha256:e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746", size = 20538, upload-time = "2025-05-15T12:30:06.134Z" },
 ]
-
-[[package]]
-name = "pyalsaaudio"
-version = "0.11.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/21/a6/3d833079b030d449345e35ce0e2874e330d3612135734f07b9ceace25bcf/pyalsaaudio-0.11.0.tar.gz", hash = "sha256:a78a9dca33524b2c9064b34e21f5ab874272313cf324a9a77592f396a5e0fddc", size = 311152, upload-time = "2024-05-30T21:35:57.928Z" }
 
 [[package]]
 name = "pycparser"
@@ -1543,27 +1499,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz", hash = "sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81", size = 34031, upload-time = "2024-12-04T17:35:28.174Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
-]
-
-[[package]]
-name = "smbus2"
-version = "0.6.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4e/36/afafd43770caae69f04e21402552a8f94a072def46a002fab9357f4852ce/smbus2-0.6.0.tar.gz", hash = "sha256:9b5ff1e998e114730f9dfe0c4babbef06c92468cfb61eaa684e30f225661b95b", size = 17403, upload-time = "2025-12-20T09:02:52.017Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a5/cf/2e1d6805da6f9c9b3a4358076ff2e072d828ba7fed124edc1b729e210c55/smbus2-0.6.0-py2.py3-none-any.whl", hash = "sha256:03d83d2a9a4afc5ddca0698ccabf101cb3de52bc5aefd7b76778ffb27ff654e0", size = 11849, upload-time = "2025-12-20T09:02:51.219Z" },
-]
-
-[[package]]
-name = "sn3218"
-version = "3.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "smbus2" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/8c/52/a1193f17528aad6a1183f73adf5753294e5aa2be57aa3d69eb2706b0dbcc/sn3218-3.0.0.tar.gz", hash = "sha256:1796e534efc395657600f42f4222d14d7f13b98be19ee506316e49ef664e2946", size = 10284, upload-time = "2024-02-15T12:38:27.523Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/4a/ef93284eb47608162abfe682e254f1d50c940bfcb9929d56fb1b0bcd26c4/sn3218-3.0.0-py3-none-any.whl", hash = "sha256:5b5f0ee1c24bf22a3fe3d09de5b9b0620732b6e68f7acf30a7bd1381e45b28d2", size = 6553, upload-time = "2024-02-15T12:38:25.909Z" },
 ]
 
 [[package]]

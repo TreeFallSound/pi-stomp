@@ -194,10 +194,6 @@ def fmt_hz(value: float) -> tuple[str, str]:
     return f"{value:.0f}", "Hz"
 
 
-def fmt_db(value: float) -> str:
-    return f"{value:+.0f}dB"
-
-
 @lru_cache(maxsize=1024)
 def get_text_bbox(text_string, font):
     """Return (x0, y0, x1, y1) of `text_string`'s ink, matching PIL's

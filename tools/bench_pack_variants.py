@@ -14,7 +14,7 @@ for the SDL path:
 
   RGBA source — blitting this into a 565 surface hits SDL's per-pixel
   *alpha-blending* blitter, not a format convert, and is ~7x slower than the
-  opaque blit. This is why the root must stay opaque; see CLAUDE.md "Traps".
+  opaque blit. This is why the root must stay opaque; see uilib/README.md "Surface formats".
 
 SDL output is native little-endian; the ILI9341 wants high byte first, so the
 byteswap is part of the measured cost, not an optimisation to factor out.
@@ -115,7 +115,7 @@ def _stage_565(w: int, h: int) -> pygame.Surface:
     """Preallocated RGB565 staging surface, as the driver would hold."""
     s = _staging.get((w, h))
     if s is None:
-        # masks spelled out — never a bare Surface. See CLAUDE.md "Traps".
+        # masks spelled out — never a bare Surface. See uilib/README.md "Surface formats".
         s = pygame.Surface((w, h), depth=16, masks=(0xF800, 0x07E0, 0x001F, 0))
         _staging[(w, h)] = s
     return s

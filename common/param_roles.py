@@ -17,8 +17,7 @@
 
 """Parameter role classification: a per-symbol tag supplementing the LV2
 port's ground truth (name/range/type) with which symbol a tweak encoder
-should resolve off the current selection. Plugin customizations declare a
-port's role (`PluginCustomization.param_roles`); GENERIC is the fallback.
+should resolve off the current selection. GENERIC is the fallback.
 
 The role drives ``Selectable.symbol_for(role)`` — e.g. an EQ band selection
 returns a different symbol per role (gain/freq/Q), a compressor arc returns

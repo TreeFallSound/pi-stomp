@@ -76,7 +76,7 @@ BG_BLACK = (0, 0, 0)
 FREQ_LABEL_COLOR = (110, 110, 110)
 
 # enc1 is always SelectionEditEffect here — badge lives in the readout, not
-# on any bar, since the dense 32px columns have no room for it (R4 §3a).
+# on any bar, since the dense 32px columns have no room for it.
 _BADGE_TWEAK1 = BadgeGlyph("1")
 _BADGE_GAP = 3
 

@@ -106,11 +106,6 @@ class TestHardwareMethods:
             r1.disable.assert_called_once()
             r2.disable.assert_called_once()
 
-    def test_current_toggle_state(self):
-        with _make_footswitch() as (fs, _sink):
-            fs.toggled = True
-            assert fs.current_toggle_state() is True
-
 
 class TestSetValue:
     @staticmethod

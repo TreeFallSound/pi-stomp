@@ -30,7 +30,6 @@ hwfile="$config_dir/hardware-descriptor.json"
 pb_dir="/home/pistomp/.pedalboards"
 
 template_dir="$HOME/pi-stomp/setup/config_templates"
-pistomp_orig_config_file="$template_dir/default_config_pistomp.yml"
 pistomp_core_config_file="$template_dir/default_config_3fs_2knob_exp.yml"
 pistomp_tre_config_file="$template_dir/default_config_pistomptre.yml"
 default_hwfile="$template_dir/default-hardware-descriptor.json"
@@ -56,12 +55,9 @@ elif awk "BEGIN {exit !($1 >= 2.0 )}"; then
       echo "Git checkout failed"
       exit 1
     fi
-elif awk "BEGIN {exit !($1 >= 1.0 )}"; then
-    cp $pistomp_orig_config_file $config_file
-    if ! git -C "$pb_dir" checkout v1; then
-      echo "Git checkout failed"
-      exit 1
-    fi
+else
+    echo "Unsupported version: $1"
+    exit 1
 fi
 
 sed -i "s/version: [0-9]\.*[0-9]*\.*[0-9]*/version: $1/" $config_file

@@ -75,11 +75,6 @@ class Box:
         return (x0,y0)
 
     @property
-    def botright(self):
-        x0,y0,x1,y1 = self.box
-        return (x1,y1)
-
-    @property
     def x0(self):
         return self.box[0]
     @x0.setter
@@ -108,15 +103,6 @@ class Box:
     def rect(self):
         """Return rectangle as a tuple"""
         return self.box
-
-    @property
-    def PIL_rect(self):
-        """Return rectangle as a tuple with botright coords minus 1
-           to account for PIL/Pillow bug in "rectangle" primitives.
-           Clamp so x1 >= x0 and y1 >= y0 (Pillow 10+ rejects degenerate rects).
-        """
-        x0, y0, x1, y1 = self.box
-        return (x0, y0, max(x0, x1 - 1), max(y0, y1 - 1))
 
     @staticmethod
     def xywh(x,y,w,h):
@@ -158,10 +144,6 @@ class Box:
                    b[1] - ref[1],
                    b[2] - ref[0],
                    b[3] - ref[1])
-
-    def get_offset(self, box):
-        """Returns the (x,y) offset between two boxes"""
-        return (box.box[0] - self.box[0], box.box[1] - self.box[1])
 
     def intersects(self, box):
         """Returns whether there is an intersection between the two rectangles"""
