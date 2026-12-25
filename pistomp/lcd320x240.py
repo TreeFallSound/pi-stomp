@@ -64,7 +64,7 @@ from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.footer import FooterButton
 from uilib.menu import row_label
-from uilib.misc import truncate_middle
+from uilib.misc import TextHAlign, truncate_middle
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
@@ -891,7 +891,17 @@ class Lcd:
         if d is not None and d.parent is not None:
             return d
 
-        d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
+        if context.parameter.value_names:
+            d = ValueMenu(
+                context,
+                title=context.parameter.name,
+                width=270,
+                text_halign=TextHAlign.LEFT,
+                max_height=200,
+                auto_destroy=True,
+            )
+        else:
+            d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
         return d

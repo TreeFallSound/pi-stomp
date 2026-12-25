@@ -17,7 +17,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from enum import Enum
 from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING
 import json
@@ -127,6 +127,7 @@ class Parameter:
         binding: str | None,
         instance_id: str | None = None,
         binding_range: tuple[float, float] | None = None,
+        value_names: Mapping[int, str] | None = None,
     ):
         symbol = plugin_info.get("symbol")
         if not symbol:
@@ -159,6 +160,9 @@ class Parameter:
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
         self.type = Type.DEFAULT
         self.enum_values: list[ScalePoint] = []
+        # Labels for the LCD only. Unlike enum_values, they don't limit or order
+        # the values, and may have gaps.
+        self.value_names: Mapping[int, str] = value_names or {}
         # Logarithmic taper is independent of the discrete type: an integer
         # port can also be logarithmic (Degrade's Rate, Post Filter). The type
         # still drives step resolution (one notch per integer), but the graph
@@ -278,12 +282,17 @@ class Parameter:
     @property
     def has_choices(self) -> bool:
         """The player picks from a list, rather than sweeping a range."""
-        return self.type in (Type.ENUMERATION, Type.TOGGLED)
+        return self.type in (Type.ENUMERATION, Type.TOGGLED) or bool(self.value_names)
 
     def choices(self) -> list[tuple[str, float]]:
         if self.type is Type.TOGGLED:
             return [("On", 1), ("Off", 0)]
-        return self.get_enum_value_list()
+        if self.type is Type.ENUMERATION:
+            return self.get_enum_value_list()
+        return [
+            (f"{v} {self.value_names.get(v, '')}".rstrip(), v)
+            for v in range(round(self.minimum), round(self.maximum) + 1)
+        ]
 
     def is_ordered_enum(self) -> bool:
         """An enumeration that reads as a magnitude rather than a categorical

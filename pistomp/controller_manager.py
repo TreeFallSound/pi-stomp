@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from common.contexts import (
@@ -49,8 +50,9 @@ from pistomp.config.model import (
 )
 from common.parameter import Parameter, PortInfo, Symbol, TTL_INTEGER
 from modalapi.external_midi import EXTERNAL_INSTANCE_ID
+from modalapi.patch_names import load_patch_names
 from pistomp.analogmidicontrol import AnalogMidiControl
-from pistomp.controller import AnalogDisplayInfo
+from pistomp.controller import AnalogDisplayInfo, Controller
 from pistomp.current import Current
 from pistomp.encoder_controller import ENCODER_FALLBACK_DEFAULT, EncoderController
 from pistomp.footswitch import Footswitch
@@ -63,8 +65,9 @@ class ControllerManager:
     """Build the runtime bindings of the active pedalboard: the per-pedalboard
     config over the base config."""
 
-    def __init__(self, hardware: "Hardware"):
+    def __init__(self, hardware: "Hardware", patch_names_dir: Path):
         self._hw = hardware
+        self._patch_names_dir = patch_names_dir
         self.effective_table = ContextStack(layers=[])
         self._binding_revision = 0
 
@@ -186,16 +189,11 @@ class ControllerManager:
                         ),
                     )
                 else:
-                    ext_info = PortInfo(
-                        name=f"{port_name} CC{controller.midi_CC}",
-                        symbol=Symbol(f"external_{controller.midi_CC}"),
-                        ranges={"minimum": 0, "maximum": 127},
-                        properties=[TTL_INTEGER],
-                    )
-                    current.bind(
-                        controller,
-                        Parameter(ext_info, ENCODER_FALLBACK_DEFAULT, key, EXTERNAL_INSTANCE_ID),
-                    )
+                    param = current.external_parameters.get(controller)
+                    if param is None:
+                        param = self._external_parameter(controller, port_name, key)
+                        current.external_parameters[controller] = param
+                    current.bind(controller, param)
 
             pedalboard_layer.add(
                 BindingDecl(
@@ -227,6 +225,26 @@ class ControllerManager:
                 "category": "External",
             }
             current.analog_controllers[key] = entry
+
+    def _external_parameter(self, controller: Controller, port_name: str | None, key: str) -> Parameter:
+        """A parameter whose value is the CC value that the device receives."""
+        minimum, maximum = 0, 127
+        value = ENCODER_FALLBACK_DEFAULT
+        value_names: dict[int, str] = {}
+        binding = self._hw.encoder_binding(controller) if isinstance(controller, EncoderController) else None
+        if binding is not None:
+            if binding.midi_range is not None:
+                minimum, maximum = binding.midi_range
+                value = minimum
+            if binding.patch_name is not None:
+                value_names = load_patch_names(self._patch_names_dir / binding.patch_name)
+        info = PortInfo(
+            name=f"{port_name} CC{controller.midi_CC}",
+            symbol=Symbol(f"external_{controller.midi_CC}"),
+            ranges={"minimum": minimum, "maximum": maximum},
+            properties=[TTL_INTEGER],
+        )
+        return Parameter(info, value, key, EXTERNAL_INSTANCE_ID, value_names=value_names)
 
     def _bind_encoder_longpress(self, pedalboard_layer: ContextLayer) -> None:
         """Encoders with a configured longpress callback get a LONGPRESS row keyed

@@ -23,6 +23,7 @@ differently. UNSET does not cross this boundary.
 
 from __future__ import annotations
 
+import logging
 from typing import TypeVar
 
 from msgspec import UNSET, UnsetType
@@ -110,12 +111,22 @@ def _footswitch(entry: v1.FootswitchEntry, midi_channel: int) -> FootswitchBindi
 
 def _encoder(entry: v1.EncoderEntry, midi_channel: int) -> EncoderBinding:
     control_type = ControlType(_value(entry.type, ControlType.KNOB))
+    midi_port = _nullable(entry.midi_port)
+    midi_range = _nullable(entry.midi_range)
+    patch_name = _nullable(entry.patch_name)
+    # Checked here because a pedalboard can inherit the port from the base config.
+    if midi_port is None and (midi_range is not None or patch_name is not None):
+        logging.warning("config: encoder %d needs a midi_port to use midi_range or patch_name", entry.id)
+        midi_range = None
+        patch_name = None
     return EncoderBinding(
         id=entry.id,
         type=control_type,
         midi_CC=None if control_type is ControlType.VOLUME else _midi_cc(entry.midi_CC),
         midi_channel=_value(entry.midi_channel, midi_channel),
-        midi_port=_nullable(entry.midi_port),
+        midi_port=midi_port,
+        midi_range=midi_range,
+        patch_name=patch_name,
         longpress=_nullable(entry.longpress),
         disable=_value(entry.disable, False),
     )
