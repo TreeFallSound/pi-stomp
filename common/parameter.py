@@ -155,6 +155,7 @@ class Parameter:
         self._committed_observers: list[Callable[[Parameter], None]] = []
         self._value: float = float(value)
         self._confirmed: float = float(value)
+        # mod-ui's "channel:controller" mapping, whether or not a control of ours sends it.
         self.binding: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
         self.type = Type.DEFAULT

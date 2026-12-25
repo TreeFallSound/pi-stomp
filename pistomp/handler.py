@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -253,7 +252,6 @@ class Handler(InputSink):
             return
 
         is_unmapped = binding in ("-1:-1", "-1")
-        controller = None if is_unmapped else self.hardware.controllers.get(binding)
 
         # The range can change without the binding (re-address the same CC to a
         # different sub-range), so apply it before the binding-unchanged bail.
@@ -263,23 +261,9 @@ class Handler(InputSink):
         elif binding_range is not None:
             param.set_binding_range(binding_range)
 
-        # A CC with no physical control is a real external device's mapping: keep
-        # its range, but adopt no binding — there is nothing here to wire.
-        new_binding = binding if controller is not None else None
+        new_binding = None if is_unmapped else binding
         if param.binding == new_binding:
             return
-
-        # Externally-routed controls aren't bound to plugin parameters; board
-        # load ignores such bindings (_bind_plugin_parameters) and the live
-        # learn must agree, or the control's MidiCcEffect row shadows the
-        # learned row and commits emit raw values out the external port.
-        if controller is not None and self.hardware.is_external(controller):
-            logging.warning(
-                f"MIDI learn for {instance}:{param.name} names external controller "
-                f"{binding} (routed to {self.hardware.external_port_name(controller)}) - ignoring"
-            )
-            return
-
         param.binding = new_binding
         self._rebind_pedalboard()
 

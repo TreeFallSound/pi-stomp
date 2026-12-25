@@ -62,6 +62,7 @@ class AnalogDisplayInfo(TypedDict, total=False):
     type: ControlType | None  # KNOB, EXPRESSION, or VOLUME
     id: int | None  # Position on screen (0-based from left); None if unpositioned
     category: str | None
+    parameter: Parameter | None  # drives the meter when no control of ours backs the tile
     port_name: str | None  # External port name if routed externally
     midi_cc: int | None  # MIDI CC for external routing display
 

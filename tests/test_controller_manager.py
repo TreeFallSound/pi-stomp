@@ -111,6 +111,56 @@ def test_orphaned_ttl_binding_recorded_in_effective_table():
     assert orphaned[0].shadow_state == ShadowState.ORPHANED
 
 
+def _bind_orphan(binding: str, properties=None, symbol="gain", analog_controls=()):
+    info: PortInfo = {"shortName": symbol, "symbol": symbol, "ranges": {"minimum": 0, "maximum": 1}}
+    if properties:
+        info["properties"] = properties
+    param = Parameter(info, 0.5, binding, "nam")
+    plugin = Plugin("nam", {Symbol(symbol): param}, {}, "Simulator")
+
+    hw = MagicMock()
+    hw.controllers = {}
+    hw.encoders = []
+    hw.analog_controls = list(analog_controls)
+    hw.is_external.return_value = False
+
+    current = _make_current()
+    current.pedalboard.plugins = cast(list[Plugin], [plugin])
+    ControllerManager(hw).bind(current)
+    return current
+
+
+def test_orphaned_cc11_surfaces_as_expression_tile():
+    current = _bind_orphan("0:11")
+    entry = current.analog_controllers["nam:gain"]
+    assert entry.get("type") == ControlType.EXPRESSION
+    assert entry.get("id") == 0
+    assert entry.get("category") == "Simulator"
+    assert entry.get("parameter") is not None
+
+
+def test_orphaned_non_expression_cc_or_toggle_not_surfaced():
+    assert _bind_orphan("0:12").analog_controllers == {}
+    assert _bind_orphan("0:11", properties=["toggled"]).analog_controllers == {}
+    assert _bind_orphan("0:11", symbol=":bypass").analog_controllers == {}
+
+
+def test_orphaned_cc11_not_surfaced_when_expression_configured():
+    exp = MagicMock()
+    exp.type = ControlType.EXPRESSION
+    exp.disabled = False
+    exp.id = 1  # leaves slot 0 free, so only the EXPRESSION check can refuse
+    assert _bind_orphan("0:11", analog_controls=[exp]).analog_controllers == {}
+
+
+def test_orphaned_cc11_not_surfaced_when_slot_zero_taken():
+    knob = MagicMock()
+    knob.type = ControlType.KNOB
+    knob.disabled = False
+    knob.id = 0
+    assert _bind_orphan("0:11", analog_controls=[knob]).analog_controllers == {}
+
+
 def test_encoder_longpress_builds_callback_effect_row():
     """An encoder with a configured longpress produces a CallbackEffect
     LONGPRESS row in the PEDALBOARD layer."""
