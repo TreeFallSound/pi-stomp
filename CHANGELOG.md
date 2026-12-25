@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The tuner, metronome and compressor meter leave more of the Pi for your pedalboard, which matters most on a v2. On a Pi 3A+ the tuner uses 5% of a CPU core instead of 23%, and each takes less than 1 point of DSP load instead of up to 4.
 - The metronome costs nothing while it is off. It used to stay in the audio graph and hold 20 MB of memory. It now runs only while the click is on.
 - The tuner hears your guitar almost at once. On a Pi 3A+ it used to take over 3 seconds.
+- Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
+- Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
+- Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
+- Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
+- Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
