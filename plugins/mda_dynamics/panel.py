@@ -55,6 +55,7 @@ class MdaDynamicsPanel(CompressorPanel):
             (_MAK, db_format(plus_strip=True)),
             (_ATT, adaptive_ms_format()),
             (_REL, adaptive_ms_format()),
+            (_LIM, db_format()),
             (Symbol("gate_thr"), mda_gate_thr_format()),
             (Symbol("gate_att"), adaptive_ms_format()),
             (Symbol("gate_rel"), adaptive_ms_format()),

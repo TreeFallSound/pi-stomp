@@ -67,9 +67,10 @@ def from_normalized(position: float, minimum: float, maximum: float, logarithmic
 
 
 def format_float(value):
-    magnitude = abs(value)
-    if magnitude < 1:
-        return "%.2f" % value
-    if magnitude < 10:
-        return "%.1f" % value
-    return "%.0f" % value
+    if value < 10:
+        if value < 1:
+            return "%.2f" % value
+        else:
+            return "%.1f" % value
+    else:
+        return "%d" % value
