@@ -69,6 +69,8 @@ class PluginCustomization:
     display_name_fn: Callable[[Plugin], str | None] | None = field(default=None, compare=False, hash=False)
     subtitle_fn: Callable[[Plugin], str | None] | None = field(default=None, compare=False, hash=False)
     intercept_shortpress: bool = False
+    # Replaces the category mod-ui reports; colors, dialog tint and LEDs follow it.
+    category: str | None = None
     tile_active_color: tuple[int, int, int] | None = None
     tile_border: RectBorder | None = None
     extra_data: PluginExtraData | None = None

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
 - Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
 - Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
+- Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
