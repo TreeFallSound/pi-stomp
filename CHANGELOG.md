@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
 - Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
+- Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
+- Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
+- Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
+- Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
