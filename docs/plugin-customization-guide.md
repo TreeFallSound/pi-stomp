@@ -11,7 +11,7 @@ Every plugin customization is a point in a small space:
 | **Presentation** | Fullscreen vs compact card vs cosmetic-only | `FullscreenPluginPanel`, `PluginWindow`, or neither |
 | **Visualization** | How the plugin's state is drawn | Curve (parametric EQ), bars (graphic EQ), transfer graph + parameter rows (compressors), pinned arc rings (`ParameterWindow`), custom (Notes, NAM) |
 | **Encoder routing** | Which tweak encoder does what | Per-panel-family convention, see below |
-| **Tile chrome** | How the tile looks in the main grid | `tile_active_color`, `tile_border`, `display_name_fn`, `subtitle_fn` |
+| **Tile chrome** | How the tile looks in the main grid | `category`, `tile_active_color`, `tile_border`, `display_name_fn`, `subtitle_fn` |
 | **Extra data** | Per-instance state from `effect-N/` TTL | `extra_data_fn` → `PluginExtraData` subclass |
 
 A plugin can combine a panel with custom tile chrome (most EQs/compressors), or have only tile chrome with the real UI living elsewhere (NAM — panel opens from the system menu, not a tile long-press).
@@ -48,6 +48,7 @@ class PluginCustomization:
     display_name_fn: Callable[[Plugin], str | None] | None = None
     subtitle_fn: Callable[[Plugin], str | None] | None = None
     intercept_shortpress: bool = False
+    category: str | None = None                        # replaces mod-ui's category (colors, tint, LEDs)
     tile_active_color: tuple[int, int, int] | None = None
     tile_border: RectBorder | None = None
     extra_data: PluginExtraData | None = None

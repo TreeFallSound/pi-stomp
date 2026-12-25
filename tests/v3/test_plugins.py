@@ -11,6 +11,7 @@ import pytest
 import pistomp.switchstate as switchstate
 from pistomp.encoder_controller import EncoderController as Encoder
 from pistomp.footswitch import Footswitch
+from common.color import tile_color_for
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
 from common.parameter_editing import ParameterSteps
 from modalapi.plugin import Plugin
@@ -181,7 +182,7 @@ def test_v3_nam_plugin_uses_tri_color_tile(v3_system: SystemFixture, make_plugin
 
     nam_uri = NAM_URIS[0]
     nam_customization = lookup(nam_uri)
-    assert nam_customization.tile_active_color is not None
+    assert nam_customization.category == "NAM"
     assert nam_customization.tile_border is not None
     assert nam_customization.tile_border.top is not None
     assert nam_customization.tile_border.right is not None
@@ -199,7 +200,7 @@ def test_v3_nam_plugin_uses_tri_color_tile(v3_system: SystemFixture, make_plugin
     handler.lcd.draw_main_panel()
 
     widget = next(w for w in handler.lcd.w_plugins if w.object is plugin)
-    assert widget.bkgnd_color == nam_customization.tile_active_color, "active NAM body must be yellow"
+    assert widget.bkgnd_color == tile_color_for("NAM"), "active NAM body must be yellow"
     snapshot("active")
 
     handler.toggle_plugin_bypass(plugin)

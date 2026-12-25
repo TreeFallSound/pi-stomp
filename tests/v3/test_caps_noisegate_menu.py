@@ -29,6 +29,7 @@ from pistomp.controller import Controller
 from pistomp.footswitch import Footswitch
 from pistomp.input.event import EncoderEvent
 from plugins.customization import lookup
+from plugins.parameter_window import ParameterWindow
 from uilib.misc import InputEvent
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
@@ -163,10 +164,7 @@ def test_noisegate_menu_nav_to_mains(v3_system: SystemFixture, nav_handler, snap
 
 
 def test_parameter_window_scrolls_when_content_overflows(v3_system: SystemFixture, snapshot):
-    """A plugin with many params: 4 pinned rings + 8 list rows. The list
-    overflows the window; the last rows and the Back/Bypass/Reset row must be
-    reachable by scrolling, and a bound param must badge whether it renders as
-    a pinned ring or a list row."""
+    """Dials and rows scroll to the last param while the badged footer stays put."""
     handler = v3_system.handler
     hw = v3_system.hw
 
@@ -198,19 +196,35 @@ def test_parameter_window_scrolls_when_content_overflows(v3_system: SystemFixtur
     lcd.main_panel.sel_widget(lcd.w_plugins[0])
     lcd.main_panel.input_event(InputEvent.LONG_CLICK)
     handler.poll_lcd_updates()
+    panel = lcd.pstack.current
+    assert isinstance(panel, ParameterWindow)
+    assert (panel.box.width, panel.box.height) == (304, 189)
     snapshot("initial")
 
-    # Nav down past the 4 rings into the list, then keep going to the last row
-    for _ in range(4 + 7):  # 4 rings + 7 nav steps to reach last of 8 list rows
-        lcd.pstack.current.input_step(1, 1, 1.0)
+    # 4 rings + 7 steps into the list reaches the last row.
+    for _ in range(11):
+        panel.input_step(1, 1)
         handler.poll_lcd_updates()
     snapshot("scrolled_to_last")
 
-    # One more step lands on Back: the button row scrolls into view as the last
-    # body element, it is not fixed chrome.
-    lcd.pstack.current.input_step(1, 1, 1.0)
+    # The three footer buttons follow the last param, without scrolling the body.
+    panel.input_step(1, 1)
     handler.poll_lcd_updates()
+    assert panel.sel_ref is panel._btn_back
     snapshot("scrolled_to_footer")
+    panel.input_step(1, 1)
+    assert panel.sel_ref is panel._btn_bypass
+    panel.input_step(1, 1)
+    assert panel.sel_ref is panel._btn_reset
+    panel.input_step(1, 1)
+    handler.poll_lcd_updates()
+    snapshot("initial")
+
+    # Wrap backwards to Back from the first dial and close.
+    panel.input_step(-1, 3)
+    assert panel.sel_ref is panel._btn_back
+    nav_click(handler)
+    assert lcd.pstack.current is not panel
 
 
 def test_list_row_tweak1_edits_value(v3_system: SystemFixture, nav_handler, snapshot):
@@ -256,7 +270,12 @@ def test_list_row_tweak1_edits_value(v3_system: SystemFixture, nav_handler, snap
 
 
 def _enum_param(
-    symbol: str, minimum: float, maximum: float, points: list[tuple[str, float]], value: float = 0.0
+    symbol: str,
+    minimum: float,
+    maximum: float,
+    points: list[tuple[str, float]],
+    value: float = 0.0,
+    instance_id: str = "mix",
 ) -> Parameter:
     return Parameter(
         {
@@ -268,65 +287,48 @@ def _enum_param(
         },
         value,
         None,
-        "mix",
+        instance_id,
     )
 
 
-def test_discrete_types_pin_as_rings(v3_system: SystemFixture, nav_handler, snapshot):
-    """Discrete params pin as rings showing their picked label: a contiguous
-    enum (mode) and a toggle (boost, green On/Off ring). Rotating cycles them."""
+def test_system_compressor_mode_arc(v3_system: SystemFixture, snapshot):
+    """The real System Compressor mode shows short labels in its arc."""
     handler = v3_system.handler
     hw = v3_system.hw
-
-    assert handler.current
+    uri = "http://moddevices.com/plugins/mod-devel/System-Compressor"
     params: dict[Symbol, Parameter] = {
-        BYPASS_SYMBOL: Parameter(
-            {"shortName": "bypass", "symbol": ":bypass", "ranges": {"minimum": 0, "maximum": 1}}, False, None, "mix"
+        BYPASS_SYMBOL: _param(BYPASS_SYMBOL, 0, 0, 1, "compressor"),
+        Symbol("COMP_MODE"): _enum_param(
+            "COMP_MODE",
+            1,
+            3,
+            [("Light Comp", 1), ("Mild Comp", 2), ("Heavy Comp", 3)],
+            value=1,
+            instance_id="compressor",
         ),
-        Symbol("gain"): _param(Symbol("gain"), 0.5, 0.0, 1.0, "mix", unit="dB"),
-        Symbol("mode"): _enum_param("mode", 0, 2, [("Bypass", 0.0), ("Warm", 1.0), ("Bright", 2.0)]),
-        Symbol("boost"): Parameter(
-            {
-                "shortName": "boost",
-                "symbol": "boost",
-                "ranges": {"minimum": 0, "maximum": 1},
-                "properties": ["toggled"],
-            },
-            0.0,
-            None,
-            "mix",
-        ),
+        Symbol("RELEASE"): _param(Symbol("RELEASE"), 100, 50, 500, "compressor", unit="ms"),
+        Symbol("MASTER_VOL"): _param(Symbol("MASTER_VOL"), 0, -30, 20, "compressor", unit="dB"),
     }
-    plugin = Plugin("mix", params, {}, "Utility")
-    plugin.pedalboard_snapshot = {sym: float(p.value or 0.0) for sym, p in params.items()}
-
+    plugin = Plugin("compressor", params, {}, "Dynamics", uri=uri, customization=lookup(uri))
+    plugin.pedalboard_snapshot = {sym: float(p.value) for sym, p in params.items()}
+    assert handler.current
     handler.current.pedalboard.plugins = [plugin]
     handler.current.pedalboard.connections = []
     handler.lcd.link_data(handler.pedalboard_list, handler.current, hw.footswitches)
     handler.lcd.draw_main_panel()
-
     lcd = handler.lcd
-    assert lcd.pstack.current is not None
     lcd.main_panel.sel_widget(lcd.w_plugins[0])
     lcd.main_panel.input_event(InputEvent.LONG_CLICK)
     handler.poll_lcd_updates()
-    snapshot("initial")
-
-    # Rings in LV2 port order: gain, mode, boost. Step onto the mode ring and
-    # rotate it to "Warm", then back to the boost ring and flip it On.
-    lcd.pstack.current.input_step(1, 1, 1.0)
-    handler.poll_lcd_updates()
+    snapshot("light")
     tweak(handler, 1, 1)
     handler.poll_lcd_updates()
-    assert plugin.parameters[Symbol("mode")].value == 1.0
-    snapshot("mode_warm")
-
-    lcd.pstack.current.input_step(1, 1, 1.0)
-    handler.poll_lcd_updates()
+    assert plugin.parameters[Symbol("COMP_MODE")].value == 2
+    snapshot("mild")
     tweak(handler, 1, 1)
     handler.poll_lcd_updates()
-    assert plugin.parameters[Symbol("boost")].value == 1.0
-    snapshot("boost_on")
+    assert plugin.parameters[Symbol("COMP_MODE")].value == 3
+    snapshot("heavy")
 
 
 def test_discrete_list_rows_on_overflow(v3_system: SystemFixture, nav_handler, snapshot):
@@ -442,4 +444,3 @@ def test_unbound_fallback_owned_by_handler(v3_system: SystemFixture):
         enc1.refresh(1)
 
     assert handler.encoder_fallback(enc1) > start
-

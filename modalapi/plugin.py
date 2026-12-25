@@ -64,10 +64,10 @@ class Plugin:
         self.bypass_indicator_xy: tuple[Point, Point] = ((0, 0), (0, 0))
         self.lcd_xyz: LcdPosition | None = None
         self.controllers: list[Controller] = []
-        self.category: str | None = category
         self.uri: str | None = uri
         self.pedalboard_snapshot: dict[Symbol, float] = {}
         c: PluginCustomization = customization or PluginCustomization()
+        self.category: str | None = c.category or category
         if extra_data is not None:
             c = replace(c, extra_data=extra_data)
         self.customization: PluginCustomization = c
