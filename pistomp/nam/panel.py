@@ -341,7 +341,6 @@ class NamCapturePanel(Panel):
         self._meter_tick: int = 0
         self._in_capture_view: bool = False
         self._pending_path_shown: bool = False
-        self._analog_clip_ticks: int = 0
         self._duration = wav_duration(reamp_wav)
         self._max_out_db: float = 0  # works for the sweep file we have
         self._muted: bool = False
@@ -692,21 +691,6 @@ class NamCapturePanel(Panel):
             self._reel.advance_rotation(dt)
             self._reel.set_progress(self._engine.progress())
 
-            # Check analog hardware clipping via AnalogVU indicators
-            if self._handler is not None:
-                hw = self._handler.hardware
-                if hw is not None:
-                    from pistomp.analogVU import AnalogVU, VuState
-
-                    is_clipping = any(isinstance(ind, AnalogVU) and ind.state == VuState.CLIP for ind in hw.indicators)
-                    if is_clipping:
-                        self._analog_clip_ticks += 1
-                        if self._analog_clip_ticks >= 5:
-                            self._engine.abort_with_error("Analog clipping: lower amp output")
-                            return
-                    else:
-                        self._analog_clip_ticks = 0
-
             snap = self._engine.level_snapshot_db()
             if snap is not None:
                 in_db, out_db = snap
@@ -742,7 +726,11 @@ class NamCapturePanel(Panel):
         name = self._name_btn.text or "capture"
         self._update_cap_name_label(name)
         self._pending_path_shown = False
-        self._engine.start(name)
+        clip_dbfs = 0.0
+        if self._handler is not None:
+            card = self._handler.audiocard
+            clip_dbfs = card.clip_dbfs(card.get_volume_parameter(card.CAPTURE_VOLUME))
+        self._engine.start(name, clip_dbfs)
 
     def _on_abort(self) -> None:
         """Show a confirmation dialog before aborting."""

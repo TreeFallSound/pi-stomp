@@ -30,6 +30,8 @@ override_dh_auto_install:
 	find "$(CURDIR)" -mindepth 1 -maxdepth 1 \
 		! -name debian ! -name .git ! -name tests \
 		-exec cp -a {} "$(SRC_INSTALL_DIR)/" \;
+	# -B: a local build copies any binary already in the working tree.
+	$(MAKE) -B -C "$(SRC_INSTALL_DIR)/pistomp/inputmeter"
 	# .git-meta/ replaces .git, so util/expand-git.sh can seed a real repo on the
 	# device. It falls back to the branch tip without a built-sha.
 	mkdir -p "$(META_DIR)"
