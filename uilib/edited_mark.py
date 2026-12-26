@@ -37,7 +37,7 @@ class EditedMark(ImageWidget):
         lit = color is not None
         if color is not None:
             self.image = asterisk_glyph(color)
-        if lit != self.lit or lit:
+        if lit or self.lit:
             self.lit = lit
             self.refresh()
 

@@ -15,10 +15,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Save or revert the live board through mod-ui, off the UI thread.
+"""Save the live board through mod-ui, off the UI thread.
 
-Neither reports back: mod-ui's edited flags clear on success, so the marks are
-the feedback."""
+mod-ui's edited flags clear on success, so the asterisk is the feedback."""
 
 import logging
 import threading
@@ -27,7 +26,6 @@ from collections.abc import Callable
 from pistomp.httpclient import Response
 
 _SAVE_ROUTE = "pedalboard/save"
-_LOAD_ROUTE = "pedalboard/load_bundle/"
 
 
 class EditActions:
@@ -39,14 +37,9 @@ class EditActions:
 
     def save(self, fallback_title: str) -> None:
         title = self.title or fallback_title
-        self._spawn("save-pedalboard", _SAVE_ROUTE, {"asNew": "0", "title": title})
-
-    def revert(self, bundle: str) -> None:
-        self._spawn("revert-pedalboard", _LOAD_ROUTE, {"bundlepath": bundle})
-
-    def _spawn(self, name: str, route: str, data: dict[str, str]) -> None:
-        url = self._root_uri + route
-        threading.Thread(target=self._run, args=(url, data), daemon=True, name=name).start()
+        url = self._root_uri + _SAVE_ROUTE
+        data = {"asNew": "0", "title": title}
+        threading.Thread(target=self._run, args=(url, data), daemon=True, name="save-pedalboard").start()
 
     def _run(self, url: str, data: dict[str, str]) -> None:
         resp = self._post(url, data=data)
