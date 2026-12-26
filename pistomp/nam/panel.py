@@ -20,6 +20,7 @@
 
     READY ──Set levels──► SETTING_LEVELS ──► READY, with Record in place of Set levels
       │                         └──► TOO_LOUD, NO_SIGNAL
+      ├──Listen──► LISTENING
       └──Record──► RECORDING ──► SAVED, CLIPPED, NO_SIGNAL, DROPPED_OUT
 """
 
@@ -68,6 +69,7 @@ _TITLE_H = 26
 _NAME_Y, _NAME_H = 31, 26
 
 _OUT2_STEP_DB = 31.75 / 256  # the volume encoder's resolution
+_CLIP_HOLD_S = 1.0
 _FALL_DB_PER_S = 30.0
 
 _WHITE = (255, 255, 255)
@@ -76,6 +78,7 @@ _AMBER = (195, 135, 40)
 _TITLES = {
     State.READY: "NAM Capture",
     State.SETTING_LEVELS: "Setting levels",
+    State.LISTENING: "Listen",
     State.TOO_LOUD: "Too loud",
     State.NO_SIGNAL: "No signal",
     State.SAVED: "Capture saved",
@@ -106,6 +109,7 @@ class NamCapturePanel(Panel):
         self._screen: list[Widget] = []  # built for the current state, destroyed on leaving it
         self._level: float | None = None
         self._level_at = 0.0
+        self._in1_clipped_at = self._in2_clipped_at = -_CLIP_HOLD_S
 
         self._font = Config().get_font("default")
         self._bold = Config().get_font("default_title")
@@ -170,7 +174,7 @@ class NamCapturePanel(Panel):
     # ── input ─────────────────────────────────────────────────────────────────
 
     def _out2_editable(self) -> bool:
-        return self._engine.status().state is State.READY
+        return self._engine.status().state in (State.READY, State.LISTENING)
 
     def on_event(self, event: ControllerEvent) -> bool:
         if isinstance(event, SwitchEvent) and event.controller.id == 1:
@@ -235,7 +239,7 @@ class NamCapturePanel(Panel):
         status = self._engine.status()
         if (status.state, status.levels_set) != self._shown:
             self._show(status)
-        if status.state is State.SETTING_LEVELS:
+        if status.state in (State.SETTING_LEVELS, State.LISTENING):
             self._show_level(status)
 
     def _show_level(self, status: Status) -> None:
@@ -244,7 +248,20 @@ class NamCapturePanel(Panel):
             fallen = -60.0 if self._level is None else self._level - _FALL_DB_PER_S * (now - self._level_at)
             self._level = max(status.in2_db, fallen)
             self._level_at = now
-        self._ring.set(Reading.OK, self._level)
+        if status.in1_clipped:
+            self._in1_clipped_at = now
+        if status.in2_clipped:
+            self._in2_clipped_at = now
+        clipped = now - self._in2_clipped_at < _CLIP_HOLD_S
+        self._ring.set(Reading.CLIPPED if clipped else Reading.OK, self._level)
+        self._return_arrow.set_color(RED if clipped else GREEN)
+        if status.state is State.LISTENING:
+            if clipped:
+                self._say(_TOO_LOUD_TEXT)
+            elif now - self._in1_clipped_at < _CLIP_HOLD_S:
+                self._say("Turn down your guitar")
+            else:
+                self._say("Play your guitar")
 
     # ── screens ───────────────────────────────────────────────────────────────
 
@@ -297,7 +314,7 @@ class NamCapturePanel(Panel):
         state = status.state
         for w in self._path:
             w.show(refresh=False)
-        active = state is State.SETTING_LEVELS
+        active = state in (State.SETTING_LEVELS, State.LISTENING)
         self._send_arrow.set_color(_AMBER if active else DIM)
         self._pedal.set_found(state is not State.NO_SIGNAL)
 
@@ -310,6 +327,11 @@ class NamCapturePanel(Panel):
 
         self._return_arrow.set_color(GREEN if active else DIM)
         self._ring.set(Reading.OK, status.in2_db)
+        if state is State.LISTENING:
+            self._say("Play your guitar")
+            self.add_sel_widget(self._dial)
+            self._footer(("Done", self._engine.cancel))
+            return
 
         self._name_label.show(refresh=False)
         self._name.show(refresh=False)
@@ -320,6 +342,7 @@ class NamCapturePanel(Panel):
         self.add_sel_widget(self._dial)
         self._footer(
             ("Close", self._on_dismiss),
+            ("Listen", self._engine.listen),
             ("Record", self._record) if status.levels_set else ("Set levels", self._engine.set_levels),
         )
 
