@@ -26,7 +26,7 @@ import pygame
 from uilib.box import Box
 from uilib.radius import Radius
 from uilib.config import Config
-from uilib.footer import FooterButton, build_footer, button_top
+from uilib.footer import FooterButton, build_footer, button_top, footer_height
 from uilib.glyphs import render_rounded_fill, render_rounded_mask, render_rounded_outline
 from uilib.panel import PanelDecorator, RoundedPanel
 from uilib.text import TextWidget
@@ -215,20 +215,21 @@ class ConfirmDialog(Dialog):
     ``None`` just dismisses."""
 
     _WIDTH = 240
-    _HEIGHT = 104
+    _MIN_HEIGHT = 104
+    _MAX_LINES = 8  # the most that fits the screen
     _PAD = 8
 
     def __init__(self, panelstack, message: str, choices: Choices, title: str):
-        super().__init__(width=self._WIDTH, height=self._HEIGHT, title=title, auto_destroy=True)
-
         font = Config().get_font("default")
         tw, _ = get_text_size(message, font)
         chars_per_line = max(1, (self._WIDTH - 2 * self._PAD) * len(message) // max(1, tw))
-        lines = textwrap.wrap(message, width=chars_per_line)
+        lines = textwrap.wrap(message, width=chars_per_line, max_lines=self._MAX_LINES, placeholder="…")
         text_h = get_text_size("", font)[1] * len(lines)
+        height = max(self._MIN_HEIGHT, text_h + self._PAD + footer_height(rule=False))
+        super().__init__(width=self._WIDTH, height=height, title=title, auto_destroy=True)
         self.add_widget(
             TextWidget(
-                box=Box.xywh(0, max(0, (button_top(self._HEIGHT) - text_h) // 2), self._WIDTH, text_h),
+                box=Box.xywh(0, (button_top(height) - text_h) // 2, self._WIDTH, text_h),
                 text="\n".join(lines),
                 font=font,
                 text_halign=TextHAlign.CENTRE,
@@ -245,7 +246,7 @@ class ConfirmDialog(Dialog):
                 action()
 
         slots = [FooterButton(label, functools.partial(choose, action)) for label, action in choices]
-        buttons = build_footer(parent=self, width=self._WIDTH, bottom=self._HEIGHT, slots=slots)
+        buttons = build_footer(parent=self, width=self._WIDTH, bottom=height, slots=slots)
         for b in buttons:
             self.add_sel_widget(b)
         self.sel_widget(buttons[0])
