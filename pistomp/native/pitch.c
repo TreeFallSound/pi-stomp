@@ -130,8 +130,7 @@ float pitch_detect(struct pitch *p, const float *frame)
     while (lag + 1 <= max_lag && d[lag + 1] <= d[lag])
         lag++;
 
-    /* The period is the centroid of the trough. A parabola through three points snaps to
-     * one side of a flat trough, which wavered by 12 cents on the high strings. */
+    /* The period is the centroid of the trough: steadier than a parabola on noisy low strings. */
     float band = d[lag] + TROUGH_BAND;
     int low = lag, high = lag;
     while (low - 1 >= min_lag && d[low - 1] <= band)
@@ -149,7 +148,7 @@ float pitch_detect(struct pitch *p, const float *frame)
         period = moment / weight;
     } else if (min_lag < lag && lag < max_lag) {
         double curve = 2.0 * (2.0 * d[lag] - d[lag - 1] - d[lag + 1]);
-        double shift = fabs(curve) > 1e-10 ? (d[lag - 1] - d[lag + 1]) / curve : 0.0;
+        double shift = fabs(curve) > 1e-10 ? (d[lag + 1] - d[lag - 1]) / curve : 0.0;
         if (fabs(shift) < 1.0)
             period += shift;
     }
