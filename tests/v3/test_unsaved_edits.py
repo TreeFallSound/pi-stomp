@@ -74,3 +74,47 @@ def test_failed_revert_does_not_touch_the_next_load(v3_system: SystemFixture):
     handler.poll_ws_messages()
 
     assert handler.current.pedalboard is board
+
+
+@pytest.mark.parametrize("status, body, saved", [(200, "{}", True), (500, "", False), (200, "false", False)])
+def test_save_and_leave_changes_board_only_once_saved(
+    v3_system: SystemFixture, nav_handler, get_urls, status, body, saved
+):
+    handler = v3_system.handler
+    lcd = handler.lcd
+    v3_system.mock_post.side_effect = lambda *_a, **_k: MagicMock(status_code=status, text=body)
+    v3_system.ws_bridge.inject("pedalboard_edited 1")
+    handler.poll_ws_messages()
+
+    nav_handler(1)
+    nav_click(handler)
+    nav_handler(1)
+    nav_click(handler)
+    v3_system.mock_post.assert_not_called()
+    nav_handler(1)
+    nav_click(handler)
+
+    def left() -> bool:
+        return any("load_bundle" in u for u in get_urls(v3_system.mock_post))
+
+    deadline = time.monotonic() + 2
+    while not left() and lcd._toast is None and time.monotonic() < deadline:
+        handler.poll_ws_messages()
+        time.sleep(0.001)
+    assert left() is saved
+    assert (lcd._toast is None) is saved
+
+
+@pytest.mark.parametrize("raw, dropped", [("pedalboard_edited 1", False), ("snapshot_edited 1", True)])
+def test_a_snapshot_change_warns_only_about_snapshot_edits(v3_system: SystemFixture, get_urls, raw, dropped):
+    handler = v3_system.handler
+    v3_system.ws_bridge.inject(raw)
+    handler.poll_ws_messages()
+
+    asked: list[str] = []
+    handler.leave_guard.snapshot_from_menu("Clean", lambda: asked.append("went"))
+    assert (asked == []) is dropped
+
+    handler.preset_set_and_change(1)
+    assert any("snapshot/load?id=1" in u for u in get_urls(v3_system.mock_get))
+    assert (handler.lcd._toast is not None) is dropped
