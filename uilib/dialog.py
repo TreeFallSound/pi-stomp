@@ -168,6 +168,7 @@ class ChoiceDialog(Dialog):
     _MAX_LINES = 8  # the most that fits the screen
     _MARGIN = 8
     _MESSAGE_MARGIN = 20
+    _ONE_LINE_PAD = 36  # a lone line looks cramped at BODY_PAD
 
     def __init__(self, panelstack, message: str, title: str, choices: Choices = (("Ok", None),)):
         font = Config().get_font("default")
@@ -180,7 +181,7 @@ class ChoiceDialog(Dialog):
             text_w = max(title_w, *(get_text_size(line, font)[0] for line in lines))
             width = max(self._MIN_WIDTH, text_w + 2 * self._MESSAGE_MARGIN)
         text_h = get_text_size("", font)[1] * len(lines)
-        body_h = text_h + BODY_PAD
+        body_h = text_h + (self._ONE_LINE_PAD if len(lines) == 1 else BODY_PAD)
         height = body_h + (footer_height(rule=False) if choices else 0)
         super().__init__(
             width=width, height=height, title=title, auto_destroy=True, dismissable=bool(choices)
