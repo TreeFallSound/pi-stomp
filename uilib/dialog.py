@@ -167,6 +167,7 @@ class ChoiceDialog(Dialog):
     _MIN_WIDTH = 140  # keeps a lone button easy to see
     _MAX_LINES = 8  # the most that fits the screen
     _MARGIN = 8
+    _MESSAGE_MARGIN = 20
 
     def __init__(self, panelstack, message: str, title: str, choices: Choices = (("Ok", None),)):
         font = Config().get_font("default")
@@ -176,8 +177,8 @@ class ChoiceDialog(Dialog):
         width = self._WIDTH
         if len(choices) < 2:
             title_w = get_text_size(title, Config().get_font("default_title"))[0]
-            text_w = max(title_w, *(get_text_size(line, font)[0] for line in lines)) + 2 * self._MARGIN
-            width = min(self._WIDTH, max(self._MIN_WIDTH, text_w))
+            text_w = max(title_w, *(get_text_size(line, font)[0] for line in lines))
+            width = max(self._MIN_WIDTH, text_w + 2 * self._MESSAGE_MARGIN)
         text_h = get_text_size("", font)[1] * len(lines)
         body_h = text_h + BODY_PAD
         height = body_h + (footer_height(rule=False) if choices else 0)
