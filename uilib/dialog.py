@@ -183,9 +183,7 @@ class ChoiceDialog(Dialog):
         text_h = get_text_size("", font)[1] * len(lines)
         body_h = text_h + (self._ONE_LINE_PAD if len(lines) == 1 else BODY_PAD)
         height = body_h + (footer_height(rule=False) if choices else 0)
-        super().__init__(
-            width=width, height=height, title=title, auto_destroy=True, dismissable=bool(choices)
-        )
+        super().__init__(width=width, height=height, title=title, auto_destroy=True)
         self.add_widget(
             TextWidget(
                 box=Box.xywh(0, (body_h - text_h) // 2, width, text_h),
