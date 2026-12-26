@@ -244,6 +244,16 @@ def test_edited_mark(lcd, snapshot):
     snapshot("clean")
 
 
+def test_choice_dialog_grows_with_its_text(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    names = "Ambient Shimmer Wash For Sunday Morning Service and its snapshot Second Verse Swell Into Chorus"
+    for name, message in (("grown", f"{names} have unsaved edits."), ("shortened", " ".join([names] * 4))):
+        instance.draw_choice_dialog(message, [("Back", None), ("Save", None), ("Discard", None)])
+        snapshot(name)
+        instance.pstack.pop_panel(instance.pstack.current)
+
+
 def test_analog_assignments_snapshot(lcd, snapshot):
     instance, _ = lcd
     mock_pedalboard = _make_pedalboard("Analog Test", [], [])
