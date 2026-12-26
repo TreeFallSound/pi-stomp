@@ -15,27 +15,26 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""A soft six-spoke asterisk with round, slightly bulbous ends.
+"""A six-spoke asterisk with round, slightly bulbous ends.
 
-Drawn 8x oversized as a mask, blurred, box-scaled down, then tinted. Cached per colour."""
+Drawn 8x oversized as a mask, box-scaled down, then tinted. Cached per colour."""
 
 import math
 from functools import lru_cache
 
 import pygame
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 SIZE = 20
 _RADIUS = 6.0
 _SPOKE = 2.2
 _END = 1.5
 _SS = 8
-_BLUR = 1.5
 
 
 @lru_cache(maxsize=None)
 def asterisk_glyph(color: tuple[int, int, int]) -> pygame.Surface:
-    # All in Pillow: pygame's draw, gaussian_blur and smoothscale each round differently per platform.
+    # All in Pillow: pygame's draw and smoothscale each round differently per platform.
     mask = Image.new("L", (SIZE * _SS, SIZE * _SS), 0)
     draw = ImageDraw.Draw(mask)
 
@@ -52,7 +51,7 @@ def asterisk_glyph(color: tuple[int, int, int]) -> pygame.Surface:
         draw.polygon([(c + px, c + py), (ex + px, ey + py), (ex - px, ey - py), (c - px, c - py)], fill=255)
         disc(ex, ey, hw * _END)
     disc(c, c, hw * 1.2)
-    mask = mask.filter(ImageFilter.GaussianBlur(_BLUR)).resize((SIZE, SIZE), Image.Resampling.BOX)
+    mask = mask.resize((SIZE, SIZE), Image.Resampling.BOX)
     img = Image.new("RGBA", (SIZE, SIZE), color)
     img.putalpha(mask)
     return pygame.image.frombytes(img.tobytes(), (SIZE, SIZE), "RGBA")
