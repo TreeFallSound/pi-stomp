@@ -96,52 +96,33 @@ def test_list_connections_bulk_call_uses_only_valid_columns(wm):
 
 
 # ---------------------------------------------------------------------------
-# disable_hotspot — nmcli orchestration: down AP + reconnect saved
+# Hotspot — delegated to the pistomp-wifi package
 # ---------------------------------------------------------------------------
 
 
-def _hotspot_run(run_calls, *, hotspot_name="pistomp-hotspot"):
-    """side_effect for subprocess.run that:
-    - returns an AP-mode profile from `connection show` listing
-    - reports mode=ap for that profile's per-uuid lookup
-    - returns success for every other nmcli call
-    """
-    bulk = f"{hotspot_name}:uuid-hs:802-11-wireless:0\n"
-
+def _hotspot_call_recorder(run_calls: list[list[str]]):
     def _eff(cmd, **kw):
         run_calls.append(list(cmd))
-        # Per-uuid mode lookup
-        if "show" in cmd and "uuid-hs" in cmd:
-            return MagicMock(stdout="802-11-wireless.ssid:pistomp\n802-11-wireless.mode:ap\n", stderr="", returncode=0)
-        # Bulk list (`nmcli -t -f NAME,UUID,TYPE connection show`)
-        if "connection" in cmd and "show" in cmd and "-f" in cmd:
-            f_idx = cmd.index("-f")
-            fields = cmd[f_idx + 1]
-            if "NAME" in fields and "TYPE" in fields and "TIMESTAMP" not in fields:
-                return MagicMock(stdout=bulk, stderr="", returncode=0)
         return MagicMock(stdout="", stderr="", returncode=0)
 
     return _eff
 
 
-def test_disable_hotspot_returns_none_on_clean_reconnect(wm):
-    """Happy path: AP profile is brought down, most-recent saved profile activates."""
+def test_disable_hotspot_runs_helper_and_reconnects_most_recent(wm):
+    """Happy path: helper brings the AP down, most-recent saved profile activates."""
     saved = [
         {"name": "Cafe", "ssid": "Cafe", "timestamp": 1699000000},
-        {"name": "Home", "ssid": "Home", "timestamp": 1700000000},  # most recent
+        {"name": "Home", "ssid": "Home", "timestamp": 1700000000},
     ]
     run_calls: list[list[str]] = []
     with (
         patch.object(ops, "list_connections", return_value=saved),
-        patch("subprocess.run", side_effect=_hotspot_run(run_calls)),
+        patch("subprocess.run", side_effect=_hotspot_call_recorder(run_calls)),
     ):
         err = wm.disable_hotspot()
 
     assert err is None
-    # AP brought down explicitly via nmcli (no systemctl).
-    assert any("connection" in c and "down" in c and "pistomp-hotspot" in c for c in run_calls), (
-        f"expected nmcli connection down pistomp-hotspot, got: {run_calls}"
-    )
+    assert run_calls[0] == ["sudo", ops.HOTSPOT_DISABLE_SCRIPT]
     assert not any("systemctl" in c for c in run_calls), "disable_hotspot must not call systemctl"
     assert any("connection" in c and "up" in c and "Home" in c for c in run_calls), (
         f"expected nmcli connection up Home, got: {run_calls}"
@@ -153,13 +134,12 @@ def test_disable_hotspot_returns_none_when_no_saved_profile(wm):
     run_calls: list[list[str]] = []
     with (
         patch("modalapi.wifi.ops.list_connections", return_value=[]),
-        patch("subprocess.run", side_effect=_hotspot_run(run_calls)),
+        patch("subprocess.run", side_effect=_hotspot_call_recorder(run_calls)),
     ):
         err = wm.disable_hotspot()
 
     assert err is None
-    assert any("connection" in c and "down" in c and "pistomp-hotspot" in c for c in run_calls)
-    assert not any("connection" in c and "up" in c for c in run_calls), "no saved profile → no `connection up` call"
+    assert run_calls == [["sudo", ops.HOTSPOT_DISABLE_SCRIPT]]
 
 
 def test_disable_hotspot_uses_nmcli_wait_zero(wm):
@@ -168,7 +148,7 @@ def test_disable_hotspot_uses_nmcli_wait_zero(wm):
     run_calls: list[list[str]] = []
     with (
         patch.object(ops, "list_connections", return_value=saved),
-        patch("subprocess.run", side_effect=_hotspot_run(run_calls)),
+        patch("subprocess.run", side_effect=_hotspot_call_recorder(run_calls)),
     ):
         wm.disable_hotspot()
 
@@ -178,60 +158,31 @@ def test_disable_hotspot_uses_nmcli_wait_zero(wm):
     assert "--wait" in args and args[args.index("--wait") + 1] == "0", f"expected --wait 0, got: {args}"
 
 
-def test_disable_hotspot_when_no_ap_profile_exists(wm):
-    """If no AP-mode profile is found, skip the `down` call and just try to
-    reactivate the most-recent saved client profile."""
-    saved = [{"name": "Home", "ssid": "Home", "timestamp": 1700000000}]
+def test_enable_hotspot_runs_helper(wm):
     run_calls: list[list[str]] = []
+    with patch("subprocess.run", side_effect=_hotspot_call_recorder(run_calls)):
+        err = wm.enable_hotspot()
 
-    def fake_run(cmd, **kw):
-        run_calls.append(list(cmd))
-        # Empty connection-show listing → no hotspot profile found.
-        return MagicMock(stdout="", stderr="", returncode=0)
+    assert err is None
+    assert run_calls == [["sudo", ops.HOTSPOT_ENABLE_SCRIPT]]
 
+
+def test_enable_hotspot_returns_error_when_helper_fails(wm):
+    with patch("subprocess.run", return_value=MagicMock(stdout="", stderr="no wifi\n", returncode=1)):
+        err = wm.enable_hotspot()
+
+    assert err == b"no wifi"
+
+
+def test_disable_hotspot_returns_error_when_helper_fails(wm):
     with (
-        patch.object(ops, "list_connections", return_value=saved),
-        patch("subprocess.run", side_effect=fake_run),
+        patch("subprocess.run", return_value=MagicMock(stdout="", stderr="nmcli failed\n", returncode=1)),
+        patch.object(ops, "list_connections") as list_conns,
     ):
         err = wm.disable_hotspot()
 
-    assert err is None
-    assert not any("down" in c for c in run_calls), "no AP profile → no `connection down` call"
-    assert any("up" in c and "Home" in c for c in run_calls)
-
-
-def test_enable_hotspot_creates_profile_when_missing(wm):
-    """If no AP-mode profile exists, enable_hotspot creates `pistomp-hotspot`
-    with WPA-PSK + shared IPv4, then activates it. No systemctl."""
-    run_calls: list[list[str]] = []
-
-    def fake_run(cmd, **kw):
-        run_calls.append(list(cmd))
-        # Bulk listing returns no profiles → triggers creation path.
-        return MagicMock(stdout="", stderr="", returncode=0)
-
-    with patch("subprocess.run", side_effect=fake_run):
-        err = wm.enable_hotspot()
-
-    assert err is None
-    assert not any("systemctl" in c for c in run_calls)
-    add = next((c for c in run_calls if "add" in c and "pistomp-hotspot" in c), None)
-    assert add is not None, f"expected `connection add pistomp-hotspot`, got: {run_calls}"
-    assert "ap" in add and "ipv4.method" in add and "shared" in add
-    assert "wifi-sec.psk" in add and "pistompwifi" in add
-    up = next((c for c in run_calls if "up" in c and "pistomp-hotspot" in c), None)
-    assert up is not None, f"expected `connection up pistomp-hotspot`, got: {run_calls}"
-
-
-def test_enable_hotspot_reuses_existing_ap_profile(wm):
-    """If an AP-mode profile already exists (any name), don't recreate it."""
-    run_calls: list[list[str]] = []
-    with patch("subprocess.run", side_effect=_hotspot_run(run_calls, hotspot_name="Hotspot")):
-        err = wm.enable_hotspot()
-
-    assert err is None
-    assert not any("add" in c for c in run_calls), f"existing AP profile must be reused, not recreated: {run_calls}"
-    assert any("up" in c and "Hotspot" in c for c in run_calls)
+    assert err == b"nmcli failed"
+    list_conns.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -372,18 +323,10 @@ def test_polling_thread_skips_saved_when_wifi_unsupported():
 
 
 def test_disable_hotspot_returns_error_when_reconnect_fails(wm):
-    """If `nmcli connection up <saved>` fails, propagate the stderr bytes.
-
-    The AP-`down` call must still succeed for this path to be reached, so we
-    differentiate by argv: succeed on `down`/`show`, fail on `up`."""
+    """If `nmcli connection up <saved>` fails, propagate the stderr bytes."""
     saved = [{"name": "Home", "ssid": "Home", "timestamp": 1700000000}]
 
     def fake_run(cmd, **kw):
-        # AP profile lookup → return a hotspot row + AP mode.
-        if "show" in cmd and "uuid-hs" in cmd:
-            return MagicMock(stdout="802-11-wireless.ssid:pistomp\n802-11-wireless.mode:ap\n", stderr="", returncode=0)
-        if "connection" in cmd and "show" in cmd and "-f" in cmd:
-            return MagicMock(stdout="pistomp-hotspot:uuid-hs:802-11-wireless:0\n", stderr="", returncode=0)
         if "up" in cmd and "Home" in cmd:
             return MagicMock(stdout="", stderr="no network with ssid 'Home'", returncode=1)
         return MagicMock(stdout="", stderr="", returncode=0)

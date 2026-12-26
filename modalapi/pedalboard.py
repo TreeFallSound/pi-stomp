@@ -27,6 +27,7 @@ from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, Port
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
 from modalapi.plugin_customization import Customizer, default_customizer
+from modalapi.user_files import read_saved_paths
 
 
 # mod-ui addresses pedalboard-level transport controls through a pseudo-instance
@@ -222,6 +223,8 @@ class Pedalboard:
                 customization=self._customizer(plugin_uri, self.bundle, n_int),
                 instance_number=n_int,
             )
+            if n_int is not None:
+                inst.restore_saved_files(read_saved_paths(plugin_info, self.bundle, n_int))
             inst.canvas_x = float(pb_plugin.get("x", 0.0))
             inst.canvas_y = float(pb_plugin.get("y", 0.0))
             instance_to_info[instance_id] = plugin_info

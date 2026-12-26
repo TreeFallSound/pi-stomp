@@ -1,0 +1,54 @@
+"""PanelStack.batch() sends one LCD update however many batches run inside it."""
+
+from __future__ import annotations
+
+from uilib.box import Box
+from uilib.panel import LcdBase, Panel, PanelStack
+from uilib.text import TextWidget
+
+
+class _CountingLcd(LcdBase):
+    def __init__(self) -> None:
+        self.updates: list[Box | None] = []
+
+    def dimensions(self) -> tuple[int, int]:
+        return (320, 240)
+
+    def default_format(self) -> str:
+        return "RGB"
+
+    def update(self, image, box=None) -> None:
+        self.updates.append(box)
+
+
+def _mount() -> tuple[_CountingLcd, PanelStack, list[TextWidget]]:
+    lcd = _CountingLcd()
+    stack = PanelStack(lcd, use_dimming=False)
+    panel = Panel(box=Box.xywh(0, 0, 320, 240))
+    stack.push_panel(panel)
+    widgets = [TextWidget(box=Box.xywh(0, 40 * i, 100, 30), text=str(i), parent=panel) for i in range(3)]
+    lcd.updates.clear()
+    return lcd, stack, widgets
+
+
+def test_selecting_inside_a_batch_does_not_end_it():
+    lcd, stack, (first, second, last) = _mount()
+    panel = stack.current
+    assert panel is not None
+    with stack.batch():
+        first.set_text("a")
+        panel.add_sel_widget(second)  # selects it, in a batch of its own
+        last.set_text("b")
+        assert lcd.updates == []
+    assert len(lcd.updates) == 1
+    box = lcd.updates[0]
+    assert box is not None and all(w.box is not None and box.contains(w.box) for w in (first, second, last))
+
+
+def test_updates_go_straight_out_after_a_batch():
+    lcd, stack, (first, *_) = _mount()
+    with stack.batch(), stack.batch():
+        pass
+    assert lcd.updates == []
+    first.refresh()
+    assert lcd.updates

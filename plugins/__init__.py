@@ -39,6 +39,7 @@ import plugins.eq.parametric  # noqa: F401  # ParametricEqPanel (ABC) + GraphWid
 import plugins.eq.graphic  # noqa: F401  # GraphicEqPanel (ABC) + BarWidget
 import plugins.fil4  # noqa: F401
 import plugins.nam  # noqa: F401
+import plugins.a_fluidsynth  # noqa: F401
 import plugins.notes.panel  # noqa: F401
 import plugins.distaq  # noqa: F401
 import plugins.zameq2  # noqa: F401
@@ -65,6 +66,7 @@ import plugins.caps_compress  # noqa: F401
 import plugins.mda_dynamics  # noqa: F401
 import plugins.eqp  # noqa: F401
 import plugins.pinned_params  # noqa: F401  # explicit pinned-param customizations
+import plugins.system_compressor  # noqa: F401  # mode labels for the generic window
 import plugins.mixer  # noqa: F401
 import plugins.layouts  # noqa: F401  # Layout components
 import plugins.redundant_ports  # noqa: F401  # curated hidden_params, no panels

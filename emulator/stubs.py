@@ -20,7 +20,7 @@
 VirtualAudiocard      — in-memory audiocard; no ALSA/hardware access.
 StubWifiManager       — in-memory wifi; satisfies Mod/Modhandler's wifi_manager.
 StubBluetoothManager  — in-memory bluetooth; no D-Bus, no bluez, no threads.
-StubEthernetManager   — pinned-up ethernet stub; no sysfs / systemctl / threads.
+StubEthernetManager   — pinned-up ethernet stub; no sysfs / pi-status / threads.
 StubRelay             — no-op relay; satisfies the Relay interface without GPIO.
 """
 
@@ -30,7 +30,7 @@ from typing import Callable, Optional
 
 from modalapi.bluetooth import BtDevice, BtStatus, DeviceKind
 from modalapi.bluetooth.manager import BluetoothManager
-from modalapi.ethernet import EthernetManager
+from modalapi.ethernet import EthernetManager, LinkStatus
 from modalapi.jack_mute import JackMute
 from modalapi.wifi import SavedConnection, ScannedNetwork, WifiStatus
 from common.command_queue import CommandQueue
@@ -429,18 +429,16 @@ class StubBluetoothManager(BluetoothManager):
 class StubEthernetManager(EthernetManager):
     """Pinned-up ethernet stub for the emulator.
 
-    `carrier_up` is always True so the Wired Connection menu surface is always
-    reachable. `service_active` is flipped locally by start/stop so the menu
-    re-renders with the new state on the next poll tick — no real systemd unit
-    is touched. The base class' background polling thread is not started; we
-    override __init__ to skip it entirely so the emulator has no /sysfs or
-    systemctl dependencies.
+    `carrier_up` and `service_active` are always True, so the full status
+    screen is reachable. The Mac owns the real lifecycle, so there are no
+    start or stop verbs. __init__ skips the base thread, so the emulator
+    needs no sysfs or jackbridge-pi-status.
     """
 
     def __init__(self) -> None:
-        # Deliberately skip super().__init__() — no thread, no sysfs polling.
+        # Skip super().__init__() — no thread, no sysfs polling.
         self.carrier_up = True
-        self.service_active = False
+        self.service_active = True
         # Signal a single initial render so the menu picks up our fake state.
         self._changed = True
         self._lock = threading.Lock()
@@ -455,18 +453,11 @@ class StubEthernetManager(EthernetManager):
     def read_jack_settings(self) -> tuple[Optional[int], Optional[int]]:
         return (48000, 128)
 
-    def read_xrun_buckets(self) -> tuple[int, int, int]:
-        return (0, 0, 0)
+    def watch_link(self, on: bool) -> None:
+        pass
 
-    def start_service(self) -> None:
-        with self._lock:
-            self.service_active = True
-            self._changed = True
-
-    def stop_service(self) -> None:
-        with self._lock:
-            self.service_active = False
-            self._changed = True
+    def read_link(self) -> Optional[LinkStatus]:
+        return LinkStatus(netadapters=1, ports_wired=6, route="eth0", resyncing=False, restarts=0, xruns=(0, 0, 0))
 
 
 class StubJackMute(JackMute):

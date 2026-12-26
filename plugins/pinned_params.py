@@ -25,7 +25,6 @@ from modalapi.plugin_customization import PinnedParam
 from plugins.customization import PluginCustomization, register
 from plugins.mixer.panel import MixerPanel
 
-SYSTEM_COMPRESSOR_URI = "http://moddevices.com/plugins/mod-devel/System-Compressor"
 COLLISION_DRIVE_URI = "https://github.com/brummer10/CollisionDrive"
 CAPS_AMPVTS_URI = "http://moddevices.com/plugins/caps/AmpVTS"
 BOLLIEDELAY_URI = "https://ca9.eu/lv2/bolliedelay"
@@ -44,17 +43,105 @@ STRING_MACHINE_URI = "http://jpcima.sdf1.org/lv2/string-machine"
 MDA_EPIANO_URI = "http://moddevices.com/plugins/mda/EPiano"
 MDA_DEGRADE_URI = "http://moddevices.com/plugins/mda/Degrade"
 
-register(
-    SYSTEM_COMPRESSOR_URI,
-    customization=PluginCustomization(
-        display_name="System Compressor",
-        pinned_params=(
-            PinnedParam(Symbol("COMP_MODE"), "Mode"),
-            PinnedParam(Symbol("RELEASE"), "Release"),
-            PinnedParam(Symbol("MASTER_VOL"), "Volume"),
-        ),
-    ),
+
+def _labels(names: dict[str, str]) -> dict[Symbol, str]:
+    return {Symbol(symbol): label for symbol, label in names.items()}
+
+
+def _frequency(value: float) -> tuple[str, str]:
+    if abs(value) >= 1000:
+        return f"{value / 1000:.1f}", "kHz"
+    return f"{value:.1f}".rstrip("0").rstrip("."), "Hz"
+
+
+def _unitless(value: float) -> tuple[str, str]:
+    return f"{value:.1f}".rstrip("0").rstrip("."), ""
+
+
+def _beat(label: str) -> str:
+    return label if label == "0" else label + " beat"
+
+
+def _channels(label: str) -> str:
+    return {
+        "L->L, R->R (Straight)": "Straight",
+        "L->L, L->R (Left Channel Mono)": "Left mono",
+        "R->R, R->L (Right Channel Mono)": "Right mono",
+        "L->R, R->L (Swap Channels)": "Swap L/R",
+        "Downmix to Mono": "Mono mix",
+    }.get(label, label)
+
+
+GX_DELAY_LABELS = _labels(
+    {
+        "BPM": "BPM",
+        "FEEDBACK": "Feedback",
+        "GAIN": "Gain",
+        "HIGHPASS": "Highpass",
+        "HOWPASS": "Lowpass",
+        "LEVEL": "Level",
+        "MODE": "Mode",
+        "NOTES": "Notes",
+    }
 )
+
+ECHO_LABELS = _labels(
+    {
+        "ldelay": "L Delay",
+        "rhaasdelay": "R Delay",
+        "lfeedback": "L Feedback",
+        "rhaasfeedback": "R Feedback",
+        "lecholevel": "L Echo",
+        "recholevel": "R Echo",
+    }
+)
+
+BALANCE_LABELS = _labels(
+    {
+        "trim": "Trim",
+        "balance": "Balance",
+        "phaseL": "Invert left",
+        "phaseR": "Invert right",
+        "delayLeft": "Delay left",
+        "delayRight": "Delay right",
+        "monoswap": "Channels",
+    }
+)
+
+MUSICAL_LABELS = _labels(
+    {
+        "PAN1": "Pan 1",
+        "PAN2": "Pan 2",
+        "DEL1": "Division 1",
+        "DEL2": "Division 2",
+        "FB1": "Feedback 1",
+        "FB2": "Feedback 2",
+        "GAIN1": "Gain 1",
+        "GAIN2": "Gain 2",
+        "LRCr": "L/R cross",
+    }
+)
+
+STRING_LABELS = _labels(
+    {
+        "env_attack": "Attack",
+        "env_release": "Release",
+        "cho_depth": "Chorus",
+        "master_gain": "Level",
+        "osc_detune": "Detune",
+        "osc_pwm_depth": "PWM depth",
+        "osc_pwm_frequency": "PWM rate",
+        "osc_hp_cutoff_upper": "HP cutoff 4′",
+        "osc_hp_cutoff_lower": "HP cutoff 8′",
+        "flt_lp_cutoff_upper": "Filter LP 4′",
+        "flt_hp_cutoff_upper": "Filter HP 4′",
+        "flt_lp_cutoff_lower": "Filter LP 8′",
+        "flt_hp_cutoff_lower": "Filter HP 8′",
+        "flt_hs_cutoff_eq": "Filter HS 4′",
+        "flt_hs_boost_eq": "HS boost 4′",
+    }
+)
+
 
 register(
     COLLISION_DRIVE_URI,
@@ -192,11 +279,15 @@ register(
     RKR_MUSICAL_DELAY_URI,
     customization=PluginCustomization(
         display_name="Musical Delay",
+        param_labels=MUSICAL_LABELS,
+        param_choice_fns={Symbol(s): _beat for s in ("DEL1", "DEL2", "OFFS")},
         pinned_params=(
             PinnedParam(Symbol("TEMPO"), "Tempo"),
             PinnedParam(Symbol("WETDRY"), "Mix"),
             PinnedParam(Symbol("DEL1"), "Time1"),
             PinnedParam(Symbol("DEL2"), "Time2"),
+            PinnedParam(Symbol("LRCr"), "L/R cross"),
+            PinnedParam(Symbol("DAMP"), "Damping"),
         ),
     ),
 )
@@ -205,10 +296,11 @@ register(
     STRING_MACHINE_URI,
     customization=PluginCustomization(
         display_name="String Machine",
+        param_labels=STRING_LABELS,
         pinned_params=(
-            PinnedParam(Symbol("osc_detune"), "Detune"),
             PinnedParam(Symbol("env_attack"), "Attack"),
             PinnedParam(Symbol("env_release"), "Release"),
+            PinnedParam(Symbol("cho_depth"), "Chorus"),
             PinnedParam(Symbol("master_gain"), "Level"),
         ),
     ),
@@ -231,11 +323,47 @@ register(
     MDA_DEGRADE_URI,
     customization=PluginCustomization(
         display_name="Degrade",
+        param_display_fns={Symbol("rate"): _frequency, Symbol("post_filt"): _frequency, Symbol("non_lin"): _unitless},
         pinned_params=(
             PinnedParam(Symbol("quant"), "Quant"),
             PinnedParam(Symbol("rate"), "Rate"),
             PinnedParam(Symbol("headroom"), "Headroom"),
             PinnedParam(Symbol("post_filt"), "Post"),
         ),
+    ),
+)
+
+register(
+    "http://guitarix.sourceforge.net/plugins/gx_digital_delay_#_digital_delay_",
+    customization=PluginCustomization(param_labels=GX_DELAY_LABELS),
+)
+
+register(
+    "http://moddevices.com/plugins/tap/echo",
+    customization=PluginCustomization(
+        param_labels=ECHO_LABELS,
+        pinned_params=tuple(
+            PinnedParam(Symbol(s), ECHO_LABELS[Symbol(s)]) for s in ("ldelay", "rhaasdelay", "lecholevel", "recholevel")
+        ),
+    ),
+)
+
+register(
+    "http://gareus.org/oss/lv2/balance",
+    customization=PluginCustomization(
+        param_labels=BALANCE_LABELS,
+        param_choice_fns={Symbol("monoswap"): _channels},
+        pinned_params=(PinnedParam(Symbol("trim"), "Trim"), PinnedParam(Symbol("balance"), "Balance")),
+    ),
+)
+
+register(
+    "http://moddevices.com/plugins/mod-devel/LowPassFilter",
+    "http://moddevices.com/plugins/mod-devel/HighPassFilter",
+    customization=PluginCustomization(
+        pinned_params=(
+            PinnedParam(Symbol("Freq"), "Freq"),
+            PinnedParam(Symbol("Order"), "Order", allow_enum=True),
+        )
     ),
 )
