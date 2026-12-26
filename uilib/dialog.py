@@ -164,6 +164,7 @@ class ChoiceDialog(Dialog):
     ``None`` just dismisses. With no choices the player cannot dismiss it."""
 
     _WIDTH = 240
+    _MIN_WIDTH = 140  # keeps a lone button easy to see
     _MAX_LINES = 8  # the most that fits the screen
     _MARGIN = 8
 
@@ -172,15 +173,20 @@ class ChoiceDialog(Dialog):
         lines = [line for part in message.split("\n") for line in self._wrap(part, font)]
         if len(lines) > self._MAX_LINES:
             lines = [*lines[: self._MAX_LINES - 1], lines[self._MAX_LINES - 1] + "…"]
+        width = self._WIDTH
+        if len(choices) < 2:
+            title_w = get_text_size(title, Config().get_font("default_title"))[0]
+            text_w = max(title_w, *(get_text_size(line, font)[0] for line in lines)) + 2 * self._MARGIN
+            width = min(self._WIDTH, max(self._MIN_WIDTH, text_w))
         text_h = get_text_size("", font)[1] * len(lines)
         body_h = text_h + BODY_PAD
         height = body_h + (footer_height(rule=False) if choices else 0)
         super().__init__(
-            width=self._WIDTH, height=height, title=title, auto_destroy=True, dismissable=bool(choices)
+            width=width, height=height, title=title, auto_destroy=True, dismissable=bool(choices)
         )
         self.add_widget(
             TextWidget(
-                box=Box.xywh(0, (body_h - text_h) // 2, self._WIDTH, text_h),
+                box=Box.xywh(0, (body_h - text_h) // 2, width, text_h),
                 text="\n".join(lines),
                 font=font,
                 text_halign=TextHAlign.CENTRE,
@@ -201,7 +207,7 @@ class ChoiceDialog(Dialog):
         slots: list[FooterSlot] = [FooterButton(label, functools.partial(choose, action)) for label, action in choices]
         if len(slots) == 1:
             slots = [None, *slots, None]
-        buttons = build_footer(parent=self, width=self._WIDTH, bottom=height, slots=slots)
+        buttons = build_footer(parent=self, width=width, bottom=height, slots=slots)
         for b in buttons:
             self.add_sel_widget(b)
         self.sel_widget(buttons[0])
