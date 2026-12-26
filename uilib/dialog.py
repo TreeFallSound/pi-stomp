@@ -54,6 +54,18 @@ class DialogScheme:
     accent: tuple[int, int, int]
 
 
+class _Title(TextWidget):
+    """Erases itself without squaring off the title bar's rounded corners."""
+
+    def __init__(self, radius: int, **kwargs):
+        self._radius = radius
+        super().__init__(**kwargs)
+
+    @override
+    def _draw_erase(self, ctx):
+        ctx.paste(render_rounded_fill(ctx.width, ctx.height, Radius.top(self._radius), self.bkgnd_color), (0, 0))
+
+
 class DialogDecorator(PanelDecorator):
     def __init__(self, panel, title, title_font, scheme=None, **kwargs):
         # Dialog comes with standard defaults
@@ -69,7 +81,8 @@ class DialogDecorator(PanelDecorator):
             kwargs["bkgnd_color"] = self._get_arg(kwargs, "bkgnd_color", Config().get_color("default_title_bkgnd"))
             title_color = self._get_arg(kwargs, "title_color", Config().get_color("default_title_fgnd"))
         super(DialogDecorator, self).__init__(panel, **kwargs)
-        self.title = TextWidget(
+        self.title = _Title(
+            radius=max(0, (self.outline_radius or 0) - self.outline),
             box=None, text_halign=TextHAlign.CENTRE, text=title, font=title_font,
             parent=self, fgnd_color=title_color, badge_gap=6,
         )
