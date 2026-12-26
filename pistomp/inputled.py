@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 from enum import IntEnum
 
-HOT_MARGIN_DB = 2.0
+HOT_MARGIN_DB = 6.0
 SIGNAL_DBFS = -33.6
 HOLD_S = 0.5
 

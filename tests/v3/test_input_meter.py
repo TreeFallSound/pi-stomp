@@ -44,12 +44,12 @@ def _amp(db: float) -> float:
     [
         (-0.2, -60, InputState.OFF),
         (-0.2, -30, InputState.SIGNAL),
-        (-0.2, -3, InputState.SIGNAL),
-        (-0.2, -2, InputState.HOT),
+        (-0.2, -7, InputState.SIGNAL),
+        (-0.2, -6, InputState.HOT),
         (-0.2, -0.5, InputState.HOT),
         (-0.2, 0, InputState.CLIPPED),
-        (-4.0, -7, InputState.SIGNAL),
-        (-4.0, -4.5, InputState.HOT),
+        (-4.0, -11, InputState.SIGNAL),
+        (-4.0, -9.5, InputState.HOT),
         (-4.0, -3.5, InputState.CLIPPED),
     ],
 )
@@ -64,7 +64,7 @@ def test_gain_change_moves_the_clip_point(v3_system) -> None:
     assert hardware.input_leds is not None
     v3_system.handler.audiocard.clip_dbfs.side_effect = {-9.0: -4.0}.get
     hardware.recalibrateVU_gain(-9.0)
-    hardware.show_input_peaks((_amp(-3.5), _amp(-7)), 0.0)
+    hardware.show_input_peaks((_amp(-3.5), _amp(-11)), 0.0)
     assert [led.state for led in hardware.input_leds] == [InputState.CLIPPED, InputState.SIGNAL]
 
 
