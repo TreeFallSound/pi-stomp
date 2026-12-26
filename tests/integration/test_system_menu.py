@@ -38,17 +38,17 @@ def test_shutdown_survives_polls_before_sigterm(modhandler_system: SystemFixture
     assert handler.lcd.pstack.current is not None  # dialog still up, not black-screened
 
 
-def test_uncancellable_message_dialog_has_no_ok_button(modhandler_system: SystemFixture):
-    """dismissable=False drops the Ok button and its selectable — nothing to
-    press, so the dialog swallows everything and can't be dismissed."""
+def test_dialog_without_choices_cannot_be_dismissed(modhandler_system: SystemFixture):
+    """Nothing to press, so the dialog swallows everything."""
     handler = modhandler_system.handler
     from pistomp.input.event import EncoderEvent
     from tests.v3.nav_helpers import nav_encoder
+    from uilib.dialog import ChoiceDialog
 
-    handler.lcd.draw_message_dialog("Please wait…", dismissable=False)
+    handler.lcd.pstack.push_panel(ChoiceDialog(handler.lcd.pstack, "Please wait…", title="", choices=()))
     d = handler.lcd.pstack.current
     assert d is not None
-    assert d.sel_ref is None  # no selectable Ok button
+    assert d.sel_ref is None
 
     assert d.handle(EncoderEvent(controller=nav_encoder(handler), rotations=1)) is True  # NAV swallowed
 

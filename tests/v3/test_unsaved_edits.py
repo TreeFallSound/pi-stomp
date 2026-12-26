@@ -11,7 +11,7 @@ import pytest
 
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
-from uilib.dialog import MessageDialog
+from uilib.dialog import ChoiceDialog
 
 
 def _light_and_open_menu(sys: SystemFixture) -> None:
@@ -106,11 +106,11 @@ def test_save_and_leave_changes_board_only_once_saved(
         return any("load_bundle" in u for u in get_urls(v3_system.mock_post))
 
     deadline = time.monotonic() + 2
-    while not left() and not isinstance(lcd.pstack.current, MessageDialog) and time.monotonic() < deadline:
+    while not left() and not isinstance(lcd.pstack.current, ChoiceDialog) and time.monotonic() < deadline:
         handler.poll_ws_messages()
         time.sleep(0.001)
     assert left() is saved
-    assert isinstance(lcd.pstack.current, MessageDialog) is not saved
+    assert isinstance(lcd.pstack.current, ChoiceDialog) is not saved
 
 
 @pytest.mark.parametrize("raw, asks", [("pedalboard_edited 1", False), ("snapshot_edited 1", True)])

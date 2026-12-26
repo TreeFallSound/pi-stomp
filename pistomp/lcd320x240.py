@@ -30,6 +30,7 @@ from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, 
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
 from modalapi.plugin import Plugin
 from modalapi.user_files import FileProperty
+from ui.about import AboutDialog
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
 from ui.footswitch_menu import FootswitchMenu
@@ -53,7 +54,6 @@ from uilib import (
     InputEvent,
     load_surface,
     Menu,
-    MessageDialog,
     Panel,
     PanelStack,
     Parameterdialog,
@@ -62,10 +62,9 @@ from uilib import (
 )
 from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
-from uilib.dialog import Choices, ConfirmDialog
+from uilib.dialog import ChoiceDialog, Choices
 from uilib.footer import FooterButton
 from uilib.menu import row_label
-from uilib.misc import truncate_middle
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
@@ -682,20 +681,18 @@ class Lcd:
 
     def draw_final_message(self, text, title="Please wait"):
         """Last thing on the screen: the stack is frozen, so nothing repaints over it."""
-        self.draw_message_dialog(text, title=title, dismissable=False)
+        self.pstack.push_panel(ChoiceDialog(self.pstack, text, title=title, choices=()))
         self.pstack.freeze()
 
     def draw_choice_dialog(self, message: str, choices: Choices) -> None:
-        self.pstack.push_panel(ConfirmDialog(self.pstack, message, choices, title="Unsaved edits"))
+        self.pstack.push_panel(ChoiceDialog(self.pstack, message, title="Unsaved edits", choices=choices))
 
-    def draw_message_dialog(self, text, title="Error", on_dismiss=None, dismissable=True):
-        d = MessageDialog(self.pstack, text, title=title, on_dismiss=on_dismiss, dismissable=dismissable)
-        self.pstack.push_panel(d)
+    def draw_message_dialog(self, text, title="Error"):
+        self.pstack.push_panel(ChoiceDialog(self.pstack, text, title=title))
 
     def draw_file_load_error(self, path: str) -> None:
         name = os.path.splitext(os.path.basename(path))[0]
-        name = truncate_middle(name, Config().get_font("default_title"), 440)  # two lines of the dialog
-        self.pstack.push_panel(MessageDialog(self.pstack, f"Could not load file: {name}", width=300))
+        self.draw_message_dialog(f"Could not load file: {name}")
 
     def draw_plugins(self):
         with self.pstack.batch():
@@ -1185,26 +1182,23 @@ class Lcd:
         self.main_panel.refresh()
 
         # Show update stdout dialog
-        d = MessageDialog(self.pstack, str(result), title="Pedalboard Update", width=250, height=140)
-        self.pstack.push_panel(d)
+        self.draw_message_dialog(str(result), title="Pedalboard Update")
 
     def draw_about_dialog(self, arg):
-        lines = [
-            f"Software:{self.handler.get_software_version()}",
-            f"Build:{self.handler.build_version}",
-            f"SystemState:{self.handler.SystemState}",
-            f"Temperature:{self.handler.temperature}",
-            f"Throttled:{self.handler.throttled}",
+        facts = [
+            ("Software", self.handler.get_software_version()),
+            ("Build", self.handler.build_version),
+            ("State", self.handler.SystemState),
+            ("Temperature", self.handler.temperature),
+            ("Throttled", self.handler.throttled),
         ]
         wifi_ip = self.handler.wifi_ip
         if wifi_ip:
-            lines.append(f"WiFi:{wifi_ip}")
+            facts.append(("WiFi", wifi_ip))
         eth_ip = self.handler.ethernet_ip
         if eth_ip:
-            lines.append(f"Ethernet:{eth_ip}")
-        msg = "\n".join(lines)
-        d = MessageDialog(self.pstack, msg, title="About", width=300, height=170)
-        self.pstack.push_panel(d)
+            facts.append(("Ethernet", eth_ip))
+        self.pstack.push_panel(AboutDialog(self.pstack, facts))
 
     def draw_bank_menu(self, event):
         current_bank = self.handler.get_bank()

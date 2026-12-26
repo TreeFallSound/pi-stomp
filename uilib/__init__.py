@@ -19,7 +19,7 @@ __all__ = [
     "Box",
     "Button",
     "Config",
-    "ConfirmDialog",
+    "ChoiceDialog",
     "ContainerWidget",
     "Dialog",
     "DialogDecorator",
@@ -31,7 +31,6 @@ __all__ = [
     "LcdBase",
     "LetterSelector",
     "Menu",
-    "MessageDialog",
     "Panel",
     "PanelDecorator",
     "PanelStack",
@@ -61,7 +60,7 @@ __all__ = [
 from uilib.box import Box
 from uilib.config import Config
 from uilib.container import ContainerWidget
-from uilib.dialog import ConfirmDialog, Dialog, DialogDecorator, MessageDialog
+from uilib.dialog import ChoiceDialog, Dialog, DialogDecorator
 from uilib.footswitch import FootswitchBarPanel, FootswitchWidget, TapTempoProtocol
 from uilib.glyphs.tint import tint_mask
 from uilib.icon import Icon

@@ -12,7 +12,7 @@ import pytest
 
 from tests.v3.conftest import make_saved, make_scanned
 from ui.wifi_menu import RESCAN_INTERVAL_S, Row, WifiMenu, _PassphraseEditor
-from uilib.dialog import Dialog, MessageDialog
+from uilib.dialog import ChoiceDialog, Dialog
 from uilib.misc import InputEvent
 from uilib.text import LetterSelector, TextEditor, TextWidget
 from pistomp.lcd320x240 import Lcd
@@ -224,7 +224,7 @@ def test_saved_wrong_psk_shows_error(v3_system, wifi_state, snapshot):
     _click(lcd)  # tap Home → auth fails → error dialog
     snapshot("saved_auth_failed_dialog")
 
-    assert isinstance(lcd.pstack.current, MessageDialog)
+    assert isinstance(lcd.pstack.current, ChoiceDialog)
     wm_mock.replace_psk.assert_not_called()
 
 
@@ -301,7 +301,7 @@ def test_empty_psk_submit_blocked(v3_system, wifi_state, nav_lcd, snapshot):
     ],
 )
 def test_error_dialogs_each_kind(v3_system, wifi_state, nav_lcd, stderr):
-    """Every connect failure shows a MessageDialog — no retry."""
+    """Every connect failure shows a ChoiceDialog — no retry."""
     nets = [make_scanned("Net", signal=70)]
     wifi_state(scanned=nets, saved=[])
 
@@ -314,7 +314,7 @@ def test_error_dialogs_each_kind(v3_system, wifi_state, nav_lcd, stderr):
     _type_password(nav_lcd, lcd, "somepassword")
     _click(lcd)  # submit → error dialog
 
-    assert isinstance(lcd.pstack.current, MessageDialog)
+    assert isinstance(lcd.pstack.current, ChoiceDialog)
 
 
 def test_error_dialog_snapshot(v3_system, wifi_state, nav_lcd, snapshot):
@@ -598,7 +598,7 @@ def test_notify_status_change_leaves_passphrase_dialog_open(v3_system, wifi_stat
 
 
 def test_notify_status_change_leaves_error_dialog_open(v3_system, wifi_state, nav_lcd):
-    """Same guard for a MessageDialog sitting on top after a failed connect."""
+    """Same guard for a ChoiceDialog sitting on top after a failed connect."""
     nets = [make_scanned("Net", signal=70)]
     wifi_state(scanned=nets, saved=[])
     v3_system.handler.wifi_manager.connect_scanned.return_value = b"connection timed out"
@@ -608,12 +608,12 @@ def test_notify_status_change_leaves_error_dialog_open(v3_system, wifi_state, na
     _click(lcd)  # tap Net → passphrase editor
     _type_password(nav_lcd, lcd, "somepassword")
     _click(lcd)  # submit → error dialog
-    assert isinstance(lcd.pstack.current, MessageDialog)
+    assert isinstance(lcd.pstack.current, ChoiceDialog)
 
     wm.notify_status_change()
 
-    assert isinstance(lcd.pstack.current, MessageDialog), (
-        "notify_status_change must not pop a MessageDialog out from under the user"
+    assert isinstance(lcd.pstack.current, ChoiceDialog), (
+        "notify_status_change must not pop a ChoiceDialog out from under the user"
     )
 
 
@@ -660,7 +660,7 @@ def test_tick_rescans_while_nearby_open(v3_system, wifi_state):
 
 
 def test_toggle_hotspot_off_shows_error_dialog_when_reconnect_fails(v3_system, wifi_state, nav_lcd):
-    """If the orchestrated disable+reconnect fails, surface a MessageDialog."""
+    """If the orchestrated disable+reconnect fails, surface a ChoiceDialog."""
     wifi_state(scanned=[], saved=[make_saved("Home")], hotspot=True)
     wm_mock = v3_system.handler.wifi_manager
     wm_mock.disable_hotspot.return_value = b"no network with ssid 'Home'"
@@ -671,8 +671,8 @@ def test_toggle_hotspot_off_shows_error_dialog_when_reconnect_fails(v3_system, w
     nav_lcd(1)  # Join → Hotspot Mode
     _click(lcd)
 
-    assert isinstance(lcd.pstack.current, MessageDialog), (
-        f"expected MessageDialog, got {type(lcd.pstack.current).__name__}"
+    assert isinstance(lcd.pstack.current, ChoiceDialog), (
+        f"expected ChoiceDialog, got {type(lcd.pstack.current).__name__}"
     )
 
 

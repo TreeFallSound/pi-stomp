@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 
 ### Changed
+- Messages and prompts share one compact dialog that grows with its text, so long Wi-Fi errors and the NAM Capture missing-file message are no longer cut off.
+- About lists each fact on its own row and has room for the long versions of unstable builds.
 - Choosing another pedalboard from the menu while it has unsaved edits asks to go Back, Save or Discard. Choosing another snapshot asks only when that snapshot's knob values were changed. A footswitch never asks: it switches at once.
 - Saving a pedalboard from the LCD now also saves the current snapshot, and keeps MOD-UI's title for a board renamed in the browser.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.

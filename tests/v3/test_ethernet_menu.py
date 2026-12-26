@@ -12,7 +12,7 @@ import pytest
 from emulator.stubs import StubJackMute
 from modalapi.ethernet import LinkStatus
 from ui.ethernet_menu import EthernetMenu, SPLIT
-from uilib.dialog import MessageDialog
+from uilib.dialog import ChoiceDialog
 
 
 class FakeEthernetManager:
@@ -248,7 +248,7 @@ def test_open_with_no_carrier_shows_message_dialog(ethernet_env):
     lcd, em, _ = ethernet_env
     em.carrier_up = False
     _open(lcd)
-    assert isinstance(lcd.pstack.current, MessageDialog)
+    assert isinstance(lcd.pstack.current, ChoiceDialog)
 
 
 def test_notify_change_rerenders_on_state_flip(ethernet_env):
@@ -269,7 +269,7 @@ def test_notify_change_pops_when_cable_unplugged(ethernet_env):
     em.carrier_up = False
     menu.notify_change()
     assert menu._panel is None
-    assert isinstance(lcd.pstack.current, MessageDialog)
+    assert isinstance(lcd.pstack.current, ChoiceDialog)
 
 
 def test_back_pops_panel(ethernet_env):
