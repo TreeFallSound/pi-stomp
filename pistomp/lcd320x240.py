@@ -1449,15 +1449,13 @@ class Lcd:
         # enclosing draw_main_panel to refresh for us.
         self.main_panel.refresh()
 
-    def draw_info_message(self, text, refresh=False):
+    def draw_info_message(self, text):
         if self.w_info_msg is None:
             self.w_info_msg = TextWidget(
                 box=Box.xywh(0, 0, 0, 0), text="", parent=self.main_panel, outline=0, sel_width=0
             )
         else:
             self.w_info_msg.set_text(text)
-        if refresh:
-            self.main_panel.refresh()
 
     # Plugins
 

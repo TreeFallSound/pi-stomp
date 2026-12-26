@@ -1658,7 +1658,7 @@ class Modhandler(Handler):
         os.system("sudo systemctl --no-wall --no-block reboot")
 
     def system_menu_recovery_mode(self, arg):
-        self.lcd.draw_info_message("Entering recovery mode...", refresh=True)
+        self.lcd.draw_final_message("Starting...", title="Recovery")
         logging.info("Entering recovery mode")
         os.system("sudo systemctl --no-block start pistomp-recovery")
 
