@@ -27,7 +27,7 @@ from modalapi.jack_mute import JackMute
 from uilib import (
     Box,
     Dialog,
-    MessageDialog,
+    ChoiceDialog,
     TextWidget,
     WidgetAlign,
 )
@@ -255,7 +255,7 @@ class EthernetMenu:
         d.refresh()
 
     def _show_disconnected_dialog(self) -> None:
-        self._pstack.push_panel(MessageDialog(self._pstack, "Ethernet cable disconnected.", title="Wired Connection"))
+        self._pstack.push_panel(ChoiceDialog(self._pstack, "Ethernet cable disconnected.", title="Wired Connection"))
 
     # ----- actions -----
 
