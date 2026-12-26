@@ -9,6 +9,7 @@ import pytest
 
 from pistomp.nam.engine import CaptureState
 from pistomp.nam.panel import NamCapturePanel
+from tests.v3.nav_helpers import nav_click
 
 
 @pytest.fixture(autouse=True)
@@ -157,14 +158,17 @@ class TestNamPanelLifecycle:
         panel._btn_start.action()
         assert "capture" in engine.started
 
-    def test_abort_button_shows_dialog_when_parented(self, v3_system):
-        # With no parent (tests), _on_abort falls through to immediate abort.
-        # Parented case is exercised by the integration flow below.
-        engine = _FakeEngine(CaptureState.CAPTURING)
+    def test_abort_asks_first(self, v3_system, nav_handler, snapshot):
+        engine = _FakeEngine(CaptureState.CAPTURING, progress=0.45)
         panel = _make_panel(engine)
+        v3_system.handler.lcd.pstack.push_panel(panel)
         panel.tick()
-        # Direct call to confirmed path (dialog tested via integration)
-        panel._on_confirmed_abort()
+        panel._on_abort()
+        v3_system.handler.poll_lcd_updates()
+        snapshot("prompt")
+        assert not engine.stopped
+        nav_handler(1)
+        nav_click(v3_system.handler)
         assert engine.stopped
 
     def test_abort_noop_when_idle(self, v3_system):

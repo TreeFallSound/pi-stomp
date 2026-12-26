@@ -244,17 +244,6 @@ def test_edited_mark(lcd, snapshot):
     snapshot("clean")
 
 
-def test_toast_takes_no_input_and_expires(lcd, snapshot, fake_clock):
-    instance, _ = lcd
-    setup_main_ui(instance)
-    instance.show_toast("Unsaved edits to Rock Rig discarded")
-    snapshot("toast")
-    assert instance.pstack.current is instance.main_panel
-    fake_clock.advance(3.0)
-    instance._poll_updates()
-    assert instance._toast is None
-
-
 def test_analog_assignments_snapshot(lcd, snapshot):
     instance, _ = lcd
     mock_pedalboard = _make_pedalboard("Analog Test", [], [])

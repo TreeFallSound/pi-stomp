@@ -11,6 +11,7 @@ import pytest
 
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
+from uilib.dialog import MessageDialog
 
 
 def _light_and_open_menu(sys: SystemFixture) -> None:
@@ -105,23 +106,19 @@ def test_save_and_leave_changes_board_only_once_saved(
         return any("load_bundle" in u for u in get_urls(v3_system.mock_post))
 
     deadline = time.monotonic() + 2
-    while not left() and lcd._toast is None and time.monotonic() < deadline:
+    while not left() and not isinstance(lcd.pstack.current, MessageDialog) and time.monotonic() < deadline:
         handler.poll_ws_messages()
         time.sleep(0.001)
     assert left() is saved
-    assert (lcd._toast is None) is saved
+    assert isinstance(lcd.pstack.current, MessageDialog) is not saved
 
 
-@pytest.mark.parametrize("raw, dropped", [("pedalboard_edited 1", False), ("snapshot_edited 1", True)])
-def test_a_snapshot_change_warns_only_about_snapshot_edits(v3_system: SystemFixture, get_urls, raw, dropped):
+@pytest.mark.parametrize("raw, asks", [("pedalboard_edited 1", False), ("snapshot_edited 1", True)])
+def test_a_snapshot_change_asks_only_about_snapshot_edits(v3_system: SystemFixture, raw, asks):
     handler = v3_system.handler
     v3_system.ws_bridge.inject(raw)
     handler.poll_ws_messages()
 
-    asked: list[str] = []
-    handler.leave_guard.snapshot_from_menu("Clean", lambda: asked.append("went"))
-    assert (asked == []) is dropped
-
-    handler.preset_set_and_change(1)
-    assert any("snapshot/load?id=1" in u for u in get_urls(v3_system.mock_get))
-    assert (handler.lcd._toast is not None) is dropped
+    went: list[bool] = []
+    handler.leave_guard.snapshot_from_menu("Clean", lambda: went.append(True))
+    assert (went == []) is asks

@@ -221,7 +221,7 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
-        self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.show_toast(text))
+        self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.draw_message_dialog(text))
         self.leave_guard = LeaveGuard(lambda: self.edited, self.edit_actions, lambda: self.lcd)
         self._rebuild_on_load = False
         self._revert_snapshot_name: str | None = None
@@ -1445,8 +1445,7 @@ class Modhandler(Handler):
         pbs = self.pedalboards_in_bank() or self.pedalboard_list
         idx = self._next_pedalboard_index(incr)
         if idx is not None:
-            pb = pbs[idx]
-            self.leave_guard.board_from_footswitch(self.current.pedalboard.title, lambda: self.pedalboard_change(pb))
+            self.pedalboard_change(pbs[idx])
 
     def next_pedalboard(self) -> None:
         self._pedalboard_nav(True)
@@ -1532,19 +1531,15 @@ class Modhandler(Handler):
     def preset_incr_and_change(self, *argv):
         assert self._current is not None, "Current pedalboard is not set"
         index = self.next_preset_index(self.current.presets, self.current.preset_index, True)
-        self._preset_change_from_footswitch(index)
+        self.preset_change(index)
 
     def preset_decr_and_change(self, *argv):
         assert self._current is not None, "Current pedalboard is not set"
         index = self.next_preset_index(self.current.presets, self.current.preset_index, False)
-        self._preset_change_from_footswitch(index)
+        self.preset_change(index)
 
     def preset_set_and_change(self, index):
-        self._preset_change_from_footswitch(index)
-
-    def _preset_change_from_footswitch(self, index):
-        name = self.current.presets.get(self.current.preset_index, "")
-        self.leave_guard.snapshot_from_footswitch(name, lambda: self.preset_change(index))
+        self.preset_change(index)
 
     #
     # Plugin Stuff

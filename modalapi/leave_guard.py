@@ -17,22 +17,19 @@
 
 """What happens to unsaved edits when the live board or snapshot is replaced.
 
-A menu action asks first. A footswitch never waits: it goes, then says what was
-dropped. A snapshot change drops only the snapshot's edits, so it asks only then."""
+A menu action asks first; a footswitch never waits, so it skips the guard. A snapshot
+change drops only the snapshot's edits, so it asks only then."""
 
 from collections.abc import Callable
 from typing import Protocol
 
 from modalapi.edit_actions import Action, EditActions
 from modalapi.edited_state import EditedFlags
-
-Choices = list[tuple[str, Action | None]]
+from uilib.dialog import Choices
 
 
 class GuardUi(Protocol):
     def draw_choice_dialog(self, message: str, choices: Choices) -> None: ...
-
-    def show_toast(self, text: str) -> None: ...
 
 
 class LeaveGuard:
@@ -52,16 +49,6 @@ class LeaveGuard:
             go()
             return
         self._ask(f"Snapshot {snapshot} has unsaved edits.", lambda: self._actions.save_snapshot(then=go), go)
-
-    def board_from_footswitch(self, board: str, go: Action) -> None:
-        if self._edited().pedalboard:
-            self._ui().show_toast(f"Unsaved edits to {board} discarded")
-        go()
-
-    def snapshot_from_footswitch(self, snapshot: str, go: Action) -> None:
-        if self._edited().snapshot:
-            self._ui().show_toast(f"Unsaved edits to {snapshot} discarded")
-        go()
 
     def _ask(self, message: str, save: Action, discard: Action) -> None:
         self._ui().draw_choice_dialog(message, [("Back", None), ("Save", save), ("Discard", discard)])
