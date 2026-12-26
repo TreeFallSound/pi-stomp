@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The tuner, metronome and compressor meter leave more of the Pi for your pedalboard, which matters most on a v2. On a Pi 3A+ the tuner uses 5% of a CPU core instead of 23%, and each takes less than 1 point of DSP load instead of up to 4.
 - The metronome costs nothing while it is off. It used to stay in the audio graph and hold 20 MB of memory. It now runs only while the click is on.
 - The tuner hears your guitar almost at once. On a Pi 3A+ it used to take over 3 seconds.
+- NAM Capture has a new screen: choose how hard Out2 drives your pedal, and Set levels finds the In2 gain for you.
+- NAM Capture takes your board off both outputs while it is open, so a high-gain pedal no longer whines. Changing boards closes it.
+- NAM Capture shows a still screen while it records, because redrawing the LCD adds noise to the capture. Mute is gone: leave Out1 unplugged to capture in silence.
+- NAM Capture stops if the audio drops out during a take, instead of saving a damaged file.
+- Cancelling a NAM capture stops at once and no longer leaves a partial file in Audio Recordings.
 - Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
 - Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
 - Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
@@ -29,6 +34,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 - The tuner reads high, bright notes more accurately. Some around C6 could be over 20 cents off.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
+- Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
 - The setup hotspot keeps its SSID and password across reboots. pi-Stomp delegates hotspot control to the `pistomp-wifi` package, and `~/extras/hotspot.sh` changes the credentials.
 - Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.
 

@@ -1202,10 +1202,14 @@ class Modhandler(Handler):
         # Pop non-persisting panels above the first persister (e.g. a parameter
         # dialog or plugin panel is dismissed; the tuner survives).
         pstack = self.lcd.pstack
+        notices: list[str] = []
         while pstack.current is not None:
             top = pstack.current
             if top.should_persist_on_board_change():
                 break
+            notice = top.board_change_notice()
+            if notice is not None:
+                notices.append(notice)
             pstack.pop_panel(top)
 
         # Cleanup all previous blend modes if active
@@ -1295,6 +1299,9 @@ class Modhandler(Handler):
         # Caught up with mod-ui.
         self._is_pedalboard_loading = False
         self.hardware.sync_analog_controls()
+
+        for notice in notices:
+            self.lcd.draw_message_dialog(notice, title="Board changed")
 
     def bind_current_pedalboard(self):
         # "current" being the pedalboard mod-host says is current
@@ -2084,11 +2091,12 @@ class Modhandler(Handler):
     # ── NAM capture ───────────────────────────────────────────────────────────
 
     def _mount_nam_capture_panel(self) -> None:
-        from pistomp.nam.panel import _REAMP_WAV, NamCapturePanel
+        from pistomp.nam.engine import REAMP_WAV
+        from pistomp.nam.panel import NamCapturePanel
 
-        if not _REAMP_WAV.exists():
+        if not REAMP_WAV.exists():
             self.lcd.draw_message_dialog(
-                f"Reamp WAV not found:\n{_REAMP_WAV}\n\n"
+                f"Reamp WAV not found:\n{REAMP_WAV}\n\n"
                 "Download T3K-sweep-v3.wav from the NAM trainer and place it there.",
                 title="NAM Capture Unavailable",
             )
@@ -2104,7 +2112,7 @@ class Modhandler(Handler):
     def _dismiss_nam_capture(self) -> None:
         from pistomp.nam.panel import NamCapturePanel
 
-        # pop_panel → auto_destroy → panel.destroy() → engine.stop()
+        # pop_panel → auto_destroy → panel.destroy() → engine.close()
         panel = self.lcd.pstack.find_panel_type(NamCapturePanel)
         if panel is not None:
             self.lcd.pstack.pop_panel(panel)

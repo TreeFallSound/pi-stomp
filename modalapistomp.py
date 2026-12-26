@@ -48,6 +48,7 @@ import pistomp.audiocardfactory as Audiocardfactory
 import pistomp.config as config
 import pistomp.handlerfactory as Handlerfactory
 import pistomp.hardwarefactory as Hardwarefactory
+from pistomp.nam import recovery as nam_recovery
 
 EMULATOR_HOSTS = ("emulator_v2", "emulator_v3")
 
@@ -197,6 +198,7 @@ def main():
 
     try:
         # startup actions
+        nam_recovery.recover(handler.audiocard)
         handler.poll_system_info()
 
         # main loop

@@ -261,6 +261,10 @@ class Panel(ContainerWidget, InputSink):
     def should_persist_on_board_change(self) -> bool:
         return self._persist_on_board_change
 
+    def board_change_notice(self) -> str | None:
+        """What to tell the player if a board change closes this panel."""
+        return None
+
     def tick(self) -> None:
         pass
 
