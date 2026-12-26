@@ -83,11 +83,13 @@ def test_failed_revert_does_not_touch_the_next_load(v3_system: SystemFixture):
     assert handler.current.pedalboard is board
 
 
-@pytest.mark.parametrize("saved", [True, False])
-def test_save_and_leave_changes_board_only_once_saved(v3_system: SystemFixture, nav_handler, get_urls, saved):
+@pytest.mark.parametrize("status, body, saved", [(200, "{}", True), (500, "", False), (200, "false", False)])
+def test_save_and_leave_changes_board_only_once_saved(
+    v3_system: SystemFixture, nav_handler, get_urls, status, body, saved
+):
     handler = v3_system.handler
     lcd = handler.lcd
-    v3_system.mock_post.side_effect = lambda *_a, **_k: MagicMock(status_code=200 if saved else 500)
+    v3_system.mock_post.side_effect = lambda *_a, **_k: MagicMock(status_code=status, text=body)
     v3_system.ws_bridge.inject("pedalboard_edited 1")
     handler.poll_ws_messages()
 
