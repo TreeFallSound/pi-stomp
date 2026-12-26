@@ -16,14 +16,14 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 import logging
+import subprocess
 from typing import Optional
 
 from .nmcli import nmcli, parse_kv_lines, split_terse
 from .types import KeyMgmt, SavedConnection, ScannedNetwork
 
-HOTSPOT_CONN_NAME = "pistomp-hotspot"
-HOTSPOT_SSID = "pistomp"
-HOTSPOT_PSK = "pistompwifi"
+HOTSPOT_ENABLE_SCRIPT = "/usr/lib/pistomp-wifi/enable_wifi_hotspot.sh"
+HOTSPOT_DISABLE_SCRIPT = "/usr/lib/pistomp-wifi/disable_wifi_hotspot.sh"
 
 
 def list_connections() -> list[SavedConnection]:
@@ -234,82 +234,36 @@ def replace_psk(name: str, psk: str) -> Optional[bytes]:
     return err
 
 
-def find_hotspot_profile() -> Optional[str]:
-    """Return the name of an existing AP-mode wifi profile, or None."""
-    stdout, err = nmcli(
-        ["connection", "show"],
-        terse_fields=["NAME", "UUID", "TYPE"],
-        timeout=10,
-    )
-    if err is not None or stdout is None:
-        return None
-    for line in stdout.strip().split("\n"):
-        if not line:
-            continue
-        parts = split_terse(line)
-        if len(parts) < 3 or parts[2] != "802-11-wireless":
-            continue
-        name, uuid = parts[0], parts[1]
-        _, mode = wifi_profile_ssid_mode(uuid)
-        if mode == "ap":
-            return name
+def _run_hotspot_script(script: str, timeout: float) -> Optional[bytes]:
+    """Run a pistomp-wifi hotspot script; returns stderr bytes on failure."""
+    try:
+        result = subprocess.run(
+            ["sudo", script],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return b"timed out"
+    except Exception as e:
+        return str(e).encode("utf-8", errors="replace")
+    if result.returncode != 0:
+        stderr = (result.stderr or "").strip() or "exit %d" % result.returncode
+        return stderr.encode("utf-8", errors="replace")
     return None
 
 
-def _create_default_hotspot_profile(iface_name: str) -> Optional[bytes]:
-    """Create the `pistomp-hotspot` AP profile with WPA-PSK + shared IPv4."""
-    _, err = nmcli(
-        [
-            "connection",
-            "add",
-            "type",
-            "wifi",
-            "ifname",
-            iface_name,
-            "con-name",
-            HOTSPOT_CONN_NAME,
-            "autoconnect",
-            "no",
-            "ssid",
-            HOTSPOT_SSID,
-            "mode",
-            "ap",
-            "--",
-            "wifi-sec.key-mgmt",
-            "wpa-psk",
-            "wifi-sec.psk",
-            HOTSPOT_PSK,
-            "ipv4.method",
-            "shared",
-        ],
-        sudo=True,
-        timeout=20,
-    )
-    return err
+def enable_hotspot() -> Optional[bytes]:
+    """Activate the setup hotspot through the pistomp-wifi helper."""
+    return _run_hotspot_script(HOTSPOT_ENABLE_SCRIPT, timeout=45)
 
 
-def enable_hotspot(iface_name: str) -> Optional[bytes]:
-    """Activate the AP-mode profile on wlan0, creating it if missing."""
-    name = find_hotspot_profile()
-    if name is None:
-        err = _create_default_hotspot_profile(iface_name)
-        if err is not None:
-            return err
-        name = HOTSPOT_CONN_NAME
-    _, err = nmcli(["connection", "up", name], sudo=True, timeout=45)
-    return err
-
-
-def disable_hotspot(iface_name: str) -> Optional[bytes]:
-    """Tear down the AP and reactivate the most-recent saved client profile."""
-    name = find_hotspot_profile()
-    if name is not None:
-        _, err = nmcli(["connection", "down", name], sudo=True, timeout=20)
-        if err is not None:
-            # "not an active connection" is benign — AP already down.
-            text = err.decode("utf-8", "replace").lower()
-            if "not an active" not in text and "unknown connection" not in text:
-                return err
+def disable_hotspot() -> Optional[bytes]:
+    """Tear down the hotspot and reactivate the most-recent saved client profile."""
+    err = _run_hotspot_script(HOTSPOT_DISABLE_SCRIPT, timeout=20)
+    if err is not None:
+        return err
 
     saved = list_connections()
     if not saved:

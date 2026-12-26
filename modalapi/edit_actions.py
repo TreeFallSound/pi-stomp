@@ -64,7 +64,8 @@ class EditActions:
 
     def _run(self, what: str, url: str, data: dict[str, str], then: Action | None) -> None:
         resp = self._post(url, data=data)
-        if resp is None or resp.status_code != 200:
+        # mod-ui answers a refused snapshot save with 200 and a bare false.
+        if resp is None or resp.status_code != 200 or resp.text == "false":
             logging.error("Bad Rest request: %s %s", url, data)
             self._done.put(lambda: self._on_error(f"{what} failed"))
         elif then is not None:

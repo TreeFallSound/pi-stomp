@@ -84,7 +84,7 @@ from pistomp.hardware import Hardware
 import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
 from modalapi.edit_actions import EditActions
-from modalapi.edited_state import EditedState
+from modalapi.edited_state import EditedFlags
 from modalapi.leave_guard import LeaveGuard
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
@@ -110,6 +110,8 @@ from modalapi.pedalboard_monitor import FileChangeMonitor, read_pedalboard_bundl
 import pistomp.config as config
 from pistomp.analogmidicontrol import AnalogMidiControl
 from pistomp.controller import ControlType, Controller
+from modalapi.file_loads import FileLoads
+from modalapi.user_files import FileProperty, OnListed, UserFileLister
 from modalapi.version_check import DpkgDriftCheck
 
 from pistomp.controller_manager import ControllerManager
@@ -186,7 +188,7 @@ class Modhandler(Handler):
         self.bypass_right = False
 
         self._current: Current | None = None
-        self.edited = EditedState()
+        self.edited = EditedFlags()
         self._lcd: Lcd | None = None
         self._hardware: Hardware | None = None
         self.volume_parameter = None
@@ -198,7 +200,7 @@ class Modhandler(Handler):
         # instance_id.  Applied after the new board loads when the dump and the
         # last.json reload land in the same poll tick.
         self._pending_dump_bypass: dict[str, bool] = {}
-        self._pending_dump_patch: dict[tuple[str, str], str] = {}
+        self._pending_dump_patch: dict[tuple[str, str], PatchSetMessage] = {}
 
         # Backup
         self.backup_file = "pistomp_backup.zip"
@@ -220,9 +222,10 @@ class Modhandler(Handler):
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
         self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.show_toast(text))
-        self.leave_guard = LeaveGuard(self.edited, self.edit_actions, lambda: self.lcd)
-        self._reverting = False
+        self.leave_guard = LeaveGuard(lambda: self.edited, self.edit_actions, lambda: self.lcd)
+        self._rebuild_on_load = False
         self._revert_snapshot_name: str | None = None
+        self._user_files = UserFileLister(self.root_uri)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
         self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
@@ -231,6 +234,7 @@ class Modhandler(Handler):
 
         # WebSocket bridge for MOD-UI communication
         self.ws_bridge = AsyncWebSocketBridge(ws_url="ws://localhost:80/websocket")
+        self._file_loads = FileLoads(self.ws_bridge)
         self.ws_bridge.start()
         logging.info("WebSocket bridge started")
 
@@ -616,6 +620,28 @@ class Modhandler(Handler):
     def open_parameter_submenu(self, plugin: Plugin, rows: tuple[tuple[str, Symbol], ...], title: str) -> None:
         self.lcd.draw_symbol_menu(plugin, rows, title)
 
+    def open_file_picker(self, plugin: Plugin, prop: FileProperty) -> None:
+        self.lcd.draw_file_picker(plugin, prop)
+
+    def list_user_files(self, file_types: tuple[str, ...], on_done: OnListed) -> None:
+        self._user_files.request(file_types, on_done)
+
+    def load_plugin_file(self, plugin: Plugin, property_uri: str, path: str) -> bool:
+        if self._is_pedalboard_loading:
+            return False
+        if not self._file_loads.request(plugin, property_uri, path):
+            return False
+        # mod-ui echoes a patch_set to every socket but the sender's.
+        plugin.set_file_path(property_uri, path)
+        return True
+
+    def _report_failed_file_loads(self) -> None:
+        for instance_id, property_uri, path in self._file_loads.poll():
+            plugin = self.current.pedalboard.find_plugin(instance_id)
+            if plugin is not None:
+                plugin.set_file_path(property_uri, "")
+                self.lcd.draw_file_load_error(path)
+
     def open_audio_parameter_dialog(self, parameter: Parameter, commit_callback: Callable[[str, float], None]) -> None:
         context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
         self.lcd.open_audio_parameter_dialog(context)
@@ -645,6 +671,7 @@ class Modhandler(Handler):
     def poll_ethernet(self):
         if self._lcd is None:
             return
+        self.ethernet_manager.watch_link(self.lcd.ethernet_menu.showing)
         if self.ethernet_manager.drain_changed():
             # Carrier or service-active flipped: rebuild the wifi root menu so the
             # wired row appears/disappears, and re-render the ethernet sub-screen
@@ -733,6 +760,8 @@ class Modhandler(Handler):
             self.temperature = "unknown"
 
     def poll_lcd_updates(self):
+        self._user_files.poll()
+        self._report_failed_file_loads()
         if self._lcd is not None:
             self._lcd.update_wifi(self.wifi_status)
             self._lcd.poll_updates()
@@ -812,6 +841,7 @@ class Modhandler(Handler):
         """Handle incoming WebSocket message from MOD-UI."""
         if isinstance(msg, LoadingStartMessage):
             self._is_pedalboard_loading = True
+            self._file_loads.clear()
             self._pending_dump_bypass.clear()
             self._pending_dump_patch.clear()
             cleared = self.ws_bridge.clear_queue()
@@ -823,18 +853,18 @@ class Modhandler(Handler):
             self.next_pedalboard_preset_index = max(0, msg.snapshot_id)
             self._is_pedalboard_loading = False
             self.edit_actions.title = msg.title or None
-            if self._reverting and self._current is not None:
-                # Same bundle, so last.json shows no board change; our model may hold plugins the file lacks.
-                self._reverting = False
+            if self._rebuild_on_load:
+                self._rebuild_on_load = False
                 self.set_current_pedalboard(self.reload_pedalboard(self.current.pedalboard.bundle))
                 self._return_to_reverted_snapshot()
 
         elif isinstance(msg, (PedalboardEditedMessage, SnapshotEditedMessage)):
-            self.edited.apply(msg)
+            self.edited = self.edited.after(msg)
             if self._lcd is not None:
-                self.lcd.draw_edited(self.edited.flags)
+                self.lcd.draw_edited(self.edited)
 
         elif isinstance(msg, PedalSnapshotMessage):
+            self._file_loads.drop_queued()
             if self.next_pedalboard_preset_index is not None:
                 # Check if we're still on the same pedalboard (stale flag from previous load)
                 mod_bundle = read_pedalboard_bundle(self.last_json_monitor.path)
@@ -911,6 +941,8 @@ class Modhandler(Handler):
                         for diff_map in blend.segment_diff_maps:
                             diff_map.pop(iid, None)
                     logging.info(f"WebSocket: Plugin {msg.instance} removed")
+                    self._file_loads.forget(iid)
+                    self.lcd.pstack.dismiss_panels_of(iid)
                     self.bind_current_pedalboard()
                     self.lcd.draw_main_panel()
                 else:
@@ -980,29 +1012,34 @@ class Modhandler(Handler):
             self._handle_patch_set(msg)
 
     @staticmethod
-    def _apply_patch(plugin: Plugin, param_uri: str, value: str) -> bool:
-        """Refresh one plugin's extra_data. False if nothing owns this property
-        or the value is unchanged."""
-        extra = patch_extra_data(plugin.uri, param_uri, value)
+    def _apply_patch(plugin: Plugin, msg: PatchSetMessage) -> bool:
+        """Take one property change from mod-ui. True if the main panel must be
+        redrawn; a file path notifies its own observers."""
+        if msg.value_type == "p":
+            plugin.reconcile_file_path(msg.param_uri, msg.value)
+            return False
+        extra = patch_extra_data(plugin.uri, msg.param_uri, msg.value)
         if extra is None or extra == plugin.customization.extra_data:
             return False
         plugin.customization = replace(plugin.customization, extra_data=extra)
         return True
 
     def _handle_patch_set(self, msg: PatchSetMessage) -> None:
-        """A plugin's writable property changed. This is the only source of extra
-        data for a freshly added plugin — it has no effect-N bundle on disk until
-        the board is saved."""
+        """A plugin's writable property changed. For a freshly added plugin this is
+        the only source of them — it has no effect-N bundle on disk until the board
+        is saved."""
+        if msg.value_type == "p" and self._file_loads.on_report(msg.instance, msg.param_uri, msg.value):
+            return
         # Buffer for the connect-dump race, same as bypass: the dump can drain
         # before last.json reload sets current.
-        self._pending_dump_patch[(msg.instance, msg.param_uri)] = msg.value
+        self._pending_dump_patch[(msg.instance, msg.param_uri)] = msg
         if self._current is None:
             return
         plugin = next(
             (p for p in self.current.pedalboard.plugins if p.instance_id == msg.instance),
             None,
         )
-        if plugin is not None and self._apply_patch(plugin, msg.param_uri, msg.value):
+        if plugin is not None and self._apply_patch(plugin, msg):
             self.lcd.draw_main_panel()
 
     def _handle_dynamic_plugin_add(self, msg: AddPluginMessage) -> None:
@@ -1086,6 +1123,8 @@ class Modhandler(Handler):
                 self._handle_blend_mode_snapshot_change(self.next_pedalboard_preset_index)
                 self.next_pedalboard_preset_index = None
                 self.lcd.draw_title()
+            else:
+                self.lcd.draw_info_message("")
 
         # Look for a change in banks file
         if self.banks_monitor.check_for_change():
@@ -1225,9 +1264,9 @@ class Modhandler(Handler):
         # made current are applied; anything else is dropped with the buffer.
         if self._pending_dump_patch:
             for plugin in pedalboard.plugins:
-                for (instance, param_uri), value in self._pending_dump_patch.items():
-                    if instance == plugin.instance_id:
-                        self._apply_patch(plugin, param_uri, value)
+                for msg in self._pending_dump_patch.values():
+                    if msg.instance == plugin.instance_id:
+                        self._apply_patch(plugin, msg)
             self._pending_dump_patch.clear()
 
         pedalboard_config = config.resolve(self.hardware.default_cfg, pedalboard.bundle)
@@ -1368,6 +1407,11 @@ class Modhandler(Handler):
         resp2 = self._rest_post(uri, data=data)
         if resp2 is None or resp2.status_code != 200:
             logging.error("Bad Rest request: %s %s" % (uri, data))
+            self._rebuild_on_load = False
+            return
+
+        # Same bundle, so last.json names no new board, but our model may hold plugins the file lacks.
+        self._rebuild_on_load = self._current is not None and pedalboard.bundle == self.current.pedalboard.bundle
 
     def pedalboards_in_bank(self) -> list[Pedalboard.Pedalboard] | None:
         """Ordered Pedalboards for the current bank, or None if no bank is set
@@ -1811,9 +1855,10 @@ class Modhandler(Handler):
 
     def revert_edits(self, _arg: None = None) -> None:
         # The reload returns to the snapshot saved as current; the player may be on another.
-        self._reverting = True
         self._revert_snapshot_name = self.current.presets.get(self.current.preset_index)
         self.pedalboard_change(self.current.pedalboard)
+        if not self._rebuild_on_load:
+            self._revert_snapshot_name = None
 
     def _return_to_reverted_snapshot(self) -> None:
         name, self._revert_snapshot_name = self._revert_snapshot_name, None

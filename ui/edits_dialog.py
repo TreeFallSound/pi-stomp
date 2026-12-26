@@ -21,6 +21,7 @@ order (dismiss, primary, destructive), like a plugin panel's Back / Bypass / Res
 import textwrap
 from collections.abc import Callable
 
+from modalapi.leave_guard import Choices
 from plugins.chrome import BTN_GAP, BTN_H, build_button_row
 from uilib.box import Box
 from uilib.config import Config
@@ -31,8 +32,6 @@ from uilib.text import TextWidget
 _W = 240
 _H = 104
 _PAD = 8
-
-Choices = list[tuple[str, Callable[[], None] | None]]
 
 
 class EditsDialog(Dialog):

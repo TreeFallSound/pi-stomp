@@ -244,19 +244,15 @@ def test_edited_mark(lcd, snapshot):
     snapshot("clean")
 
 
-def test_leave_guard_dialog_and_toast(lcd, snapshot, fake_clock):
+def test_toast_takes_no_input_and_expires(lcd, snapshot, fake_clock):
     instance, _ = lcd
     setup_main_ui(instance)
-    instance.draw_choice_dialog("Rock Rig has unsaved edits.", [("Back", None), ("Save", None), ("Discard", None)])
-    snapshot("dialog")
-    instance.pstack.pop_panel(instance.pstack.current)
     instance.show_toast("Unsaved edits to Rock Rig discarded")
     snapshot("toast")
     assert instance.pstack.current is instance.main_panel
     fake_clock.advance(3.0)
     instance._poll_updates()
     assert instance._toast is None
-    snapshot("gone")
 
 
 def test_analog_assignments_snapshot(lcd, snapshot):

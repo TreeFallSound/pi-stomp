@@ -244,6 +244,10 @@ class Panel(ContainerWidget, InputSink):
         panel and never reaches here."""
         return False
 
+    def owns_plugin(self, instance_id: str) -> bool:  # noqa: ARG002
+        """True when this panel is about one plugin and must not outlive it."""
+        return False
+
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         """This panel's own TWEAK/VOLUME(opt-in)/FOOTSWITCH(opt-in) rows.
         Base returns (); override to declare bindings resolved via
@@ -448,7 +452,7 @@ class PanelStack(ContainerWidget):
         self.lcd_needs_update = False
         self._pending_lcd_clip: Optional[Box] = None  # None = full screen or nothing pending
         self.capture_callback = None
-        self._batching = False
+        self._batch_depth = 0
         self._frozen = False
 
     def freeze(self):
@@ -463,14 +467,14 @@ class PanelStack(ContainerWidget):
         During a batch, ``propagate_dirty`` always coalesces into
         ``_pending_lcd_clip`` instead of pushing small clips inline.
         On exit, any coalesced dirty region is flushed in a single
-        ``lcd.update()`` call.
+        ``lcd.update()`` call. A nested batch leaves that to the outermost.
         """
-        self._batching = True
+        self._batch_depth += 1
         try:
             yield
         finally:
-            self._batching = False
-            if self.lcd_needs_update:
+            self._batch_depth -= 1
+            if self._batch_depth == 0 and self.lcd_needs_update:
                 self._flush_lcd()
 
     def poll_updates(self):
@@ -550,7 +554,7 @@ class PanelStack(ContainerWidget):
         if self.capture_callback:
             self.capture_callback(self.surface)
 
-        if not self._batching and self.lcd.transfer_ms(clip) <= self.INLINE_BUDGET_MS:
+        if self._batch_depth == 0 and self.lcd.transfer_ms(clip) <= self.INLINE_BUDGET_MS:
             self.lcd.update(self.surface, clip)
             return
 
@@ -612,6 +616,14 @@ class PanelStack(ContainerWidget):
         self.lcd_needs_update = True
         if panel.auto_destroy:
             panel.destroy()
+
+    def dismiss_panels_of(self, instance_id: str) -> None:
+        """Close a removed plugin's panels and whatever was opened on top of them,
+        except panels that outlive a board."""
+        lowest = next((i for i, p in enumerate(self.stack) if p.owns_plugin(instance_id)), len(self.stack))
+        for panel in reversed(self.stack[lowest:]):
+            if not panel.should_persist_on_board_change():
+                self.pop_panel(panel)
 
     def find_panel_type(self, type):
         for p in self.stack:

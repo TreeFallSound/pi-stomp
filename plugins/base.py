@@ -119,6 +119,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
     _model_dirty: bool
     _seen_binding_revision: int
     _unsub_model: Callable[[], None] | None
+    _unsub_files: Callable[[], None] | None
 
     def _init_plugin_state(
         self,
@@ -135,6 +136,11 @@ class PluginPanel(Panel, Generic[TState], ABC):
         self._model_dirty = False
         self._seen_binding_revision = handler.binding_revision
         self._unsub_model = None
+        self._unsub_files = None
+
+    def owns_plugin(self, instance_id: str) -> bool:
+        source = self.plugin
+        return isinstance(source, Plugin) and source.instance_id == instance_id
 
     def _badge_for(self, symbol: Symbol) -> str | None:
         if self._badge_fn is None:
@@ -168,6 +174,11 @@ class PluginPanel(Panel, Generic[TState], ABC):
         ``__init__``, after ``build_widgets`` and ``_refresh_bypass_style`` —
         the observer only marks dirty; ``tick`` drains."""
         self._unsub_model = self.plugin.subscribe(self._on_param_changed)
+        if isinstance(self.plugin, Plugin):
+            self._unsub_files = self.plugin.subscribe_files(self._on_files_changed)
+
+    def _on_files_changed(self) -> None:
+        self._model_dirty = True
 
     def _on_param_changed(self, _param: Parameter) -> None:
         self._model_dirty = True
@@ -354,6 +365,9 @@ class PluginPanel(Panel, Generic[TState], ABC):
         if self._unsub_model is not None:
             self._unsub_model()
             self._unsub_model = None
+        if self._unsub_files is not None:
+            self._unsub_files()
+            self._unsub_files = None
         super().destroy()
 
     def wants_fast_tick(self) -> bool:

@@ -27,21 +27,7 @@ class EditedFlags:
     pedalboard: bool = False
     snapshot: bool = False
 
-    @property
-    def any(self) -> bool:
-        return self.pedalboard or self.snapshot
-
-
-class EditedState:
-    def __init__(self) -> None:
-        self._flags = EditedFlags()
-
-    @property
-    def flags(self) -> EditedFlags:
-        return self._flags
-
-    def apply(self, msg: PedalboardEditedMessage | SnapshotEditedMessage) -> None:
+    def after(self, msg: PedalboardEditedMessage | SnapshotEditedMessage) -> "EditedFlags":
         if isinstance(msg, PedalboardEditedMessage):
-            self._flags = replace(self._flags, pedalboard=msg.edited)
-        else:
-            self._flags = replace(self._flags, snapshot=msg.edited)
+            return replace(self, pedalboard=msg.edited)
+        return replace(self, snapshot=msg.edited)

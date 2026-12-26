@@ -24,7 +24,7 @@ from collections.abc import Callable
 from typing import Protocol
 
 from modalapi.edit_actions import Action, EditActions
-from modalapi.edited_state import EditedState
+from modalapi.edited_state import EditedFlags
 
 Choices = list[tuple[str, Action | None]]
 
@@ -36,30 +36,30 @@ class GuardUi(Protocol):
 
 
 class LeaveGuard:
-    def __init__(self, edited: EditedState, actions: EditActions, ui: Callable[[], GuardUi]) -> None:
+    def __init__(self, edited: Callable[[], EditedFlags], actions: EditActions, ui: Callable[[], GuardUi]) -> None:
         self._edited = edited
         self._actions = actions
         self._ui = ui
 
     def board_from_menu(self, board: str, go: Action) -> None:
-        if not self._edited.flags.pedalboard:
+        if not self._edited().pedalboard:
             go()
             return
         self._ask(f"{board} has unsaved edits.", lambda: self._actions.save(board, then=go), go)
 
     def snapshot_from_menu(self, snapshot: str, go: Action) -> None:
-        if not self._edited.flags.snapshot:
+        if not self._edited().snapshot:
             go()
             return
         self._ask(f"Snapshot {snapshot} has unsaved edits.", lambda: self._actions.save_snapshot(then=go), go)
 
     def board_from_footswitch(self, board: str, go: Action) -> None:
-        if self._edited.flags.pedalboard:
+        if self._edited().pedalboard:
             self._ui().show_toast(f"Unsaved edits to {board} discarded")
         go()
 
     def snapshot_from_footswitch(self, snapshot: str, go: Action) -> None:
-        if self._edited.flags.snapshot:
+        if self._edited().snapshot:
             self._ui().show_toast(f"Unsaved edits to {snapshot} discarded")
         go()
 

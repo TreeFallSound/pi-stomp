@@ -61,10 +61,46 @@ jobs:
       - name: CHANGELOG.md, pyproject.toml, uv.lock and debian/changelog agree
         run: uv run --no-project --python 3.11 tools/release.py check
 
+  package:
+    name: Build the .deb
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    steps:
+      - name: Install git for checkout
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git
+
+      - uses: actions/checkout@v6
+
+      - name: Install build dependencies
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh \
+            | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh
+          # Only what Debian lacks may come from our repo, as in pi-gen-pistomp's own build.
+          echo "deb [arch=arm64 trusted=yes] https://treefallsound.github.io/pi-gen-pistomp trixie main" \
+            > /etc/apt/sources.list.d/pistomp.list
+          printf 'Package: *\nPin: origin treefallsound.github.io\nPin-Priority: 100\n' > /etc/apt/preferences.d/pistomp
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential
+          apt-get build-dep -y -qq --no-install-recommends ./
+
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          dpkg-buildpackage -b -us -uc
+          mkdir deb && mv ../pi-stomp_*.deb deb/
+          dpkg-deb --info deb/*.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: deb/
+
   tag-release:
     name: Tag release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, lint, release-metadata]
+    needs: [test, lint, release-metadata, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -89,8 +125,22 @@ jobs:
             exit 0
           fi
           git push origin "refs/tags/${tag}"
-          {
-            echo "Tagged \`${tag}\` at \`$(git rev-parse --short=12 "${tag}^{commit}")\`. Release it from pi-gen-pistomp:"
-            echo
-            echo "    ./scripts/update-submodules.sh debpkgs/pi-stomp ${tag}"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Tagged \`${tag}\` at \`$(git rev-parse --short=12 "${tag}^{commit}")\`." >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, lint, release-metadata, package]
+    runs-on: ubuntu-latest
+    steps:
+      # It builds this branch's tip and publishes it: a new debian/changelog
+      # version to pedals, anything else to trixie-unstable.
+      - name: Start pi-gen-pistomp's packages workflow
+        env:
+          GH_TOKEN: ${{ secrets.PI_GEN_PISTOMP_TOKEN }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::PI_GEN_PISTOMP_TOKEN is not set; pi-gen-pistomp's nightly run will publish this instead"
+            exit 0
+          fi
+          gh workflow run packages.yml --repo TreeFallSound/pi-gen-pistomp --ref main

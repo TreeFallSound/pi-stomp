@@ -344,7 +344,7 @@ class ArcDialWidget(Widget):
         y = cy - half + ty + _RING_NUDGE_Y
         # eraser is bubble_r + 2, halo (when selected) is bubble_r + 2; +1 AA.
         pad = _bubble_radius(self._ring) + 3
-        return Box.xywh(int(x) - pad, int(y) - pad, 2 * pad + 1, 2 * pad + 1)
+        return Box.xywh(round(x) - pad, round(y) - pad, 2 * pad + 1, 2 * pad + 1)
 
     def _dirty_rect(self, old_t: float, new_t: float) -> Box:
         """Tight dirty rect: for small moves only the two handle positions + the
