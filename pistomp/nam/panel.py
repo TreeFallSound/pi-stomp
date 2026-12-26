@@ -738,9 +738,7 @@ class NamCapturePanel(Panel):
             self.parent,
             message="Discard this recording?",
             title="Abort Capture",
-            on_confirm=self._on_confirmed_abort,
-            confirm_text="Abort",
-            cancel_text="Cancel",
+            choices=[("Cancel", None), ("Abort", self._on_confirmed_abort)],
         )
         try:
             self.parent.push_panel(d)  # type: ignore[attr-defined]

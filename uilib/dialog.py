@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+from collections.abc import Callable
 from dataclasses import dataclass
 import functools
 import textwrap
@@ -25,6 +26,7 @@ import pygame
 from uilib.box import Box
 from uilib.radius import Radius
 from uilib.config import Config
+from uilib.footer import FooterButton, build_footer, button_top
 from uilib.glyphs import render_rounded_fill, render_rounded_mask, render_rounded_outline
 from uilib.panel import PanelDecorator, RoundedPanel
 from uilib.text import TextWidget
@@ -32,6 +34,8 @@ from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, 
 
 
 _TITLE_RULE_HEIGHT = 2
+
+Choices = list[tuple[str, Callable[[], None] | None]]
 
 
 @dataclass(frozen=True)
@@ -207,61 +211,41 @@ class MessageDialog(Dialog):
 
 
 class ConfirmDialog(Dialog):
-    """Two-button confirmation dialog: Cancel (left, default focus) and a confirm action (right)."""
+    """A message over a row of choices. The first has focus, so make it the safe one;
+    ``None`` just dismisses."""
 
-    def __init__(
-        self,
-        panelstack,
-        message,
-        title="Confirm",
-        on_confirm=None,
-        width=220,
-        height=88,
-        confirm_text="Confirm",
-        cancel_text="Cancel",
-    ):
-        super(ConfirmDialog, self).__init__(width=width, height=height, title=title, auto_destroy=True)
+    _WIDTH = 240
+    _HEIGHT = 104
+    _PAD = 8
 
-        t = TextWidget(
-            box=Box.xywh(5, 2, width - 10, height - 42),
-            text=message,
-            parent=self,
-            outline=0,
-            sel_width=0,
-            align=WidgetAlign.NONE,
+    def __init__(self, panelstack, message: str, choices: Choices, title: str):
+        super().__init__(width=self._WIDTH, height=self._HEIGHT, title=title, auto_destroy=True)
+
+        font = Config().get_font("default")
+        tw, _ = get_text_size(message, font)
+        chars_per_line = max(1, (self._WIDTH - 2 * self._PAD) * len(message) // max(1, tw))
+        lines = textwrap.wrap(message, width=chars_per_line)
+        text_h = get_text_size("", font)[1] * len(lines)
+        self.add_widget(
+            TextWidget(
+                box=Box.xywh(0, max(0, (button_top(self._HEIGHT) - text_h) // 2), self._WIDTH, text_h),
+                text="\n".join(lines),
+                font=font,
+                text_halign=TextHAlign.CENTRE,
+                parent=self,
+                outline=0,
+                sel_width=0,
+                align=WidgetAlign.NONE,
+            )
         )
-        self.add_widget(t)
 
-        btn_w = (width - 15) // 2
-
-        cancel = TextWidget(
-            box=Box.xywh(5, height - 32, btn_w, 0),
-            text=cancel_text,
-            parent=self,
-            outline=1,
-            sel_width=3,
-            outline_radius=5,
-            action=lambda x, y: panelstack.pop_panel(self),
-            align=WidgetAlign.NONE,
-            name="cancel_btn",
-        )
-        self.add_sel_widget(cancel)
-
-        def _confirm(x, y):
+        def choose(action: Callable[[], None] | None) -> None:
             panelstack.pop_panel(self)
-            if on_confirm:
-                on_confirm()
+            if action is not None:
+                action()
 
-        confirm_btn = TextWidget(
-            box=Box.xywh(10 + btn_w, height - 32, btn_w, 0),
-            text=confirm_text,
-            parent=self,
-            outline=1,
-            sel_width=3,
-            outline_radius=5,
-            action=_confirm,
-            align=WidgetAlign.NONE,
-            name="confirm_btn",
-        )
-        self.add_sel_widget(confirm_btn)
-        self.sel_widget(cancel)  # default focus on Cancel
+        slots = [FooterButton(label, functools.partial(choose, action)) for label, action in choices]
+        buttons = build_footer(parent=self, width=self._WIDTH, bottom=self._HEIGHT, slots=slots)
+        for b in buttons:
+            self.add_sel_widget(b)
+        self.sel_widget(buttons[0])

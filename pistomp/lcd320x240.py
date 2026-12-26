@@ -62,6 +62,7 @@ from uilib import (
 )
 from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
+from uilib.dialog import Choices, ConfirmDialog
 from uilib.footer import FooterButton
 from uilib.menu import row_label
 from uilib.misc import TextHAlign, truncate_middle
@@ -71,9 +72,6 @@ from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
 from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
-from ui.edits_dialog import EditsDialog
-from uilib.toast import Toast
-from modalapi.leave_guard import Choices
 from modalapi.edited_state import EditedFlags
 from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
@@ -222,7 +220,6 @@ class Lcd:
 
         # widgets
         self.w_edited: EditedMark | None = None
-        self._toast: Toast | None = None
         self._edited = EditedFlags()
         self.w_wifi = None
         self._wifi_frames: list[pygame.Surface] = [
@@ -327,9 +324,6 @@ class Lcd:
         self._poll_updates()
 
     def _poll_updates(self):
-        if self._toast is not None and self._toast.expired:
-            self.pstack.pop_panel(self._toast)
-            self._toast = None
         self._refresh_parameter_dialog_badges()
         for d in self.w_parameter_dialogs.values():
             d.tick()
@@ -699,13 +693,7 @@ class Lcd:
         self.pstack.freeze()
 
     def draw_choice_dialog(self, message: str, choices: Choices) -> None:
-        self.pstack.push_panel(EditsDialog(self.pstack, message, choices))
-
-    def show_toast(self, text: str) -> None:
-        if self._toast is not None:
-            self.pstack.pop_panel(self._toast)
-        self._toast = Toast(text, bottom=self.display_height - self.footswitch_height - 4, screen_width=self.display_width)
-        self.pstack.push_panel(self._toast)
+        self.pstack.push_panel(ConfirmDialog(self.pstack, message, choices, title="Unsaved edits"))
 
     def draw_message_dialog(self, text, title="Error", on_dismiss=None, dismissable=True):
         d = MessageDialog(self.pstack, text, title=title, on_dismiss=on_dismiss, dismissable=dismissable)
