@@ -226,9 +226,6 @@ def test_edited_mark(lcd, snapshot):
     panel.sel_widget(mark)
     snapshot("selected")
 
-    subtitle = instance.w_subtitle
-    assert subtitle is not None and mark.box is not None and instance.w_wifi.box is not None
-    assert subtitle.max_x1 == mark.box.x0 - subtitle.ICON_GAP
     panel.sel_widget(instance.w_preset)
     instance._poll_updates()
     snapshot("subtitle_beside_mark")
@@ -239,7 +236,6 @@ def test_edited_mark(lcd, snapshot):
     panel.sel_widget(mark)
     instance.draw_edited(EditedFlags())
     assert panel.sel_ref is instance.w_wifi
-    assert subtitle.max_x1 == instance.w_wifi.box.x0 - subtitle.ICON_GAP
     assert mark not in panel.sel_children()
     instance._poll_updates()
     snapshot("clean")
@@ -253,6 +249,22 @@ def test_choice_dialog_grows_with_its_text(lcd, snapshot):
         instance.draw_choice_dialog(message, [("Back", None), ("Save", None), ("Discard", None)])
         snapshot(name)
         instance.pstack.pop_panel(instance.pstack.current)
+
+
+def test_the_mark_leaves_the_subtitle_alone(lcd):
+    instance, fake_lcd = lcd
+    setup_main_ui(instance)
+    subtitle = instance.w_subtitle
+    assert subtitle is not None
+    subtitle.set_description("NAM: Neural Amp Modeler")
+
+    def label() -> bytes:
+        fake_lcd.flush()
+        return pygame.image.tobytes(fake_lcd.frames[-1].subsurface((0, 0, 206, 20)), "RGB")
+
+    before = label()
+    instance.draw_edited(EditedFlags(pedalboard=True))
+    assert label() == before
 
 
 def test_analog_assignments_snapshot(lcd, snapshot):

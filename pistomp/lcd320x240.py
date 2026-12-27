@@ -72,6 +72,7 @@ from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
 from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
+from modalapi.edit_actions import Action
 from modalapi.edited_state import EditedFlags
 from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
@@ -112,8 +113,7 @@ class Subtitle(TextWidget):
     ANCHOR_Y = 2
     PAD_W = 2
     PAD_H = 2
-    ICON_GAP = 10  # stop this short of the leftmost toolbar icon
-    max_x1 = 200
+    MAX_X1 = 200  # right edge: stop short of the toolbar icons
 
     def _draw_erase(self, ctx):
         # Transparent background: draw glyphs straight over whatever's beneath
@@ -121,22 +121,15 @@ class Subtitle(TextWidget):
         # container recompose in redraw_region(), not by erasing our own box.
         pass
 
-    def set_max_x1(self, x1: int) -> None:
-        if x1 != self.max_x1:
-            self.max_x1 = x1
-            self._layout(self.text)
-
     def set_description(self, text: str) -> None:
-        if text != self.text:
-            self._layout(text)
-
-    def _layout(self, text: str) -> None:
+        if text == self.text:
+            return
         old = self.box.copy() if self.box is not None else Box.xywh(self.ANCHOR_X, self.ANCHOR_Y, 0, 0)
         self.text = text
         self.text_size_valid = False
         if text:
             tw, th = get_text_size(text, self.font)
-            width = min(tw + self.PAD_W, self.max_x1 - self.ANCHOR_X)  # clip long text at the icons
+            width = min(tw + self.PAD_W, self.MAX_X1 - self.ANCHOR_X)  # clip long text at the icons
             new = Box.xywh(self.ANCHOR_X, self.ANCHOR_Y, width, th + self.PAD_H)
         else:
             new = Box.xywh(self.ANCHOR_X, self.ANCHOR_Y, 0, 0)
@@ -307,7 +300,6 @@ class Lcd:
                 sel_width=0,
             )
             self.w_subtitle.set_foreground((120, 120, 120))
-            self._fit_subtitle()
         if not self.main_panel_pushed:
             self.pstack.push_panel(self.main_panel, refresh=False)
             self.pstack.push_panel(self.footswitch_panel, refresh=False)
@@ -508,16 +500,15 @@ class Lcd:
         else:
             color = None
         self.w_edited.set_color(color)
-        self._fit_subtitle()
+        self._space_toolbar(self._TOOLBAR_X if color is None else self._TOOLBAR_X_EDITED)
         if color is None and self.main_panel.sel_ref is self.w_edited:
             self.main_panel.sel_widget(self.w_wifi)
 
-    def _fit_subtitle(self):
-        if self.w_subtitle is None or self.w_wifi is None or self.w_edited is None:
-            return
-        icon = self.w_edited if self.w_edited.lit else self.w_wifi
-        assert icon.box is not None
-        self.w_subtitle.set_max_x1(icon.box.x0 - Subtitle.ICON_GAP)
+    def _space_toolbar(self, xs: tuple[int, int, int, int]) -> None:
+        for icon, x in zip((self.w_wifi, self.w_eq, self.w_power, self.w_wrench), xs):
+            if icon is not None:
+                icon.set_box(Box.xywh(x, 0, 20, 20), refresh=False)
+        self.main_panel.redraw_region(Box.xywh(self._TOOLBAR_X[0], 0, self.display_width - self._TOOLBAR_X[0], 20))
 
     def draw_edited_menu(self, event, widget):
         board = self.current.pedalboard.title
@@ -619,7 +610,9 @@ class Lcd:
                 self._is_pedalboard_load = True
                 self.handler.pedalboard_change(pb)
 
-            self.handler.leave_guard.board_from_menu(self.current.pedalboard.title, go)
+            self._ask_before_leaving(
+                self.current.pedalboard.title, self._edited.pedalboard, self.handler.save_edits, go
+            )
 
         # None → no bank; show all pedalboards as stored (alphabetically).
         pbs = self.handler.pedalboards_in_bank() or self.pedalboards
@@ -632,9 +625,15 @@ class Lcd:
 
     def draw_preset_menu(self, event, widget):
         items = []
+
         def preset_change(index):
             current = self.current.presets.get(self.current.preset_index, "")
-            self.handler.leave_guard.snapshot_from_menu(current, lambda: self.handler.preset_change(index))
+            self._ask_before_leaving(
+                f"Snapshot {current}",
+                self._edited.snapshot,
+                self.handler.edit_actions.save_snapshot,
+                lambda: self.handler.preset_change(index),
+            )
 
         for i, name in self.current.presets.items():
             items.append((name, preset_change, i))
@@ -691,6 +690,14 @@ class Lcd:
         """Last thing on the screen: the stack is frozen, so nothing repaints over it."""
         self.draw_message_dialog(text, title=title, dismissable=False)
         self.pstack.freeze()
+
+    def _ask_before_leaving(self, what: str, edited: bool, save: Callable[[Action], None], go: Action) -> None:
+        if not edited:
+            go()
+            return
+        self.draw_choice_dialog(
+            f"{what} has unsaved edits.", [("Back", None), ("Save", lambda: save(go)), ("Discard", go)]
+        )
 
     def draw_choice_dialog(self, message: str, choices: Choices) -> None:
         self.pstack.push_panel(ConfirmDialog(self.pstack, message, choices, title="Unsaved edits"))

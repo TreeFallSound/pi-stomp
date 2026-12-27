@@ -15,11 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Save the live board or snapshot through mod-ui, off the UI thread.
-
-On success mod-ui's edited flags clear, so the asterisk is the feedback. A
-follow-up action, or the error report, runs on the UI thread from ``poll``."""
-
 import logging
 import queue
 import threading
@@ -64,7 +59,8 @@ class EditActions:
 
     def _run(self, what: str, url: str, data: dict[str, str], then: Action | None) -> None:
         resp = self._post(url, data=data)
-        if resp is None or resp.status_code != 200:
+        # mod-ui answers a refused snapshot save with 200 and a bare false.
+        if resp is None or resp.status_code != 200 or resp.text == "false":
             logging.error("Bad Rest request: %s %s", url, data)
             self._done.put(lambda: self._on_error(f"{what} failed"))
         elif then is not None:
