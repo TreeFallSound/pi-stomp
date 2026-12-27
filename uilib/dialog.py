@@ -18,7 +18,6 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import functools
-import textwrap
 from typing_extensions import override
 
 import pygame
@@ -30,7 +29,7 @@ from uilib.footer import FooterButton, FooterSlot, build_footer, footer_height
 from uilib.glyphs import render_rounded_fill, render_rounded_mask, render_rounded_outline
 from uilib.panel import PanelDecorator, RoundedPanel
 from uilib.text import TextWidget
-from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace
+from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace, wrap_text
 
 
 _TITLE_RULE_HEIGHT = 2
@@ -163,25 +162,23 @@ class MessageDialog(Dialog):
     """A message over a row of choices. The first has focus, so make it the safe one;
     ``None`` just dismisses. With no choices the player cannot dismiss it."""
 
-    _WIDTH = 240
-    _MIN_WIDTH = 140  # keeps a lone button easy to see
+    _MAX_TEXT_WIDTH = 224
+    _MIN_TEXT_WIDTH = 100  # keeps a lone button easy to see
     _MAX_LINES = 8  # the most that fits the screen
-    _MARGIN = 8
-    _MESSAGE_MARGIN = 20
-    _ONE_LINE_PAD = 36  # a lone line looks cramped at BODY_PAD
+    _SIDE_MARGIN = 20
+    _ONE_LINE_PAD = 10  # a lone line looks cramped at BODY_PAD alone
 
     def __init__(self, panelstack, message: str, title: str, choices: Choices = (("Ok", None),)):
         font = Config().get_font("default")
-        lines = [line for part in message.split("\n") for line in self._wrap(part, font)]
+        lines = wrap_text(message, font, self._MAX_TEXT_WIDTH) or [""]
         if len(lines) > self._MAX_LINES:
             lines = [*lines[: self._MAX_LINES - 1], lines[self._MAX_LINES - 1] + "…"]
-        width = self._WIDTH
-        if len(choices) < 2:
-            title_w = get_text_size(title, Config().get_font("default_title"))[0]
-            text_w = max(title_w, *(get_text_size(line, font)[0] for line in lines))
-            width = max(self._MIN_WIDTH, text_w + 2 * self._MESSAGE_MARGIN)
+        title_w = get_text_size(title, Config().get_font("default_title"))[0]
+        line_ws = [get_text_size(line, font)[0] for line in lines]
+        min_text_w = self._MIN_TEXT_WIDTH if len(choices) < 2 else self._MAX_TEXT_WIDTH
+        width = max(min_text_w, title_w, *line_ws) + 2 * self._SIDE_MARGIN
         text_h = get_text_size("", font)[1] * len(lines)
-        body_h = text_h + (self._ONE_LINE_PAD if len(lines) == 1 else BODY_PAD)
+        body_h = text_h + BODY_PAD + (self._ONE_LINE_PAD if len(lines) == 1 else 0)
         height = body_h + (footer_height(rule=False) if choices else 0)
         super().__init__(width=width, height=height, title=title, auto_destroy=True)
         self.add_widget(
@@ -211,8 +208,3 @@ class MessageDialog(Dialog):
         for b in buttons:
             self.add_sel_widget(b)
         self.sel_widget(buttons[0])
-
-    def _wrap(self, text: str, font) -> list[str]:
-        tw, _ = get_text_size(text, font)
-        chars_per_line = max(1, (self._WIDTH - 2 * self._MARGIN) * len(text) // max(1, tw))
-        return textwrap.wrap(text, width=chars_per_line) or [""]
