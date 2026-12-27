@@ -36,7 +36,6 @@ _PI_MODULES = [
     "gpiozero",
     "neopixel",
     "spidev",
-    "matplotlib",
     "adafruit_rgb_display",
     "adafruit_rgb_display.ili9341",
 ]

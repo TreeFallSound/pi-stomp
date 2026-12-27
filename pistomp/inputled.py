@@ -20,7 +20,9 @@ from __future__ import annotations
 import math
 from enum import IntEnum
 
-HOT_MARGIN_DB = 2.0
+from common.color import ColorRGB
+
+HOT_MARGIN_DB = 6.0
 SIGNAL_DBFS = -33.6
 HOLD_S = 0.5
 
@@ -32,7 +34,11 @@ class InputState(IntEnum):
     CLIPPED = 3
 
 
-COLORS = {InputState.SIGNAL: "forestgreen", InputState.HOT: "orange", InputState.CLIPPED: "red"}
+COLORS: dict[InputState, ColorRGB] = {
+    InputState.SIGNAL: (34, 139, 34),
+    InputState.HOT: (255, 165, 0),
+    InputState.CLIPPED: (255, 0, 0),
+}
 
 
 class InputLed:

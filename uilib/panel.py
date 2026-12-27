@@ -214,9 +214,6 @@ class Panel(ContainerWidget, InputSink):
             self.decorator.destroy()
             del self.decorator
 
-    def _get_panel(self):
-        return self
-
     # ── InputSink: the base panel owns NAV; panels drive their own controls ──
 
     def handle(self, event: ControllerEvent) -> bool:

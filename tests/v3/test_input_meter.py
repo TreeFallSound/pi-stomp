@@ -6,16 +6,17 @@ from unittest.mock import patch
 
 import pytest
 
-from pistomp.inputled import HOLD_S, InputLed, InputState
+from common.color import ColorRGB
+from pistomp.inputled import COLORS, HOLD_S, InputLed, InputState
 from pistomp.inputmeter.client import RETRY_S, InputMeterClient
 from pistomp.native.pair_ring import PairFrame
 
 
 class _Pixel:
-    color: str | None = None
+    color: ColorRGB | None = None
     enabled = False
 
-    def set_color(self, color: str) -> None:
+    def set_color(self, color: ColorRGB) -> None:
         self.color = color
 
     def set_enable(self, enabled: bool) -> None:
@@ -44,12 +45,12 @@ def _amp(db: float) -> float:
     [
         (-0.2, -60, InputState.OFF),
         (-0.2, -30, InputState.SIGNAL),
-        (-0.2, -3, InputState.SIGNAL),
-        (-0.2, -2, InputState.HOT),
+        (-0.2, -7, InputState.SIGNAL),
+        (-0.2, -6, InputState.HOT),
         (-0.2, -0.5, InputState.HOT),
         (-0.2, 0, InputState.CLIPPED),
-        (-4.0, -7, InputState.SIGNAL),
-        (-4.0, -4.5, InputState.HOT),
+        (-4.0, -11, InputState.SIGNAL),
+        (-4.0, -9.5, InputState.HOT),
         (-4.0, -3.5, InputState.CLIPPED),
     ],
 )
@@ -64,7 +65,7 @@ def test_gain_change_moves_the_clip_point(v3_system) -> None:
     assert hardware.input_leds is not None
     v3_system.handler.audiocard.clip_dbfs.side_effect = {-9.0: -4.0}.get
     hardware.recalibrateVU_gain(-9.0)
-    hardware.show_input_peaks((_amp(-3.5), _amp(-7)), 0.0)
+    hardware.show_input_peaks((_amp(-3.5), _amp(-11)), 0.0)
     assert [led.state for led in hardware.input_leds] == [InputState.CLIPPED, InputState.SIGNAL]
 
 
@@ -72,9 +73,9 @@ def test_one_clipped_period_stays_red_then_falls_to_the_current_level() -> None:
     led, pixel = _led()
     led.update(1.0, 0.0)
     led.update(_amp(-20), HOLD_S * 0.9)
-    assert (pixel.enabled, pixel.color) == (True, "red")
+    assert (pixel.enabled, pixel.color) == (True, COLORS[InputState.CLIPPED])
     led.update(_amp(-20), HOLD_S * 1.1)
-    assert (pixel.enabled, pixel.color) == (True, "forestgreen")
+    assert (pixel.enabled, pixel.color) == (True, COLORS[InputState.SIGNAL])
 
 
 def test_led_goes_dark_when_audio_stops() -> None:
