@@ -92,6 +92,10 @@ def _control_inputs(plugin_info: dict | None) -> list[PortInfo] | None:
         return None
 
 
+def _default_value(port_info: PortInfo) -> float:
+    return float((port_info.get("ranges") or {}).get("default", 0.0))
+
+
 class Pedalboard:
     def __init__(self, title, bundle, root_uri="http://localhost:80/", customizer: Customizer | None = None):
         self.root_uri = root_uri
@@ -198,12 +202,11 @@ class Pedalboard:
             port_values = {port["symbol"]: port for port in pb_plugin.get("ports", [])}
             for pp in plugin_params:
                 symbol = Symbol(pp["symbol"])
-                port = port_values.get(pp["symbol"])
-                if port is None:
-                    continue
+                # A board saved before the plugin gained a port lacks it; mod-ui loads it at its default.
+                port = port_values.get(pp["symbol"], {})
                 parameters[symbol] = Parameter(
                     pp,
-                    float(port["value"]),
+                    float(port.get("value", _default_value(pp))),
                     self._binding(port.get("midiCC")),
                     instance_id,
                     binding_range=self._binding_range(port.get("midiCC")),
@@ -326,10 +329,7 @@ class Pedalboard:
             sym = pp.get("symbol")
             if not sym:
                 continue
-            default_val = (pp.get("ranges") or {}).get("default")
-            parameters[Symbol(sym)] = Parameter(
-                pp, float(default_val) if default_val is not None else 0.0, None, instance_id
-            )
+            parameters[Symbol(sym)] = Parameter(pp, _default_value(pp), None, instance_id)
 
         # TODO: extra_data can't be populated here — mod-ui's `add` WS message
         # doesn't include the numeric `pedal:instanceNumber`, so we can't address
