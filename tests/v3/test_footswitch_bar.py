@@ -4,6 +4,8 @@ menu (ui/footswitch_menu.py).
 
 from __future__ import annotations
 
+from typing import get_args
+
 import msgspec
 import yaml
 
@@ -12,8 +14,8 @@ from uilib.text import TextWidget
 import pistomp.config as config
 from pistomp.config.adapt_v1 import _footswitch
 from pistomp.config.model import MINUS, LongpressBoard, LongpressMidiCC, LongpressPreset, PresetStep
-from pistomp.config.schema_v1 import FootswitchEntry
-from ui.footswitch_menu import _partition_rows, _rows_from_bindings
+from pistomp.config.schema_v1 import FootswitchEntry, LongpressName
+from ui.footswitch_menu import _ACTION_LABELS, _partition_rows, _rows_from_bindings
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click, nav_step
 
@@ -115,9 +117,19 @@ def test_footswitch_menu_snapshot(v3_system: SystemFixture, snapshot):
     snapshot("menu_dismissed")
 
 
-def test_partition_rows_singles_before_chords():
-    rows = [("A", "x"), ("A+B", "y"), ("B", "z"), ("C+D", "w")]
-    assert _partition_rows(rows) == ([("A", "x"), ("B", "z")], [("A+B", "y"), ("C+D", "w")])
+def test_partition_rows_sorts_singles_by_switch_and_chords_by_action():
+    rows = [("A", "z"), ("A+B", "y"), ("B", "x"), ("C+D", "w")]
+    assert _partition_rows(rows) == ([("A", "z"), ("B", "x")], [("C+D", "w"), ("A+B", "y")])
+
+
+def test_chords_sort_minus_before_plus():
+    rows = [("A+B", "Snapshot +"), ("A+C", "Pedalboard +"), ("B+C", f"Snapshot {MINUS}"), ("C+D", f"Pedalboard {MINUS}")]
+    _, chords = _partition_rows(rows)
+    assert [label for _, label in chords] == [f"Pedalboard {MINUS}", "Pedalboard +", f"Snapshot {MINUS}", "Snapshot +"]
+
+
+def test_every_longpress_name_has_a_label():
+    assert set(_ACTION_LABELS) == set(get_args(LongpressName))
 
 
 def test_footswitch_menu_pedalboard_rows_and_divider(v3_system: SystemFixture, tmp_path):
@@ -149,7 +161,7 @@ def test_footswitch_menu_pedalboard_rows_and_divider(v3_system: SystemFixture, t
     assert texts == [
         "C" + TextWidget.SPLIT_SEP + "Tuner",
         "D" + TextWidget.SPLIT_SEP + "Tap Tempo",
-        "A+B" + TextWidget.SPLIT_SEP + "Toggle Bypass",
         "C+D" + TextWidget.SPLIT_SEP + "Pedalboard +",
+        "A+B" + TextWidget.SPLIT_SEP + "Toggle Bypass",
     ]
     assert menu_panel.divider_y is not None  # pyright: ignore[reportAttributeAccessIssue]
