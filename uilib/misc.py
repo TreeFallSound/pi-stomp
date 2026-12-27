@@ -76,6 +76,29 @@ def get_line_height(font, size=0):
     return asc + desc
 
 
+def wrap_text(text: str, font, max_w: int) -> list[str]:
+    """Word-wrap to `max_w` pixels, keeping blank lines and breaking words too long for a line."""
+    out: list[str] = []
+    for raw in text.splitlines():
+        buf = ""
+        for word in raw.split():
+            candidate = f"{buf} {word}" if buf else word
+            if get_text_size(candidate, font)[0] <= max_w:
+                buf = candidate
+                continue
+            if buf:
+                out.append(buf)
+            while get_text_size(word, font)[0] > max_w and len(word) > 1:
+                n = len(word) - 1
+                while n > 1 and get_text_size(word[:n], font)[0] > max_w:
+                    n -= 1
+                out.append(word[:n])
+                word = word[n:]
+            buf = word
+        out.append(buf)
+    return out
+
+
 def truncate_middle(text: str, font, max_w: int) -> str:
     """Shorten *text* to *max_w* px with an ellipsis in the middle: names of
     captures and IRs often differ only at the end."""

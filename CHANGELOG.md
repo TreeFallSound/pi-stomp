@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Added
+- An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 - An encoder that picks patches on an external MIDI device can show their names. Put a REAPER `.reabank` file in `~/data/patch-names/` and set `patch_name` on the encoder: turning it opens a list of patches, and each click loads the highlighted one.
 - `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
@@ -22,6 +23,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Compressor rows abbreviate long enum labels, use adaptive millisecond precision and show `OFF` at the MDA gate threshold. Parameter values now use magnitude-aware significant digits and round rather than truncate.
 - On v2 hardware, editing a parameter no longer redraws the compressor or parametric EQ graph behind the dialog; edits and metering catch up when the panel returns to the top. v3 keeps the full visualization live.
 - Parameter dialogs right-align a value that would overflow instead of clipping it; compressor dialogs show plugin-specific formatting and honor inverted controls.
+- Messages and prompts share one compact dialog.
+- About lists each fact on its own row and has room for the long versions of unstable builds.
+- Choosing another pedalboard from the menu while it has unsaved edits asks to go Back, Save or Discard. Choosing another snapshot asks only when that snapshot's knob values were changed. A footswitch never asks: it switches at once.
+- Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
+- Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
+- Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 - Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
 - NAM Capture has a new screen: choose how hard Out2 drives your pedal, and Set levels finds the In2 gain for you.
@@ -38,7 +45,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - An encoder routed to an external MIDI device keeps its position when you learn or clear a MIDI mapping in the web UI. Before, it jumped back to its starting value.
+- Dialogs and menus no longer show a stray pixel outside their top corners.
+- Long messages, such as Wi-Fi errors and NAM Capture's missing-file message, are no longer cut off.
+- Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
+- Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
+- Opening Recovery no longer blanks the screen while pi-Stomp closes.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 - Turning a dial back no longer leaves a stray dot at its right edge.
 - Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.

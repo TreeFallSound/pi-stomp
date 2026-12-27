@@ -35,6 +35,7 @@ from uilib.misc import InputEvent
 from modalapi.connections import Connection, Endpoint, EndpointKind
 from modalapi.pedalboard import Pedalboard
 from modalapi.plugin import Plugin
+from modalapi.edited_state import EditedFlags
 from pistomp.current import Current
 
 
@@ -204,6 +205,58 @@ def test_main_panel_snapshot(lcd, snapshot):
     snapshot()
 
 
+def test_edited_mark(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    panel = instance.main_panel
+    mark = instance.w_edited
+    assert mark is not None
+    assert mark not in panel.sel_children()
+
+    instance.draw_edited(EditedFlags(pedalboard=True))
+    assert mark.describe() == "Pedalboard changed"
+    snapshot("board")
+    instance.draw_edited(EditedFlags(pedalboard=True, snapshot=True))
+    assert mark.describe() == "Snapshot changed"
+    snapshot("snapshot")
+
+    flat = panel.sel_children()
+    assert flat.index(instance.w_wifi) == flat.index(mark) + 1
+    panel.sel_widget(mark)
+    snapshot("selected")
+
+    panel.sel_widget(instance.w_preset)
+    instance._poll_updates()
+    snapshot("subtitle_beside_mark")
+    instance.draw_edited_menu(None, None)
+    snapshot("menu")
+    instance.pstack.pop_panel(instance.pstack.current)
+
+    panel.sel_widget(mark)
+    instance.draw_edited(EditedFlags())
+    assert panel.sel_ref is instance.w_wifi
+    assert mark not in panel.sel_children()
+    instance._poll_updates()
+    snapshot("clean")
+
+
+def test_choice_dialog_grows_with_its_text(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    names = "Ambient Shimmer Wash For Sunday Morning Service and its snapshot Second Verse Swell Into Chorus"
+    for name, message in (("grown", f"{names} have unsaved edits."), ("shortened", " ".join([names] * 4))):
+        instance.draw_choice_dialog(message, [("Back", None), ("Save", None), ("Discard", None)])
+        snapshot(name)
+        instance.pstack.pop_panel(instance.pstack.current)
+
+
+def test_a_long_title_stays_on_screen(lcd):
+    instance, _ = lcd
+    instance.draw_message_dialog("Hi", title="A very long title " * 5)
+    box = instance.pstack.current.decorator.box
+    assert box.x0 >= 0 and box.x1 <= 320
+
+
 def test_analog_assignments_snapshot(lcd, snapshot):
     instance, _ = lcd
     mock_pedalboard = _make_pedalboard("Analog Test", [], [])
@@ -237,24 +290,7 @@ def test_system_menu_snapshot(lcd, snapshot):
     snapshot()
 
 
-def test_busy_dialog_snapshot(lcd, snapshot):
-    """Uncancellable "Please wait" dialog: message only, no Ok button."""
-    instance, _ = lcd
-    setup_main_ui(instance)
-    instance.draw_message_dialog("Restarting sound engine…", title="Please wait", dismissable=False)
-    snapshot("busy_dialog")
-
-
-def test_system_info_dialog_snapshot(lcd, snapshot):
-    """The About dialog must show all 5 lines without clipping."""
-    instance, _ = lcd
-    setup_main_ui(instance)
-    instance.draw_about_dialog(None)
-    snapshot()
-
-
-def test_system_info_dialog_no_network(lcd, snapshot):
-    """No IP lines shown when neither WiFi nor Ethernet is connected."""
+def test_about_without_network(lcd, snapshot):
     instance, _ = lcd
     instance.handler.wifi_ip = None
     instance.handler.ethernet_ip = None
@@ -263,31 +299,15 @@ def test_system_info_dialog_no_network(lcd, snapshot):
     snapshot()
 
 
-def test_system_info_dialog_wifi_ip(lcd, snapshot):
-    """WiFi IP shown when connected."""
+def test_about_fits_the_longest_facts(lcd, snapshot):
     instance, _ = lcd
-    instance.handler.wifi_ip = "192.168.2.152"
-    instance.handler.ethernet_ip = None
-    setup_main_ui(instance)
-    instance.draw_about_dialog(None)
-    snapshot()
-
-
-def test_system_info_dialog_ethernet_ip(lcd, snapshot):
-    """Ethernet IP shown when connected."""
-    instance, _ = lcd
-    instance.handler.wifi_ip = None
-    instance.handler.ethernet_ip = "192.168.2.100"
-    setup_main_ui(instance)
-    instance.draw_about_dialog(None)
-    snapshot()
-
-
-def test_system_info_dialog_both_ips(lcd, snapshot):
-    """Both IPs shown when both connected."""
-    instance, _ = lcd
-    instance.handler.wifi_ip = "192.168.2.152"
-    instance.handler.ethernet_ip = "192.168.2.100"
+    handler = instance.handler
+    handler.get_software_version.return_value = "3.4.3-1~pre1+snap202612141532*"
+    handler.build_version = "release/3.4.2-rc1-49-g2b1aef31*-2026-12-22"
+    handler.SystemState = "initializing"
+    handler.throttled = "0xd0008"
+    handler.wifi_ip = "192.168.100.200"
+    handler.ethernet_ip = "192.168.100.201"
     setup_main_ui(instance)
     instance.draw_about_dialog(None)
     snapshot()
