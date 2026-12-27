@@ -15,9 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""System facts, label left and value right. Unstable versions and image tags are long,
-so everything is small and a value that does not fit breaks onto a second line."""
-
 import re
 from collections.abc import Sequence
 
