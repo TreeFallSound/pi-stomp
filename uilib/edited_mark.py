@@ -15,8 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The unsaved-edits icon. Absent when clean, and then no NAV stop either."""
-
 from typing_extensions import override
 
 from uilib.glyphs.asterisk import asterisk_glyph
@@ -30,18 +28,20 @@ SNAPSHOT_COLOR = (110, 200, 230)
 class EditedMark(ImageWidget):
     def __init__(self, **kwargs):
         super().__init__(image=asterisk_glyph(BOARD_COLOR), **kwargs)
-        self.lit = False
-        self._color = BOARD_COLOR
+        self._color: tuple[int, int, int] | None = None
+
+    @property
+    def lit(self) -> bool:
+        return self._color is not None
 
     def set_color(self, color: tuple[int, int, int] | None) -> None:
         """``None`` hides the mark."""
-        lit = color is not None
+        if color == self._color:
+            return
+        self._color = color
         if color is not None:
-            self._color = color
             self.image = asterisk_glyph(color)
-        if lit or self.lit:
-            self.lit = lit
-            self.refresh()
+        self.refresh()
 
     @override
     def describe(self) -> str | None:
