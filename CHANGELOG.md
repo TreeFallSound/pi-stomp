@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- A control added by a plugin update, such as Neural Amp Modeler's Quality, now shows on boards saved before the update.
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
 - Opening Recovery no longer blanks the screen while pi-Stomp closes.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
