@@ -2,7 +2,7 @@
 
 Pushing a 320×240 16-bit frame to the ILI9341 over SPI on the v2 pi-stomp (Raspberry Pi 3A+, BCM2837B0).
 
-For the v3 hardware (Pi 5 / RP1), see [`spi_lcd_timing_pi5.md`](spi_lcd_timing_pi5.md). That doc also covers the device-agnostic options for getting the blocking `write()` off the poll loop (background thread).
+For the v3 hardware (Pi 5 / RP1), see [`spi_lcd_timing_pi5.md`](spi_lcd_timing_pi5.md).
 
 All numbers here are measured on-device (`6.18.36-rpi-v8-rt`, `core_freq=400`, `spidev.bufsiz=163840`) by timing the pixel-payload `os.write()` inside `LcdIli9341._block_fast` and deriving the clock from bits/second.
 
@@ -112,7 +112,7 @@ The blit source **must be opaque** — `PanelStack`'s root is XRGB for exactly t
 
 ## Where the time actually goes
 
-Live profile of the idle main panel (`PISTOMP_PROFILE=1`, 1 s windows).  Note that `profiling.maybe_start()` is only called by the tuner and NAM panels, so reproducing this requires starting the reporter explicitly.
+Live profile of the idle main panel (`PISTOMP_PROFILE=1`, 1 s windows).  The profiler that produced it (`uilib/profiling.py`) has since been removed.
 
 > **Captured with the old numpy pack.**  The `lcd.update:pack` row is the one the SDL convert-blit changed; the others stand.  Not re-profiled live.
 

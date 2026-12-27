@@ -32,7 +32,7 @@ Geometry follows the locked design parameters:
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import Callable
 
 from modalapi.layout import Layout, LayoutEdge, LayoutNode
 from uilib.box import Box
@@ -172,13 +172,6 @@ class GridPanel(ContainerWidget):
                 if w is widget:
                     del self.tile_widgets[nid]
                     break
-
-    # ------------------------------------------------------------------ #
-    # Public API.
-    # ------------------------------------------------------------------ #
-
-    def widget_for(self, node_id: str) -> Optional[Widget]:
-        return self.tile_widgets.get(node_id)
 
     def _viewport_size(self) -> tuple[int, int]:
         w, h = super()._viewport_size()
