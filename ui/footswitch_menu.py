@@ -49,6 +49,8 @@ _ACTION_LABELS = {
     "toggle_bypass": "Toggle Bypass",
     "toggle_tap_tempo_enable": "Tap Tempo",
     "toggle_tuner_enable": "Tuner",
+    "toggle_metronome_enable": "Metronome",
+    "toggle_recording": "Record",
 }
 
 
@@ -81,9 +83,14 @@ def _rows_from_bindings(bindings: Sequence[FootswitchBinding], id_to_letter: dic
     return [(letters, label) for _, letters, label in rows]
 
 
+def _action_sort_key(label: str) -> tuple[str, bool]:
+    return label.rstrip(f"+{MINUS}"), label.endswith("+")
+
+
 def _partition_rows(rows: list[tuple[str, str]]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Singles keep their switch order; chords sort by action, each − before its +."""
     singles = [r for r in rows if "+" not in r[0]]
-    chords = [r for r in rows if "+" in r[0]]
+    chords = sorted((r for r in rows if "+" in r[0]), key=lambda r: _action_sort_key(r[1]))
     return singles, chords
 
 
