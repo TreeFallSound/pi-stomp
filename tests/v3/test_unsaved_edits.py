@@ -9,7 +9,7 @@ import pytest
 
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
-from uilib.dialog import MessageDialog
+from uilib.dialog import ConfirmDialog, MessageDialog
 
 
 def _light_and_open_menu(sys: SystemFixture) -> None:
@@ -144,3 +144,17 @@ def test_back_and_discard_do_not_save(v3_system: SystemFixture, nav_handler, get
 def test_a_snapshot_change_does_not_ask_about_board_edits(v3_system: SystemFixture, nav_handler, get_urls):
     _choose_another(v3_system, nav_handler, "snapshot", "pedalboard_edited 1")
     assert _left(v3_system, get_urls)
+
+
+@pytest.mark.parametrize("menu, stays", [("snapshot", False), ("board", True)])
+def test_a_prompt_lasts_as_long_as_the_edits_it_asks_about(v3_system: SystemFixture, nav_handler, menu, stays):
+    """A snapshot load drops the snapshot's edits but leaves the board edited."""
+    handler, lcd = v3_system.handler, v3_system.handler.lcd
+    v3_system.ws_bridge.inject("pedalboard_edited 1")
+    _choose_another(v3_system, nav_handler, menu, "snapshot_edited 1")
+    prompt = lcd.pstack.current
+    assert isinstance(prompt, ConfirmDialog)
+
+    v3_system.ws_bridge.inject("snapshot_edited 0")
+    handler.poll_ws_messages()
+    assert (prompt in lcd.pstack.stack) is stays
