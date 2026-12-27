@@ -30,9 +30,11 @@ logging.basicConfig(
 )
 
 import argparse
+import atexit
 import os
 import signal
 import time
+from typing import NoReturn
 
 # SDL takes over SIGTERM when the LCD starts and turns it into a quit event that nothing
 # reads. Until the main loop installs its own handler, a stop then hangs until systemd's
@@ -120,7 +122,6 @@ def main():
         # TODO discover and use the thru port (seems to be 14:0 on my system)
         # shouldn't need to aconnect, just send msgs directly to the thru port
         port = 0  # TODO get this (the Midi Through port) programmatically
-        # port = sys.argv[1] if len(sys.argv) > 1 else None
         try:
             midiout, port_name = open_midioutput(port)
         except (EOFError, KeyboardInterrupt):
@@ -241,6 +242,9 @@ def main():
 
     except KeyboardInterrupt:
         logging.info("keyboard interrupt")
+    except SystemExit as stop:
+        if stop.code:
+            raise
     finally:
         logging.info("Exit.")
         handler.audiocard.flush_store()  # a debounced store must not die with the loop
@@ -251,5 +255,13 @@ def main():
         logging.info("Completed cleanup")
 
 
+def exit_now() -> NoReturn:
+    """Skip interpreter teardown: three full GC passes, over a heap that may be in swap."""
+    atexit._run_exitfuncs()
+    sys.stdout.flush()
+    os._exit(0)
+
+
 if __name__ == "__main__":
     main()
+    exit_now()

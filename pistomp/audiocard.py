@@ -42,11 +42,6 @@ class Audiocard:
     # Override in subclass with the actual name.
     CAPTURE_VOLUME: str | None = None
     DAC_EQ: str | None = None
-    EQ_1: str | None = None
-    EQ_2: str | None = None
-    EQ_3: str | None = None
-    EQ_4: str | None = None
-    EQ_5: str | None = None
     MASTER: str | None = None
 
     NAME: str = "Audio"
@@ -148,17 +143,6 @@ class Audiocard:
             return bool("on" == matches.group(2))
         return False
 
-    def get_enum_parameter(self, param_name):
-        # for enum/selection type controls, returns a string
-        if param_name is None:
-            return None
-        s = self._amixer_sget(param_name)
-        pattern = r"Item0: '(.+)'"
-        matches = re.search(pattern, s)
-        if matches:
-            return matches.group(1)
-        return None
-
     def set_volume_parameter(self, param_name, value, store=True):
         # value expected to be a number (int or float)
         return self._amixer_sset(param_name, str(value) + "db", store)
@@ -166,7 +150,3 @@ class Audiocard:
     def set_switch_parameter(self, param_name, value, store=True):
         # value expected to be a boolean
         return self._amixer_sset(param_name, "on" if value else "off", store)
-
-    def set_enum_parameter(self, param_name, value, store=True):
-        # value expected to be a string (specifically one of the enum choices for the parameter)
-        return self._amixer_sset(param_name, str(value), store)

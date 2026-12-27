@@ -17,10 +17,7 @@
 
 import logging
 
-import pygame
-
-import common.util as Util
-from common.color import accent_color_for
+from common.color import ColorRGB, accent_color_for
 
 # LED strip configuration:  # TODO get these from hardware impl (pisompcore.py)
 LED_COUNT = 6          # Number of LED pixels.
@@ -55,8 +52,7 @@ class Pixel:
         self.strip = strip
         self.id = id
         self.position = position
-        self.color = (0, 0, 0)
-        self.color_cache = {}
+        self.color: ColorRGB = (0, 0, 0)
 
     # set the color for the pixel based on category, then render based on enabled status
     def set_color_by_category(self, category, enabled):
@@ -70,21 +66,8 @@ class Pixel:
         else:
             self._render_color_rgb(0, 0, 0)
 
-    # set the color for the pixel based on the name or rgb
-    def set_color(self, color):
-        import matplotlib
-        try:
-            c = Util.DICT_GET(self.color_cache, color)
-            if c is None:
-                c = matplotlib.colors.cnames[color]
-                pc = pygame.Color(c)
-                c = (pc.r, pc.g, pc.b)
-                self.color_cache[color] = c
-        except Exception:
-            c = color
-        if c is None:
-            c = (0, 0, 0)
-        self.color = c
+    def set_color(self, color: ColorRGB) -> None:
+        self.color = color
 
     def _render_color_rgb(self, r, g, b):
         try:

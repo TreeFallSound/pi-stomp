@@ -1,6 +1,6 @@
 """Audio & MIDI menu — snapshot and behaviour tests.
 
-Covers the new ``AudioMidiPanel`` surface (``docs/audio-midi-menu.md``):
+Covers the new ``AudioMidiPanel`` surface:
 EQ curve + IN/OUT arcs + Clock Source/Metronome rows, the declared-bindings
 tweak model, and the ``syncMode`` echo → Clock Source pill repaint.
 
@@ -62,11 +62,6 @@ def audio_midi_system(v3_system: SystemFixture) -> SystemFixture:
     ac.CAPTURE_VOLUME = "Aux"
     ac.MASTER = "Headphone"
     ac.DAC_EQ = "DAC EQ"
-    ac.EQ_1 = "DAC EQ1"
-    ac.EQ_2 = "DAC EQ2"
-    ac.EQ_3 = "DAC EQ3"
-    ac.EQ_4 = "DAC EQ4"
-    ac.EQ_5 = "DAC EQ5"
     # All gains/volumes start at 0 dB.
     ac.get_volume_parameter.return_value = 0.0
     ac.get_sample_rate.return_value = 48000
@@ -321,7 +316,6 @@ class TestAudioMidiPanelNoEqHardware:
         handler = audio_midi_system.handler
         ac = cast(MagicMock, handler.audiocard)
         ac.DAC_EQ = None
-        ac.EQ_1 = ac.EQ_2 = ac.EQ_3 = ac.EQ_4 = ac.EQ_5 = None
         handler.eq_status = True  # stale bit; the panel must still grey the EQ
         return audio_midi_system
 

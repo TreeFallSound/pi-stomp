@@ -11,6 +11,7 @@ import pytest
 import pistomp.switchstate as switchstate
 from pistomp.encoder_controller import EncoderController as Encoder
 from pistomp.footswitch import Footswitch
+from common.color import tile_color_for
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
 from common.parameter_editing import ParameterSteps
 from modalapi.plugin import Plugin
@@ -181,7 +182,7 @@ def test_v3_nam_plugin_uses_tri_color_tile(v3_system: SystemFixture, make_plugin
 
     nam_uri = NAM_URIS[0]
     nam_customization = lookup(nam_uri)
-    assert nam_customization.tile_active_color is not None
+    assert nam_customization.category == "NAM"
     assert nam_customization.tile_border is not None
     assert nam_customization.tile_border.top is not None
     assert nam_customization.tile_border.right is not None
@@ -199,7 +200,7 @@ def test_v3_nam_plugin_uses_tri_color_tile(v3_system: SystemFixture, make_plugin
     handler.lcd.draw_main_panel()
 
     widget = next(w for w in handler.lcd.w_plugins if w.object is plugin)
-    assert widget.bkgnd_color == nam_customization.tile_active_color, "active NAM body must be yellow"
+    assert widget.bkgnd_color == tile_color_for("NAM"), "active NAM body must be yellow"
     snapshot("active")
 
     handler.toggle_plugin_bypass(plugin)
@@ -295,7 +296,6 @@ def test_v3_bound_footswitch_emits_absolute_values_without_display(v3_system: Sy
 
     plugin = make_plugin("fuzz")
     fs.parameter = plugin.parameters[BYPASS_SYMBOL]
-    assert not fs.drives_display
 
     for _ in range(3):
         fs._on_switch(switchstate.Value.RELEASED)
@@ -491,7 +491,7 @@ def test_v3_bypass_echo_is_idempotent(v3_system: SystemFixture, make_plugin, sna
     snapshot("active")
 
     handler.toggle_plugin_bypass(plugin)
-    # State and LCD update immediately (Path B: no echo arrives for WS-initiated bypass).
+    # State and LCD update immediately (no echo arrives for WS-initiated bypass).
     assert plugin.is_bypassed()
     snapshot("bypassed")
 
@@ -622,7 +622,7 @@ def test_v3_reconnect_after_board_change_same_tick_applies_dump(v3_system: Syste
     delay = make_plugin("delay", category="Delay", bypassed=False)
     new_pb = handler.pedalboards["/path/to/new.pedalboard"]
     new_pb.plugins = [drive, delay]
-    handler.reload_pedalboard = lambda bundle: new_pb  # LILV is patched out in tests
+    handler.reload_pedalboard = lambda bundle: new_pb
 
     def get_side_effect(url, **kwargs):
         resp = MagicMock()
