@@ -62,7 +62,7 @@ from uilib import (
 )
 from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
-from uilib.dialog import ChoiceDialog, Choices
+from uilib.dialog import Choices, MessageDialog
 from uilib.footer import FooterButton
 from uilib.menu import row_label
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
@@ -690,7 +690,7 @@ class Lcd:
 
     def draw_final_message(self, text, title="Please wait"):
         """Last thing on the screen: the stack is frozen, so nothing repaints over it."""
-        self.pstack.push_panel(ChoiceDialog(self.pstack, text, title=title, choices=()))
+        self.pstack.push_panel(MessageDialog(self.pstack, text, title=title, choices=()))
         self.pstack.freeze()
 
     def _ask_before_leaving(self, what: str, edited: bool, save: Callable[[Action], None], go: Action) -> None:
@@ -702,10 +702,10 @@ class Lcd:
         )
 
     def draw_choice_dialog(self, message: str, choices: Choices) -> None:
-        self.pstack.push_panel(ChoiceDialog(self.pstack, message, title="Unsaved edits", choices=choices))
+        self.pstack.push_panel(MessageDialog(self.pstack, message, title="Unsaved edits", choices=choices))
 
     def draw_message_dialog(self, text, title="Error"):
-        self.pstack.push_panel(ChoiceDialog(self.pstack, text, title=title))
+        self.pstack.push_panel(MessageDialog(self.pstack, text, title=title))
 
     def draw_file_load_error(self, path: str) -> None:
         name = os.path.splitext(os.path.basename(path))[0]

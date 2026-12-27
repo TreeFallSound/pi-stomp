@@ -18,7 +18,7 @@ from plugins.file_picker import SETTLE_S, FilePickerPanel
 from plugins.parameter_window import ParameterWindow
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click, nav_step
-from uilib.dialog import ChoiceDialog
+from uilib.dialog import MessageDialog
 from uilib.menu import Menu
 from uilib.misc import InputEvent
 
@@ -330,7 +330,7 @@ def test_a_load_that_is_never_reported_says_so(v3_system, listing, clock, snapsh
     _pick(v3_system, picker, 1)
     clock.now += REPORT_TIMEOUT_S
     handler.poll_lcd_updates()
-    assert isinstance(handler.lcd.pstack.current, ChoiceDialog)
+    assert isinstance(handler.lcd.pstack.current, MessageDialog)
     snapshot()
     nav_click(handler)
     assert handler.lcd.pstack.current is picker

@@ -29,7 +29,7 @@ from modalapi.bluetooth import (
     StopDiscoveryCmd,
     parse_bluez_error,
 )
-from uilib import Config, ChoiceDialog, get_line_height
+from uilib import Config, MessageDialog, get_line_height
 from uilib.glyphs import PillGlyph, SignalBarsGlyph
 from uilib.menu import Menu, MenuItem, row_label
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
@@ -430,4 +430,4 @@ class BluetoothMenu:
             self._show_error(parse_bluez_error(err))
 
     def _show_error(self, message: str) -> None:
-        self._pstack.push_panel(ChoiceDialog(self._pstack, message, title="Bluetooth"))
+        self._pstack.push_panel(MessageDialog(self._pstack, message, title="Bluetooth"))

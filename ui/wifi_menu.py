@@ -44,7 +44,7 @@ from uilib import (
     Dialog,
     InputEvent,
     LetterSelector,
-    ChoiceDialog,
+    MessageDialog,
     RoundedPanel,
     TextWidget,
     WidgetAlign,
@@ -323,7 +323,7 @@ class WifiMenu:
         if isinstance(err, Exception):
             err = str(err).encode("utf-8")
         if err is not None:
-            self._pstack.push_panel(ChoiceDialog(self._pstack, parse_nmcli_error(err), title="Couldn't reconnect"))
+            self._pstack.push_panel(MessageDialog(self._pstack, parse_nmcli_error(err), title="Couldn't reconnect"))
 
     # ----- list assembly -----
 
@@ -501,7 +501,7 @@ class WifiMenu:
         if isinstance(err, Exception):
             err = str(err).encode("utf-8")
         if err is not None:
-            self._pstack.push_panel(ChoiceDialog(self._pstack, parse_nmcli_error(err), title="Couldn't connect"))
+            self._pstack.push_panel(MessageDialog(self._pstack, parse_nmcli_error(err), title="Couldn't connect"))
 
     def _connect_saved(self, row: Row) -> None:
         profile = row["profile"]
@@ -528,7 +528,7 @@ class WifiMenu:
         if isinstance(err, Exception):
             err = str(err).encode("utf-8")
         if err is not None:
-            self._pstack.push_panel(ChoiceDialog(self._pstack, parse_nmcli_error(err), title="Couldn't disconnect"))
+            self._pstack.push_panel(MessageDialog(self._pstack, parse_nmcli_error(err), title="Couldn't disconnect"))
 
     def _open_replace_psk_dialog(self, row: Row) -> None:
         profile = row["profile"]
@@ -553,7 +553,7 @@ class WifiMenu:
         if isinstance(err, Exception):
             err = str(err).encode("utf-8")
         if err is not None:
-            self._pstack.push_panel(ChoiceDialog(self._pstack, parse_nmcli_error(err), title="Error"))
+            self._pstack.push_panel(MessageDialog(self._pstack, parse_nmcli_error(err), title="Error"))
             return
         self._pstack.pop_panel(None)
         if self._root_menu is not None:
