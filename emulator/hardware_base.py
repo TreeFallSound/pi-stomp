@@ -80,6 +80,3 @@ class EmulatorHardwareBase(hardware.Hardware):
         from uilib.pygame_init import quit as pygame_quit
 
         pygame_quit()
-
-    def test(self):
-        pass

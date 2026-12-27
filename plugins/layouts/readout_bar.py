@@ -67,8 +67,8 @@ class ReadoutBar(Widget):
 
     def _draw_badge(self, ctx) -> None:
         """Encoder-binding badge for the currently displayed text, e.g. which
-        tweak encoder edits the selected control (§9 step 6: this is where
-        the selection-dependent badge lives, not on the widget it edits)."""
+        tweak encoder edits the selected control (the selection-dependent
+        badge lives here, not on the widget it edits)."""
         if self._badge is None:
             return
         by = (ctx.height - self._badge.height) // 2

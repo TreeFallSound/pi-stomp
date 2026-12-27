@@ -331,9 +331,6 @@ class TextWidget(Widget):
         self._clear_text_cache()
         self.refresh()
 
-    def set_edit_message(self, message):
-        self.edit_message = message
-
     def set_font(self, font):
         self.font = font
         self.text_size_valid = False
