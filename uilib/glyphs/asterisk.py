@@ -15,10 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""A six-spoke asterisk with round, slightly bulbous ends.
-
-Drawn 8x oversized as a mask, box-scaled down, then tinted. Cached per colour."""
-
 import math
 from functools import lru_cache
 

@@ -15,13 +15,12 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""mod-ui's edited flags, mirrored. An older mod-ui never broadcasts them, so both stay clean."""
-
 from dataclasses import dataclass, replace
 
 from modalapi.ws_protocol import PedalboardEditedMessage, SnapshotEditedMessage
 
 
+# An older mod-ui never broadcasts these, so both stay False.
 @dataclass(frozen=True)
 class EditedFlags:
     pedalboard: bool = False

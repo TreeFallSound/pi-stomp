@@ -15,11 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Save the live board or snapshot through mod-ui, off the UI thread.
-
-On success mod-ui's edited flags clear, so the asterisk is the feedback. A
-follow-up action, or the error report, runs on the UI thread from ``poll``."""
-
 import logging
 import queue
 import threading
