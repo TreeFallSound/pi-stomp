@@ -23,6 +23,7 @@ monitors: tones reach full scale. Copy this file to the pedal, then:
     /opt/pistomp/venvs/pi-stomp/bin/python measure_audio.py --list
     /opt/pistomp/venvs/pi-stomp/bin/python measure_audio.py            # everything
     /opt/pistomp/venvs/pi-stomp/bin/python measure_audio.py noise imd  # some tests
+    /opt/pistomp/venvs/pi-stomp/bin/python measure_audio.py --as-is    # at the pedal's own settings
 
 Stops pi-Stomp while it runs, then restores the mixer, codec registers and
 JACK connections and starts it again.
@@ -168,6 +169,22 @@ class Codec:
         os.close(self._fd)
 
 
+class AsFound(Codec):
+    """The codec at its current settings; never writes to it."""
+
+    def __init__(self) -> None:
+        for control in (*GAINS, *ZERO_CROSS):
+            out = subprocess.check_output(["amixer", "-c", "0", "sget", control], text=True)
+            found = re.findall(r"\[(-?[\d.]+dB|on|off)\]", out)
+            print(f"  {control:12} {' '.join(dict.fromkeys(found))}")
+
+    def apply(self, setup: Setup) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
 class Loop:
     """Plays a stereo signal while recording both inputs."""
 
@@ -271,6 +288,10 @@ class Bench:
     codec: Codec
     loop: Loop
     adc: ControlAdc
+
+    @property
+    def as_is(self) -> bool:
+        return isinstance(self.codec, AsFound)
 
     def record(self, setup: Setup, sig: Array, during: Callable[[], None] | None = None) -> Array:
         """Play `sig`; `during` is called repeatedly until the recording ends."""
@@ -380,12 +401,13 @@ def r1(values: Iterable[float]) -> list[float]:
 def test_noise(b: Bench) -> Result:
     """Idle noise by input gain, and with the output turned down"""
     out: Result = {}
-    for label, setup in [
+    setups = [
         ("recommended", Setup()),
         ("as shipped", AS_SHIPPED),
         ("output down", Setup(volume=-57)),
         *((f"input gain {g:+d}", Setup(input_gain=g)) for g in (-9, 0, 6, 12)),
-    ]:
+    ]
+    for label, setup in [("as is", Setup())] if b.as_is else setups:
         rec = b.record(setup, both(silence(1.5)))[:, TAIL:]
         out[label] = r1(noise(x) for x in rec)
         print(f"  {label:16} {out[label]} dBFS(A)")
@@ -404,6 +426,11 @@ def test_noise(b: Bench) -> Result:
 def test_level(b: Bench) -> Result:
     """Distortion by signal level, as shipped and recommended"""
     levels = [*span(-60, -25, 5), *span(-20, 0, 1)]
+    if b.as_is:
+        rows = sweep(b, Setup(), levels)
+        for v, row in zip(levels, rows):
+            print(f"  {v:6.1f} dBFS  returns at {r1(x for x, _ in row)} dBFS  {[percent(d) for _, d in row]}")
+        return {"levels": levels, "as is": rows}
     now, rec = sweep(b, AS_SHIPPED, levels), sweep(b, Setup(), levels)
     for v, x, y in zip(levels, now, rec):
         if v >= -10:
@@ -682,6 +709,9 @@ TESTS: dict[str, Callable[[Bench], Result]] = {
     "clicks": test_clicks,
 }
 
+# The tests that measure one setup instead of comparing several.
+AS_IS_TESTS = ("noise", "level", "frequency", "response", "imd")
+
 
 # ── main ─────────────────────────────────────────────────────────────────────
 
@@ -692,7 +722,7 @@ def check_cables(bench: Bench) -> None:
         sig[k] = tone(TONE, -40, 0.3)
         rec = bench.record(Setup(), sig)[:, 4800:9600]
         heard = [thdn(x, TONE)[0] for x in rec]
-        if heard[k] < -50:
+        if heard[k] < (-80 if bench.as_is else -50):  # the pedal's own volume may be low
             raise SystemExit(f"output {k + 1} is not reaching input {k + 1} (heard {r1(heard)} dBFS); check the cables")
 
 
@@ -700,6 +730,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("tests", nargs="*", metavar="TEST", help="tests to run (default: all)")
     ap.add_argument("--list", action="store_true", help="list the tests")
+    ap.add_argument("--as-is", action="store_true", help=f"change no codec settings; runs only {', '.join(AS_IS_TESTS)}")
     ap.add_argument("--json", metavar="FILE", help="write every result here")
     args = ap.parse_args()
     if args.list:
@@ -708,6 +739,8 @@ def main() -> int:
         return 0
     if unknown := [t for t in args.tests if t not in TESTS]:
         ap.error(f"unknown test: {', '.join(unknown)} (see --list)")
+    if args.as_is and (extra := [t for t in args.tests if t not in AS_IS_TESTS]):
+        ap.error(f"these tests change codec settings: {', '.join(extra)}")
 
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda *_: sys.exit(1))
@@ -718,17 +751,18 @@ def main() -> int:
     try:
         if was_running:
             subprocess.check_call(["sudo", "systemctl", "stop", SERVICE])
-        if not had_i2c:
-            subprocess.check_call(["sudo", "/usr/sbin/modprobe", "i2c-dev"])
-            time.sleep(1)
-        subprocess.check_call(["sudo", "chmod", "a+rw", I2C_BUS])
-        codec = Codec()
+        if not args.as_is:
+            if not had_i2c:
+                subprocess.check_call(["sudo", "/usr/sbin/modprobe", "i2c-dev"])
+                time.sleep(1)
+            subprocess.check_call(["sudo", "chmod", "a+rw", I2C_BUS])
+        codec = AsFound() if args.as_is else Codec()
         try:
             bench = Bench(codec, Loop(), ControlAdc())
             try:
                 bench.loop.open()
                 check_cables(bench)
-                for name in args.tests or TESTS:
+                for name in args.tests or (AS_IS_TESTS if args.as_is else TESTS):
                     print(f"\n{name}: {TESTS[name].__doc__}", flush=True)
                     results[name] = TESTS[name](bench)
             finally:
@@ -740,7 +774,7 @@ def main() -> int:
         if args.json and results:
             with open(args.json, "w") as f:
                 json.dump(results, f, indent=1)
-        if not had_i2c:
+        if not had_i2c and not args.as_is:
             subprocess.call(["sudo", "/usr/sbin/modprobe", "-r", "i2c-dev"])
         if was_running:
             subprocess.call(["sudo", "systemctl", "start", SERVICE])
