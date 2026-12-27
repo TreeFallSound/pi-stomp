@@ -64,7 +64,7 @@ from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.footer import FooterButton
 from uilib.menu import row_label
-from uilib.misc import truncate_middle
+from uilib.misc import TextHAlign, truncate_middle
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
@@ -104,9 +104,9 @@ class Subtitle(TextWidget):
     shrinking label reveals the toolbar icons it had overlapped (via the
     container's redraw_region dirty-rect path)."""
 
-    ANCHOR_X = 2
+    ANCHOR_X = 4
     ANCHOR_Y = 2
-    PAD_W = 4
+    PAD_W = 2
     PAD_H = 2
     MAX_X1 = 200  # right edge: stop short of the toolbar icons
 
@@ -286,6 +286,7 @@ class Lcd:
                 box=Box.xywh(Subtitle.ANCHOR_X, Subtitle.ANCHOR_Y, 0, 0),
                 text="",
                 font=self.subtitle_font,
+                text_halign=TextHAlign.LEFT,
                 parent=self.main_panel,
                 outline=0,
                 sel_width=0,
@@ -433,19 +434,22 @@ class Lcd:
 
     # Toolbar
     #
+    # Wi-Fi, audio, bypass, system. They close up to seat the asterisk, so the subtitle never has to.
+    _TOOLBAR_X = (210, 240, 270, 296)
+    _TOOLBAR_X_EDITED = (231, 253, 274, 296)
+
     def draw_tools(self, wifi_type=None, eq_type=None, bypass_type=None, system_type=None):
         if self.w_wifi is not None:
             return
         self.w_edited = EditedMark(
-            box=Box.xywh(180, 0, 20, 20),
+            box=Box.xywh(206, 0, 20, 20),
             parent=self.main_panel,
             action=self.draw_edited_menu,
             subtitle="Unsaved edits",
         )
         self.main_panel.add_sel_widget(self.w_edited)
-        self.draw_edited(self._edited)
         self.w_wifi = ImageWidget(
-            box=Box.xywh(210, 0, 20, 20),
+            box=Box.xywh(self._TOOLBAR_X[0], 0, 20, 20),
             image=os.path.join(self.imagedir, "wifi_gray.png"),
             parent=self.main_panel,
             action=self.wifi_menu.open,
@@ -457,7 +461,7 @@ class Lcd:
         from uilib.glyphs.audio_midi_tile import audio_midi_tile_glyph
 
         self.w_eq = ImageWidget(
-            box=Box.xywh(240, 0, 20, 20),
+            box=Box.xywh(self._TOOLBAR_X[1], 0, 20, 20),
             image=audio_midi_tile_glyph("nominal"),
             parent=self.main_panel,
             action=self.draw_audio_menu,
@@ -465,7 +469,7 @@ class Lcd:
         )
         self.main_panel.add_sel_widget(self.w_eq)
         self.w_power = ImageWidget(
-            box=Box.xywh(270, 0, 20, 20),
+            box=Box.xywh(self._TOOLBAR_X[2], 0, 20, 20),
             image=os.path.join(self.imagedir, "power_gray.png"),
             parent=self.main_panel,
             action=self.toggle_bypass,
@@ -473,13 +477,14 @@ class Lcd:
         )
         self.main_panel.add_sel_widget(self.w_power)
         self.w_wrench = ImageWidget(
-            box=Box.xywh(296, 0, 20, 20),
+            box=Box.xywh(self._TOOLBAR_X[3], 0, 20, 20),
             image=os.path.join(self.imagedir, "wrench_silver.png"),
             parent=self.main_panel,
             action=self.draw_system_menu,
             subtitle="System",
         )
         self.main_panel.add_sel_widget(self.w_wrench)
+        self.draw_edited(self._edited)
 
     def draw_edited(self, flags: EditedFlags):
         self._edited = flags
@@ -492,8 +497,15 @@ class Lcd:
         else:
             color = None
         self.w_edited.set_color(color)
+        self._space_toolbar(self._TOOLBAR_X if color is None else self._TOOLBAR_X_EDITED)
         if color is None and self.main_panel.sel_ref is self.w_edited:
             self.main_panel.sel_widget(self.w_wifi)
+
+    def _space_toolbar(self, xs: tuple[int, int, int, int]) -> None:
+        for icon, x in zip((self.w_wifi, self.w_eq, self.w_power, self.w_wrench), xs):
+            if icon is not None:
+                icon.set_box(Box.xywh(x, 0, 20, 20), refresh=False)
+        self.main_panel.redraw_region(Box.xywh(self._TOOLBAR_X[0], 0, self.display_width - self._TOOLBAR_X[0], 20))
 
     def draw_edited_menu(self, event, widget):
         items = [("Save", self.handler.save_edits, None), ("Revert", self.handler.revert_edits, None)]
