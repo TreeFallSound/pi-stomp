@@ -1546,7 +1546,7 @@ class Modhandler(Handler):
         logging.debug("toggle_plugin_bypass")
         param = plugin.parameters.get(BYPASS_SYMBOL)
         if param is not None:
-            plugin.toggle_bypass(self._sink_for(param))
+            plugin.toggle_bypass(self._ui_sink_for(param))
 
     def update_lcd_fs(self, footswitch=None, bypass_change=False):
         self.lcd.update_footswitch(footswitch)
