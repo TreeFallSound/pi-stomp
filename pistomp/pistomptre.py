@@ -45,13 +45,10 @@ ENC = {1: {'D': 12, 'CLK': 25, 'SW': 16},
        3: {'D': 22, 'CLK': 27, 'SW': None}}
 
 # ADC channels
-#NAV_ADC_CHAN = 0  #  3.0.p1
 NAV_ADC_CHAN = 4  # 3.0.1
 EXPRESSION = 5
 CLIP_L = 6
 CLIP_R = 7
-
-ENC_SW_THRESHOLD = 512  # assumes the value range of the ADC is 0 thru 1023 (10-bit ADC)
 
 
 class Pistomptre(hardware.Hardware):
@@ -82,8 +79,6 @@ class Pistomptre(hardware.Hardware):
         self.init_analog_controls()
 
         self.init_vu()
-
-        #self.reinit(None)  # TODO do we still need this?  Maybe after pb load?  mappings?
 
     def init_lcd(self):
         # RP1's 200 MHz source can't reach 66.67 MHz (odd divisor); 50 is the ceiling.
@@ -154,6 +149,3 @@ class Pistomptre(hardware.Hardware):
     def cleanup(self):
         if self.ledstrip is not None:
             self.ledstrip.cleanup()
-
-    def test(self):
-        pass

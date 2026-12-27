@@ -65,9 +65,8 @@ class TestTunerDismiss:
     def test_tuner_dismiss_via_close_button(self, v3_tuner, get_urls):
         handler = v3_tuner.handler
         handler.toggle_tuner_enable()
-        assert handler._tuner_engine is not None
+        assert handler._tuner_panel is not None
         handler._tuner_panel._btn_close.action()
-        assert handler._tuner_engine is None
         assert handler._tuner_panel is None
 
     def test_tuner_dismiss_restores_mute(self, v3_tuner):
@@ -81,10 +80,10 @@ class TestTunerDismiss:
     def test_preset_change_leaves_tuner_up(self, v3_tuner, get_urls):
         handler = v3_tuner.handler
         handler.toggle_tuner_enable()
-        assert handler._tuner_engine is not None
-        engine = handler._tuner_engine
+        assert handler._tuner_panel is not None
+        engine = handler._tuner_panel._engine
         handler.preset_change(1)
-        assert handler._tuner_engine is engine  # tuner stays up; user dismisses via footswitch longpress
+        assert handler._tuner_panel._engine is engine  # tuner stays up; user dismisses via footswitch longpress
         assert any("snapshot/load" in u for u in get_urls(v3_tuner.mock_get))
 
     def test_mute_toggle_persists(self, v3_tuner):
@@ -108,9 +107,9 @@ class TestTunerDismiss:
 
         handler.set_tuner_source_factory(factory)
         handler.toggle_tuner_enable()
-        old_engine = handler._tuner_engine
+        old_engine = handler._tuner_panel._engine
         handler._toggle_tuner_input()
-        assert handler._tuner_engine is not old_engine
+        assert handler._tuner_panel._engine is not old_engine
         assert len(names) == 2
         assert names[0] != names[1]
 
@@ -118,10 +117,9 @@ class TestTunerDismiss:
         handler = v3_tuner_silence.handler
         handler._tuner_muted = True
         handler.toggle_tuner_enable()
-        engine = handler._tuner_engine
+        engine = handler._tuner_panel._engine
         assert engine is not None
         handler.cleanup()
-        assert handler._tuner_engine is None
         assert handler._tuner_panel is None
         handler.audiocard.set_output_muted.assert_any_call(False)
 

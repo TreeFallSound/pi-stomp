@@ -24,14 +24,14 @@ MIDI menu share: title strip (via ``Dialog``), an optional footer placed by
 order (subclass widgets → footer). ``build_widgets()`` is the subclass hook
 that fills ``content_box``.
 
-The Audio & MIDI panel (``docs/audio-midi-menu.md`` §4.2/§7) composes this
+The Audio & MIDI panel composes this
 with the reactive ``PluginPanel`` core and a ``(Back,)`` footer; a bypass-free
 panel simply returns no Bypass/Reset buttons. ``PluginWindow`` is reduced to
 the plugin-specific footer (Back/Bypass/Reset) on top of this base.
 
-Scope note (§4.2 wrinkle): only the ``DIMMED_WINDOW`` mode is exercised
+Scope note: only the ``DIMMED_WINDOW`` mode is exercised
 today — ``FullscreenPluginPanel`` keeps its own opaque ``Panel`` base since
-the opaque-vs-shroud split is structural (§3.1). If a future fullscreen
+the opaque-vs-shroud split is structural. If a future fullscreen
 menu-idiom surface wants the opaque fast path, add ``OPAQUE_FULLSCREEN``
 here and verify the title-decorator slow-path regression (risk #2) then.
 """
@@ -62,7 +62,7 @@ class ModalMode(Enum):
     """Presentation mode for a ``ModalDialog``.
 
     Only ``DIMMED_WINDOW`` is exercised today (see module docstring); the
-    enum is closed so the mode flag is a single switch, per §4.2.
+    enum is closed so the mode flag is a single switch.
     """
 
     DIMMED_WINDOW = auto()
@@ -91,10 +91,6 @@ class ModalDialog(PluginPanel[TState], Dialog):
     _btn_bypass: Button | None
     _btn_reset: Button | None
     _btn_back: Button | None
-
-    @classmethod
-    def _chrome_overhead(cls) -> tuple[int, int]:
-        return (cls._CONTENT_PAD, BTN_H + BTN_GAP * 2 + cls._CONTENT_PAD)
 
     def _window_size(self) -> tuple[int, int]:
         return (self.WIN_W, self.WIN_H)

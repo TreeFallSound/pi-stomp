@@ -137,7 +137,6 @@ _LED_CAPTURING = (0, 200, 80)
 _LED_DONE = (0, 210, 90)
 _LED_FAILED = (230, 70, 70)
 _LED_ABORTED = (160, 90, 20)
-_LED_OFF = (14, 14, 17)
 
 # Level meters
 _SEG_GREEN = (0, 175, 55)
@@ -538,9 +537,6 @@ class NamCapturePanel(Panel):
 
     # ── Panel lifecycle ───────────────────────────────────────────────────────
 
-    def wants_fast_tick(self) -> bool:
-        return True
-
     def destroy(self) -> None:
         if self._handler is not None:
             self._handler.settings.set_setting(Token.NAM_CAPTURE_GAIN, self._gain_val)
@@ -663,10 +659,6 @@ class NamCapturePanel(Panel):
             self._knob_vol.set_value(value)
 
     # ── Polling ───────────────────────────────────────────────────────────────
-
-    # Meters are the only content that changes every tick; coalesce them into
-    # one SPI transfer. LED and progress bar refresh themselves when they change.
-    _METER_ANIM_BOX = Box.xywh(0, _METER_OUT_Y, _W, _METER_IN_Y + _METER_H - _METER_OUT_Y)
 
     def tick(self) -> None:
         now = time.monotonic()

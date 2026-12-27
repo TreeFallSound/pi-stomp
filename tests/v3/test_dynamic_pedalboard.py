@@ -1,7 +1,7 @@
 """Dynamic pedalboard change tests: plugin add/remove and connection connect/disconnect.
 
 These events arrive over WebSocket while a pedalboard is already loaded. pi-stomp
-updates its in-memory model and redraws the LCD without triggering a full LILV reload.
+updates its in-memory model and redraws the LCD without triggering a full board reload.
 
 The snapshot tests and the epic use the parallel_beths topology:
 
