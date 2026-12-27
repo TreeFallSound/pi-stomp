@@ -162,7 +162,7 @@ class MessageDialog(Dialog):
     """A message over a row of choices. The first has focus, so make it the safe one;
     ``None`` just dismisses. With no choices the player cannot dismiss it."""
 
-    _MAX_TEXT_WIDTH = 224
+    _MAX_TEXT_WIDTH = 232
     _MIN_TEXT_WIDTH = 100  # keeps a lone button easy to see
     _MAX_LINES = 8  # the most that fits the screen
     _SIDE_MARGIN = 20
