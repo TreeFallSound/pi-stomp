@@ -215,6 +215,7 @@ class Lcd:
         # widgets
         self.w_edited: EditedMark | None = None
         self._edited = EditedFlags()
+        self._snapshot_prompt: MessageDialog | None = None
         self.w_wifi = None
         self._wifi_frames: list[pygame.Surface] = [
             load_surface(os.path.join(self.imagedir, f"wifi_processing_{i}.png")) for i in range(1, 4)
@@ -492,6 +493,8 @@ class Lcd:
 
     def draw_edited(self, flags: EditedFlags):
         self._edited = flags
+        if not flags.snapshot and self._snapshot_prompt in self.pstack.stack:
+            self.pstack.pop_panel(self._snapshot_prompt)
         if self.w_edited is None:
             return
         if flags.snapshot:
@@ -630,7 +633,7 @@ class Lcd:
 
         def preset_change(index):
             current = self.current.presets.get(self.current.preset_index, "")
-            self._ask_before_leaving(
+            self._snapshot_prompt = self._ask_before_leaving(
                 f"Snapshot {current}",
                 self._edited.snapshot,
                 self.handler.edit_actions.save_snapshot,
@@ -693,16 +696,20 @@ class Lcd:
         self.pstack.push_panel(MessageDialog(self.pstack, text, title=title, choices=()))
         self.pstack.freeze()
 
-    def _ask_before_leaving(self, what: str, edited: bool, save: Callable[[Action], None], go: Action) -> None:
+    def _ask_before_leaving(
+        self, what: str, edited: bool, save: Callable[[Action], None], go: Action
+    ) -> MessageDialog | None:
         if not edited:
             go()
-            return
-        self.draw_choice_dialog(
+            return None
+        return self.draw_choice_dialog(
             f"{what} has unsaved edits.", [("Back", None), ("Save", lambda: save(go)), ("Discard", go)]
         )
 
-    def draw_choice_dialog(self, message: str, choices: Choices) -> None:
-        self.pstack.push_panel(MessageDialog(self.pstack, message, title="Unsaved edits", choices=choices))
+    def draw_choice_dialog(self, message: str, choices: Choices) -> MessageDialog:
+        d = MessageDialog(self.pstack, message, title="Unsaved edits", choices=choices)
+        self.pstack.push_panel(d)
+        return d
 
     def draw_message_dialog(self, text, title="Error"):
         self.pstack.push_panel(MessageDialog(self.pstack, text, title=title))
