@@ -34,8 +34,6 @@ from functools import lru_cache
 import numpy as np
 import pygame
 
-_WHITE = (255, 255, 255)
-
 
 def _segment_coverage(X: np.ndarray, Y: np.ndarray,
                       x0: float, y0: float, x1: float, y1: float,

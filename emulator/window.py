@@ -133,7 +133,6 @@ class EmulatorWindow:
 
         self.font_sm = _FTFont(_FONT_MONO, 13)
         self.font_med = _FTFont(_FONT_MONO_BOLD, 15)
-        self.font_hdr = _FTFont(_FONT_MONO_BOLD, 14)
 
         self._exp_value = 64  # 0-127 MIDI value for expression pedal
         self._exp_dragging = False

@@ -23,6 +23,4 @@ class Value(Enum):
     PRESSED = 1
     RELEASED = 2
     LONGPRESSED = 3
-    CLICKED = 4
-    DOUBLECLICKED = 5
 
