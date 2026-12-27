@@ -29,7 +29,7 @@ from uilib.footer import FooterButton, FooterSlot, build_footer, footer_height
 from uilib.glyphs import render_rounded_fill, render_rounded_mask, render_rounded_outline
 from uilib.panel import PanelDecorator, RoundedPanel
 from uilib.text import TextWidget
-from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace, wrap_text
+from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace, truncate_middle, wrap_text
 
 
 _TITLE_RULE_HEIGHT = 2
@@ -173,7 +173,9 @@ class MessageDialog(Dialog):
         lines = wrap_text(message, font, self._MAX_TEXT_WIDTH) or [""]
         if len(lines) > self._MAX_LINES:
             lines = [*lines[: self._MAX_LINES - 1], lines[self._MAX_LINES - 1] + "…"]
-        title_w = get_text_size(title, Config().get_font("default_title"))[0]
+        title_font = Config().get_font("default_title")
+        title = truncate_middle(title, title_font, self._MAX_TEXT_WIDTH)
+        title_w = get_text_size(title, title_font)[0]
         line_ws = [get_text_size(line, font)[0] for line in lines]
         min_text_w = self._MIN_TEXT_WIDTH if len(choices) < 2 else self._MAX_TEXT_WIDTH
         width = max(min_text_w, title_w, *line_ws) + 2 * self._SIDE_MARGIN

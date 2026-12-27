@@ -250,6 +250,13 @@ def test_choice_dialog_grows_with_its_text(lcd, snapshot):
         instance.pstack.pop_panel(instance.pstack.current)
 
 
+def test_a_long_title_stays_on_screen(lcd):
+    instance, _ = lcd
+    instance.draw_message_dialog("Hi", title="A very long title " * 5)
+    box = instance.pstack.current.decorator.box
+    assert box.x0 >= 0 and box.x1 <= 320
+
+
 def test_analog_assignments_snapshot(lcd, snapshot):
     instance, _ = lcd
     mock_pedalboard = _make_pedalboard("Analog Test", [], [])
