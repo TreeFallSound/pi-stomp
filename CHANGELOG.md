@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 
 ### Changed
-- Messages and prompts share one compact dialog that grows with its text, so long Wi-Fi errors and the NAM Capture missing-file message are no longer cut off.
+- Messages and prompts share one compact dialog.
 - About lists each fact on its own row and has room for the long versions of unstable builds.
 - Choosing another pedalboard from the menu while it has unsaved edits asks to go Back, Save or Discard. Choosing another snapshot asks only when that snapshot's knob values were changed. A footswitch never asks: it switches at once.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- Long messages, such as Wi-Fi errors and NAM Capture's missing-file message, are no longer cut off.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
