@@ -72,6 +72,7 @@ from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
 from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
+from modalapi.edit_actions import Action
 from modalapi.edited_state import EditedFlags
 from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
@@ -612,7 +613,9 @@ class Lcd:
                 self._is_pedalboard_load = True
                 self.handler.pedalboard_change(pb)
 
-            self.handler.leave_guard.board_from_menu(self.current.pedalboard.title, go)
+            self._ask_before_leaving(
+                self.current.pedalboard.title, self._edited.pedalboard, self.handler.save_edits, go
+            )
 
         # None → no bank; show all pedalboards as stored (alphabetically).
         pbs = self.handler.pedalboards_in_bank() or self.pedalboards
@@ -625,9 +628,15 @@ class Lcd:
 
     def draw_preset_menu(self, event, widget):
         items = []
+
         def preset_change(index):
             current = self.current.presets.get(self.current.preset_index, "")
-            self.handler.leave_guard.snapshot_from_menu(current, lambda: self.handler.preset_change(index))
+            self._ask_before_leaving(
+                f"Snapshot {current}",
+                self._edited.snapshot,
+                self.handler.edit_actions.save_snapshot,
+                lambda: self.handler.preset_change(index),
+            )
 
         for i, name in self.current.presets.items():
             items.append((name, preset_change, i))
@@ -684,6 +693,14 @@ class Lcd:
         """Last thing on the screen: the stack is frozen, so nothing repaints over it."""
         self.draw_message_dialog(text, title=title, dismissable=False)
         self.pstack.freeze()
+
+    def _ask_before_leaving(self, what: str, edited: bool, save: Callable[[Action], None], go: Action) -> None:
+        if not edited:
+            go()
+            return
+        self.draw_choice_dialog(
+            f"{what} has unsaved edits.", [("Back", None), ("Save", lambda: save(go)), ("Discard", go)]
+        )
 
     def draw_choice_dialog(self, message: str, choices: Choices) -> None:
         self.pstack.push_panel(ConfirmDialog(self.pstack, message, choices, title="Unsaved edits"))
