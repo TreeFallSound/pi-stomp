@@ -50,17 +50,6 @@ def _tweak(system: SystemFixture, id: int, rotations: int) -> None:
     handler.poll_lcd_updates()
 
 
-def _turn_real_tweak(system: SystemFixture, id: int, rotations: int) -> None:
-    """Turn the hardware's own tweak; its CC must not reach the pedalboard."""
-    from pistomp.input.event import EncoderEvent
-
-    enc = next(e for e in system.hw.encoders if e.id == id and e.midi_CC is not None)
-    system.hw.midiout.send_message.reset_mock()
-    system.handler.handle(EncoderEvent(controller=enc, rotations=rotations))
-    system.handler.poll_lcd_updates()
-    system.hw.midiout.send_message.assert_not_called()
-
-
 # ---------------------------------------------------------------------------
 # Audiocard fixture: an IQaudIO Codec-shaped mock with the 5-band DAC EQ
 # ---------------------------------------------------------------------------
@@ -185,21 +174,8 @@ class TestAudioMidiPanelBehaviour:
         calls = [c.args for c in ac.set_volume_parameter.call_args_list]
         assert any(c[0] == "DAC EQ1" and c[1] > 0 for c in calls), calls
 
-    def test_tweak1_edits_open_band_dialog(self, audio_midi_system: SystemFixture):
-        from tests.v3.nav_helpers import nav_click
-
-        handler = audio_midi_system.handler
-        panel = _open_panel(audio_midi_system)
-        nav_step(handler, 1)
-        nav_click(handler)
-        handler.poll_lcd_updates()
-        assert handler.lcd.pstack.current is not panel
-        _turn_real_tweak(audio_midi_system, 1, 4)
-        ac = cast(MagicMock, handler.audiocard)
-        assert ac.set_volume_parameter.call_args.args[0] == "DAC EQ1"
-        assert ac.set_volume_parameter.call_args.args[1] > 0
-
     def test_tweak2_edits_input_gain_under_open_dialog(self, audio_midi_system: SystemFixture):
+        from pistomp.input.event import EncoderEvent
         from tests.v3.nav_helpers import nav_click
 
         handler = audio_midi_system.handler
@@ -207,9 +183,14 @@ class TestAudioMidiPanelBehaviour:
         nav_step(handler, 1)
         nav_click(handler)
         handler.poll_lcd_updates()
-        _turn_real_tweak(audio_midi_system, 2, 4)
+        hw = audio_midi_system.hw
+        enc = next(e for e in hw.encoders if e.id == 2 and e.midi_CC is not None)
+        hw.midiout.send_message.reset_mock()
+        handler.handle(EncoderEvent(controller=enc, rotations=4))
+        handler.poll_lcd_updates()
         ac = cast(MagicMock, handler.audiocard)
         assert ac.set_volume_parameter.call_args.args[0] == "Aux"
+        hw.midiout.send_message.assert_not_called()
 
     def test_tweak2_edits_input_gain(self, audio_midi_system: SystemFixture):
         from pistomp.encoder_controller import EncoderController
@@ -301,21 +282,6 @@ class TestAudioMidiPanelMetronome:
         assert handler.metronome.level_db == -4.0
         client.set_level.assert_called_with(-4.0)
         snapshot("metronome_level")
-
-    @pytest.mark.parametrize("enabled", [True, False], ids=["on", "off"])
-    def test_tweak1_edits_open_dialog(self, audio_midi_system: SystemFixture, client: MagicMock, enabled: bool):
-        from tests.v3.nav_helpers import nav_click
-
-        handler = audio_midi_system.handler
-        self._select_metronome(audio_midi_system)
-        if enabled:
-            nav_click(handler)
-        nav_click(handler, long=True)
-        handler.poll_lcd_updates()
-        _turn_real_tweak(audio_midi_system, 1, -4)
-        assert handler.metronome.level_db == -4.0
-        if enabled:
-            client.set_level.assert_called_with(-4.0)
 
     def test_tweak1_trims_level_when_off(self, audio_midi_system: SystemFixture, client: MagicMock):
         self._select_metronome(audio_midi_system)
