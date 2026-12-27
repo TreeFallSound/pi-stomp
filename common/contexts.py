@@ -40,7 +40,6 @@ class EventKind(Enum):
 class ContextKind(Enum):
     PEDALBOARD = auto()  # singleton, always at the bottom of the stack
     PANEL = auto()  # pushed/popped with an accepts_input panel
-    SYSTEM = auto()  # main-panel chrome
     BLEND = auto()  # blend mode, between PANEL and PEDALBOARD
 
 
@@ -63,8 +62,7 @@ class ControlRef:
 class ContextRef:
     kind: ContextKind
     name: str | None = None  # panel/plugin name for PANEL; None for others
-    priority: int = 0  # within-kind tiebreak; higher wins
-    override_volume: bool = False  # PANEL only: opt-in to claim VOLUME rows (A3 Q4)
+    override_volume: bool = False  # PANEL only: opt-in to claim VOLUME rows
 
 
 class SelectionSymbol:
@@ -72,7 +70,7 @@ class SelectionSymbol:
     time. Not instantiated; used as a type marker on Effect fields."""
 
 
-# --- Effect union (closed; every R1 census row maps to exactly one variant) ---
+# --- Effect union (closed) ---
 
 
 class Effect:
@@ -84,7 +82,6 @@ class ParamEffect(Effect):
     plugin: object  # PluginRef, resolved at pedalboard load
     symbol: Union[Symbol, type[SelectionSymbol]]
     commit: bool = True  # WebSocket send_parameter on fire
-    mirror: bool = True  # reconcile from inbound param_set echo
 
 
 @dataclass(frozen=True)
