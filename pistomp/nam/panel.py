@@ -159,9 +159,6 @@ class NamCapturePanel(Panel):
         self._engine.close()
         super().destroy()
 
-    def wants_fast_tick(self) -> bool:
-        return True
-
     def board_change_notice(self) -> str | None:
         if self._engine.status().state is State.RECORDING:
             return "Your NAM capture was cancelled."

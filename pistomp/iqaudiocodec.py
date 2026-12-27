@@ -27,11 +27,6 @@ class IQaudioCodec(audiocard.Audiocard):
         self.CAPTURE_VOLUME = "Aux"
         self.MASTER = "Headphone"  # Changed to headphone to allow digital control of output.
         self.DAC_EQ = "DAC EQ"
-        self.EQ_1 = "DAC EQ1"
-        self.EQ_2 = "DAC EQ2"
-        self.EQ_3 = "DAC EQ3"
-        self.EQ_4 = "DAC EQ4"
-        self.EQ_5 = "DAC EQ5"
 
         self.bypass_left = False
         self.bypass_right = False
