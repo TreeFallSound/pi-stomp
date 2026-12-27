@@ -150,6 +150,28 @@ def test_build_plugin_missing_category_is_none():
 
 
 # ---------------------------------------------------------------------------
+# Unit tests: Pedalboard.hydrate
+# ---------------------------------------------------------------------------
+
+
+def test_hydrate_shows_ports_the_saved_board_lacks(monkeypatch):
+    saved = {
+        "instance": "ExtraChorus",
+        "uri": _EXTRA_CHORUS_URI,
+        "ports": [{"symbol": "rate", "value": 3.0, "midiCC": {"channel": 13, "control": 70}}],
+    }
+    pb = Pedalboard("Test", "/test/bundle")
+    monkeypatch.setattr(pb, "get_pedalboard_info", lambda: {"plugins": [saved]})
+    pb.hydrate({_EXTRA_CHORUS_URI: _EXTRA_CHORUS_INFO})
+
+    params = pb.plugins[0].parameters
+    assert params[Symbol("rate")].value == pytest.approx(3.0)
+    assert params[Symbol("rate")].binding == "13:70"
+    assert params[Symbol("mix")].value == pytest.approx(0.7)
+    assert params[Symbol("mix")].binding is None
+
+
+# ---------------------------------------------------------------------------
 # Unit tests: Pedalboard.add_connection / remove_connection
 # ---------------------------------------------------------------------------
 
