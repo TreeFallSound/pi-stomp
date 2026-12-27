@@ -894,7 +894,7 @@ class Lcd:
             return self._open_parameter_menu(context)
         return self.open_parameter_dialog(context, timeout)
 
-    def open_audio_parameter_dialog(self, context: EditContext, selection_tweak: int | None = None):
+    def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
@@ -906,7 +906,6 @@ class Lcd:
             height=130,
             auto_destroy=True,
             timeout=PARAMETER_DIALOG_TIMEOUT,
-            selection_tweak=selection_tweak,
         )
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)

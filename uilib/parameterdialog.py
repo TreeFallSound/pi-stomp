@@ -122,7 +122,6 @@ class Parameterdialog(Dialog):
         title: str | None = None,
         title_font=None,
         timeout=None,
-        selection_tweak: int | None = None,
         **kwargs,
     ):
         self._init_attrs(Widget.INH_ATTRS, kwargs)
@@ -132,7 +131,6 @@ class Parameterdialog(Dialog):
         self.parameter = edit_context.parameter
         self.minimum, self.maximum = edit_context.extents
         self._tweak_id: int | None = None
-        self._selection_tweak = selection_tweak
         self.steps = ParameterSteps.for_parameter(self.parameter, (self.minimum, self.maximum))
 
         self.timeout = timeout
@@ -360,20 +358,19 @@ class Parameterdialog(Dialog):
     # A tweak turn while this dialog is the top of the stack must edit the
     # dialog's parameter, not the tweak's pedalboard-bound parameter beneath
     # (the leak via Modhandler._handle_encoder — see input/README.md). We
-    # declare a PANEL row for the badged tweak, and for the one that edits the
-    # selection in the panel that opened us, so the binding table resolves
-    # them here, same shape as PluginPanel/ParameterWindow.
+    # declare a PANEL row for the badged tweak so the binding table resolves
+    # it here, same shape as PluginPanel/ParameterWindow.
 
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
-        return tuple(
+        if self._tweak_id is None:
+            return ()
+        return (
             BindingDecl(
-                control=ControlRef(cls=ControlClass.TWEAK, id=tweak_id),
+                control=ControlRef(cls=ControlClass.TWEAK, id=self._tweak_id),
                 event_kind=EventKind.ROTATE,
                 effects=(ParamEffect(plugin=None, symbol=self.parameter.symbol, commit=False),),
                 context=ContextRef(kind=ContextKind.PANEL, name="parameter_dialog"),
-            )
-            for tweak_id in dict.fromkeys((self._tweak_id, self._selection_tweak))
-            if tweak_id is not None
+            ),
         )
 
     def on_event(self, event: ControllerEvent) -> bool:
@@ -385,6 +382,9 @@ class Parameterdialog(Dialog):
             decl = resolve_local(rows, ControlRef(cls=cls, id=control_id), EventKind.ROTATE)
             if decl is not None:
                 return fire(decl, self, event)
+        if self.pass_to_panel_below(event):
+            self.reset_timeout()
+            return True
         return False
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 
 ### Changed
-- Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume.
+- Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
 - Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
 - A compressor panel's gain-reduction meter now costs the audio engine much less while it is open: about 4 points of DSP load instead of 11 on a Pi 3, and 1 instead of 3 on a Pi 5. Its JACK client only copies audio; pi-Stomp works out the gain reduction itself.
@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
-- Turning Tweak1 while a level or EQ dialog is open in the Audio & MIDI menu adjusts that dialog. Before, it moved whatever Tweak1 controls on the pedalboard.
+- Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.
 - A control added by a plugin update, such as Neural Amp Modeler's Quality, now shows on boards saved before the update.
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
 - Opening Recovery no longer blanks the screen while pi-Stomp closes.

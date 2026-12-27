@@ -37,8 +37,8 @@ NAV reticule scans: Equalizer → Low → L-Mid → Mid → H-Mid → High → C
 Source → Metronome → Input → Output → Back. Tweak1 edits the selection;
 Tweak2 = Input Gain; Tweak3/Vol = Output Volume. Clock Source
 opens a radio submenu (Internal / Ableton Link / MIDI Clock Slave);
-Metronome toggles the click on/off; LONG_CLICK opens its level dialog, and
-while on, Tweak1 trims the level. Switching the Equalizer off drops
+Metronome toggles the click on/off; LONG_CLICK opens its level dialog and
+Tweak1 trims the level, on or off. Switching the Equalizer off drops
 the bands out of the NAV cycle and dims them.
 
 Cards without the DAC EQ hardware (and rates where the DA7213 EQ is N/A)
@@ -322,16 +322,10 @@ class _DiscreteRow(RichTextWidget):
 
 
 class _MetronomeRow(_DiscreteRow):
-    """Tweak1 trims the click level, but only while the click is on."""
-
-    def __init__(self, *, handler: "Modhandler", **kwargs) -> None:
-        super().__init__(**kwargs)
-        self._handler = handler
+    """Tweak1 trims the click level, on or off."""
 
     def symbol_for(self, role: ParamRole) -> Symbol | None:
-        if role is ParamRole.GENERIC and self._handler.metronome.enabled:
-            return METRONOME_LEVEL
-        return None
+        return METRONOME_LEVEL if role is ParamRole.GENERIC else None
 
 
 class _BandSelectable(GraphicBandSelectable):
@@ -532,7 +526,6 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         )
         y += _ROW_H
         self._metronome_row = _MetronomeRow(
-            handler=self._handler,
             box=Box.xywh(cb.x0 + _ROWS_X, y, _ROWS_W, _ROW_H),
             segments=self._metronome_row_segments(),
             action=self._on_metronome_row,
@@ -689,7 +682,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         def _commit(symbol: str, value: float) -> None:
             self.plugin.set_param_value(Symbol(symbol), value)
 
-        self._handler.open_audio_parameter_dialog(parameter, _commit, selection_tweak=1)
+        self._handler.open_audio_parameter_dialog(parameter, _commit)
         return True
 
     # ── live sync-mode repaint hook (called by Lcd.update_sync_mode) ──────────

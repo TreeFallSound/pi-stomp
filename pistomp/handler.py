@@ -135,7 +135,7 @@ class Handler(InputSink):
         raise NotImplementedError()
 
     def open_audio_parameter_dialog(
-        self, parameter: "Parameter", commit_callback: Callable[[str, float], None], selection_tweak: int | None = None
+        self, parameter: "Parameter", commit_callback: Callable[[str, float], None]
     ) -> None:
         """Same as open_parameter_dialog, for a synthetic audio-card
         parameter (no backing LV2 plugin, e.g. NAM's capture gain/volume)."""

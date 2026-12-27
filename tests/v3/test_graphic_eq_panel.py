@@ -275,3 +275,21 @@ def test_tweak2_noop_tweak3_volume(v3_system: SystemFixture, nav_handler):
     assert _lcd_consumes(3) is False
     assert _lcd_consumes(1) is True
     assert _lcd_consumes(2) is True
+
+
+def test_tweaks_keep_the_panels_bindings_under_a_dialog(v3_system: SystemFixture):
+    """With the band's dialog open, Tweak1 edits the band and sends no pedalboard CC."""
+    handler, hw = v3_system.handler, v3_system.hw
+    plugin = open_eq(v3_system)
+    panel = handler.lcd.pstack.current
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert handler.lcd.pstack.current is not panel
+
+    enc = next(e for e in hw.encoders if e.id == 1 and e.midi_CC is not None)
+    hw.midiout.send_message.reset_mock()
+    handler.handle(EncoderEvent(controller=enc, rotations=3))
+    handler.poll_lcd_updates()
+
+    assert plugin.parameters[BAND_SPECS[0].gain_sym].value > 0
+    hw.midiout.send_message.assert_not_called()
