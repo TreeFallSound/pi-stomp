@@ -214,9 +214,6 @@ class Panel(ContainerWidget, InputSink):
             self.decorator.destroy()
             del self.decorator
 
-    def _get_panel(self):
-        return self
-
     # ── InputSink: the base panel owns NAV; panels drive their own controls ──
 
     def handle(self, event: ControllerEvent) -> bool:
@@ -253,10 +250,6 @@ class Panel(ContainerWidget, InputSink):
         Base returns (); override to declare bindings resolved via
         pistomp.input.dispatch.resolve_local/fire."""
         return ()
-
-    def wants_fast_tick(self) -> bool:
-        """Returns True iff this panel renders at a high refresh rate."""
-        return False
 
     def should_persist_on_board_change(self) -> bool:
         return self._persist_on_board_change

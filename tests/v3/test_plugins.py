@@ -296,7 +296,6 @@ def test_v3_bound_footswitch_emits_absolute_values_without_display(v3_system: Sy
 
     plugin = make_plugin("fuzz")
     fs.parameter = plugin.parameters[BYPASS_SYMBOL]
-    assert not fs.drives_display
 
     for _ in range(3):
         fs._on_switch(switchstate.Value.RELEASED)
@@ -492,7 +491,7 @@ def test_v3_bypass_echo_is_idempotent(v3_system: SystemFixture, make_plugin, sna
     snapshot("active")
 
     handler.toggle_plugin_bypass(plugin)
-    # State and LCD update immediately (Path B: no echo arrives for WS-initiated bypass).
+    # State and LCD update immediately (no echo arrives for WS-initiated bypass).
     assert plugin.is_bypassed()
     snapshot("bypassed")
 
@@ -623,7 +622,7 @@ def test_v3_reconnect_after_board_change_same_tick_applies_dump(v3_system: Syste
     delay = make_plugin("delay", category="Delay", bypassed=False)
     new_pb = handler.pedalboards["/path/to/new.pedalboard"]
     new_pb.plugins = [drive, delay]
-    handler.reload_pedalboard = lambda bundle: new_pb  # LILV is patched out in tests
+    handler.reload_pedalboard = lambda bundle: new_pb
 
     def get_side_effect(url, **kwargs):
         resp = MagicMock()

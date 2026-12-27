@@ -16,7 +16,6 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 import logging
-import os
 import sys
 from collections.abc import Callable
 from typing import TypeVar
@@ -53,8 +52,6 @@ class Hardware(ABC):
         self.midiout = midiout
         self.refresh_callback = refresh_callback
         self.spi = None
-        self.test_pass = False
-        self.test_sentinel = None
 
         self.default_cfg: ConfigDocument = default_config
         self.config = config.resolve(default_config)
@@ -210,17 +207,6 @@ class Hardware(ABC):
     @abstractmethod
     def cleanup(self): ...
 
-    @abstractmethod
-    def test(self): ...
-
-    def run_test(self):
-        # if test sentinel file exists execute hardware test
-        script_dir = os.path.dirname(os.path.realpath(__file__))
-        self.test_sentinel = os.path.join(script_dir, ".hardware_tests_passed")
-        if not os.path.isfile(self.test_sentinel):
-            self.test_pass = False
-            self.test()
-
     def create_footswitches(self, config: PedalboardConfig) -> None:
         bindings = [b for b in config.footswitches if not b.disable]
         if not bindings:
@@ -317,7 +303,7 @@ class Hardware(ABC):
             except Exception:
                 logging.exception("Failed to create encoder %d", b.id)
                 continue
-            # FIXME: add_encoder returns None for emulator v1/v2 stubs that don't
+            # FIXME: add_encoder returns None for the emulator v2 stub that don't
             # implement config-driven encoders, forcing the return type to be optional.
             if control is not None:
                 self.encoders.append(control)

@@ -22,7 +22,6 @@ dependencies = [
     "python-rtmidi>=1.4",
     "Pillow>=9.4",
     "numpy>=2.4",
-    "pyalsaaudio>=0.9; sys_platform == 'linux'",
     "websockets>=15.0.1",
     "uvloop>=0.19.0",
     "gpiozero>=2.0; sys_platform == 'linux'",
@@ -30,21 +29,19 @@ dependencies = [
     "qrcode>=8.0",
     "msgspec>=0.21.1",
     "dbus-fast>=5.0",
+    "typing-extensions>=4.15.0",
 ]
 
 [project.optional-dependencies]
 # Raspberry Pi hardware dependencies (platform-specific)
 hardware = [
-    "gfxhat>=0.0.1; sys_platform == 'linux'",
     "matplotlib>=3.5",
     "rpi-ws281x>=5.0; sys_platform == 'linux'",
     "spidev>=3.0; sys_platform == 'linux'",
     "adafruit-circuitpython-neopixel>=6.3",
     "adafruit-circuitpython-rgb-display==3.14.3",
-    "adafruit-circuitpython-mcp3xxx>=1.4",
     "lgpio>=0.2; sys_platform == 'linux'",
     "rpi-lgpio>=0.4; sys_platform == 'linux'",
-    "spidev>=3.0; sys_platform == 'linux'",
     "Adafruit-Blinka-Raspberry-Pi5-Neopixel>=1.0.0rc2; sys_platform == 'linux' and platform_machine == 'aarch64'",
 ]
 
@@ -56,7 +53,6 @@ dev = [
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
     "ruff>=0.1.0",
-    "typing-extensions>=4.15.0",
     "jsonschema>=4.0",
 ]
 
@@ -77,10 +73,9 @@ build-backend = "hatchling.build"
 packages = ["modalapi", "pistomp", "uilib", "ui", "common"]
 
 [tool.uv]
-# cap1xxx (via gfxhat) declares rpi-gpio as a dep, but rpi-gpio's sdist
-# only builds on a real Pi with cp311. We satisfy the RPi.GPIO import at
-# runtime via rpi-lgpio (already in [hardware]), so suppress the resolver
-# from ever pulling rpi-gpio in.
+# rpi-lgpio (in [hardware]) provides RPi.GPIO on the device; Blinka and gpiozero
+# import it. The real rpi-gpio installs over the same RPi/ package, so never let
+# a dependency pull it in.
 override-dependencies = ["rpi-gpio ; sys_platform == 'never'"]
 
 [tool.ruff]

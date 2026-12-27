@@ -189,15 +189,6 @@ class SystemMenu(Dialog):
         if stack is not None:
             stack.pop_panel(self)
 
-    def apply(self, state: SystemMenuState) -> None:
-        """The set of tiles is fixed at open."""
-        self._state = state
-        for spec in tile_specs(state):
-            tile = self.tiles.get(spec.key)
-            if tile is not None:
-                tile.set_spec(spec)
-        self._cycle_from = None
-
     @override
     def tick(self) -> None:
         tile = self.tiles.get("recovery")
