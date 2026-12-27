@@ -159,7 +159,7 @@ class Dialog(RoundedPanel):
         pass
 
 
-class ChoiceDialog(Dialog):
+class MessageDialog(Dialog):
     """A message over a row of choices. The first has focus, so make it the safe one;
     ``None`` just dismisses. With no choices the player cannot dismiss it."""
 

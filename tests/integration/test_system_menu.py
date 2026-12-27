@@ -43,9 +43,9 @@ def test_dialog_without_choices_cannot_be_dismissed(modhandler_system: SystemFix
     handler = modhandler_system.handler
     from pistomp.input.event import EncoderEvent
     from tests.v3.nav_helpers import nav_encoder
-    from uilib.dialog import ChoiceDialog
+    from uilib.dialog import MessageDialog
 
-    handler.lcd.pstack.push_panel(ChoiceDialog(handler.lcd.pstack, "Please wait…", title="", choices=()))
+    handler.lcd.pstack.push_panel(MessageDialog(handler.lcd.pstack, "Please wait…", title="", choices=()))
     d = handler.lcd.pstack.current
     assert d is not None
     assert d.sel_ref is None

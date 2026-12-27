@@ -9,7 +9,7 @@ import pytest
 
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
-from uilib.dialog import ChoiceDialog
+from uilib.dialog import MessageDialog
 
 
 def _light_and_open_menu(sys: SystemFixture) -> None:
@@ -121,7 +121,7 @@ def test_save_leaves_only_once_saved(
     nav_click(handler)
 
     def failed() -> bool:
-        return isinstance(handler.lcd.pstack.current, ChoiceDialog)
+        return isinstance(handler.lcd.pstack.current, MessageDialog)
 
     deadline = time.monotonic() + 2
     while not _left(v3_system, get_urls) and not failed() and time.monotonic() < deadline:

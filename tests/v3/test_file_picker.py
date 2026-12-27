@@ -332,7 +332,7 @@ def test_a_load_that_is_never_reported_says_so(v3_system, listing, clock, snapsh
     _pick(v3_system, picker, 1)
     clock.now += REPORT_TIMEOUT_S
     handler.poll_lcd_updates()
-    assert isinstance(handler.lcd.pstack.current, ChoiceDialog)
+    assert isinstance(handler.lcd.pstack.current, MessageDialog)
     snapshot()
     nav_click(handler)
     assert handler.lcd.pstack.current is picker
