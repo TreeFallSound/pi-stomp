@@ -37,8 +37,8 @@ NAV reticule scans: Equalizer → Low → L-Mid → Mid → H-Mid → High → C
 Source → Metronome → Input → Output → Back. Tweak1 edits the selection;
 Tweak2 = Input Gain; Tweak3/Vol = Output Volume. Clock Source
 opens a radio submenu (Internal / Ableton Link / MIDI Clock Slave);
-Metronome toggles the click on/off; while on, Tweak1 trims its level and
-LONG_CLICK resets it. Switching the Equalizer off drops
+Metronome toggles the click on/off; LONG_CLICK opens its level dialog, and
+while on, Tweak1 trims the level. Switching the Equalizer off drops
 the bands out of the NAV cycle and dims them.
 
 Cards without the DAC EQ hardware (and rates where the DA7213 EQ is N/A)
@@ -663,9 +663,8 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         return True
 
     def _on_metronome_row(self, event: InputEvent) -> bool:
-        if event == InputEvent.LONG_CLICK and self._handler.metronome.enabled:
-            self._reset_to_default(METRONOME_LEVEL)
-            return True
+        if event == InputEvent.LONG_CLICK:
+            return self.open_selection_dialog(self.plugin.parameters[METRONOME_LEVEL])
         if event != InputEvent.CLICK:
             return False
         self._handler.metronome.toggle()
@@ -684,13 +683,13 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
     def _set_sync(self, mode: SyncMode) -> None:
         self._handler.set_sync_mode(mode)
 
-    # ── NAV-click on a band opens its gain dialog ─────────────────────────────
+    # ── parameter dialogs opened from NAV ─────────────────────────────────────
 
     def open_selection_dialog(self, parameter: Parameter) -> bool:
         def _commit(symbol: str, value: float) -> None:
             self.plugin.set_param_value(Symbol(symbol), value)
 
-        self._handler.open_audio_parameter_dialog(parameter, _commit)
+        self._handler.open_audio_parameter_dialog(parameter, _commit, selection_tweak=1)
         return True
 
     # ── live sync-mode repaint hook (called by Lcd.update_sync_mode) ──────────

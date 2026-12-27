@@ -630,9 +630,14 @@ class Modhandler(Handler):
                 plugin.set_file_path(property_uri, "")
                 self.lcd.draw_file_load_error(path)
 
-    def open_audio_parameter_dialog(self, parameter: Parameter, commit_callback: Callable[[str, float], None]) -> None:
+    def open_audio_parameter_dialog(
+        self,
+        parameter: Parameter,
+        commit_callback: Callable[[str, float], None],
+        selection_tweak: int | None = None,
+    ) -> None:
         context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
-        self.lcd.open_audio_parameter_dialog(context)
+        self.lcd.open_audio_parameter_dialog(context, selection_tweak)
 
     def poll_controls(self):
         if self.hardware:

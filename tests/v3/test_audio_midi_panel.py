@@ -50,6 +50,17 @@ def _tweak(system: SystemFixture, id: int, rotations: int) -> None:
     handler.poll_lcd_updates()
 
 
+def _turn_real_tweak1(system: SystemFixture, rotations: int) -> None:
+    """Turn the hardware's own Tweak1; its CC must not reach the pedalboard."""
+    from pistomp.input.event import EncoderEvent
+
+    enc = next(e for e in system.hw.encoders if e.id == 1 and e.midi_CC is not None)
+    system.hw.midiout.send_message.reset_mock()
+    system.handler.handle(EncoderEvent(controller=enc, rotations=rotations))
+    system.handler.poll_lcd_updates()
+    system.hw.midiout.send_message.assert_not_called()
+
+
 # ---------------------------------------------------------------------------
 # Audiocard fixture: an IQaudIO Codec-shaped mock with the 5-band DAC EQ
 # ---------------------------------------------------------------------------
@@ -174,6 +185,20 @@ class TestAudioMidiPanelBehaviour:
         calls = [c.args for c in ac.set_volume_parameter.call_args_list]
         assert any(c[0] == "DAC EQ1" and c[1] > 0 for c in calls), calls
 
+    def test_tweak1_edits_open_band_dialog(self, audio_midi_system: SystemFixture):
+        from tests.v3.nav_helpers import nav_click
+
+        handler = audio_midi_system.handler
+        panel = _open_panel(audio_midi_system)
+        nav_step(handler, 1)
+        nav_click(handler)
+        handler.poll_lcd_updates()
+        assert handler.lcd.pstack.current is not panel
+        _turn_real_tweak1(audio_midi_system, 4)
+        ac = cast(MagicMock, handler.audiocard)
+        assert ac.set_volume_parameter.call_args.args[0] == "DAC EQ1"
+        assert ac.set_volume_parameter.call_args.args[1] > 0
+
     def test_tweak2_edits_input_gain(self, audio_midi_system: SystemFixture):
         from pistomp.encoder_controller import EncoderController
         from pistomp.input.event import EncoderEvent
@@ -232,8 +257,8 @@ class TestAudioMidiPanelBehaviour:
 
 
 class TestAudioMidiPanelMetronome:
-    """Metronome row: click toggles; while on, Tweak1 trims the level and
-    LONG_CLICK resets it. The level is sent live and stored on dismiss."""
+    """Metronome row: click toggles; LONG_CLICK opens the level dialog
+    (see tests/v2); while on, Tweak1 trims the level. The level is sent live and stored on dismiss."""
 
     @staticmethod
     def _select_metronome(system: SystemFixture) -> AudioMidiPanel:
@@ -273,16 +298,19 @@ class TestAudioMidiPanelMetronome:
         assert handler.metronome.level_db == 0.0
         client.set_level.assert_not_called()
 
-    def test_long_click_resets_level(self, audio_midi_system: SystemFixture, client: MagicMock):
+    @pytest.mark.parametrize("enabled", [True, False], ids=["on", "off"])
+    def test_tweak1_edits_open_dialog(self, audio_midi_system: SystemFixture, client: MagicMock, enabled: bool):
         from tests.v3.nav_helpers import nav_click
 
         handler = audio_midi_system.handler
         self._select_metronome(audio_midi_system)
-        nav_click(handler)
-        _tweak(audio_midi_system, id=1, rotations=-4)
+        if enabled:
+            nav_click(handler)
         nav_click(handler, long=True)
         handler.poll_lcd_updates()
-        assert handler.metronome.level_db == 0.0
+        _turn_real_tweak1(audio_midi_system, -4)
+        assert handler.metronome.level_db == -4.0
+        client.set_level.assert_called_with(-4.0)
 
     @pytest.mark.parametrize("stored, expected", [(5.0, 0.0), (-99.0, -30.0)])
     def test_stored_level_clamped_on_load(self, stored: float, expected: float):
