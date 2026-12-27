@@ -5,6 +5,7 @@ Run with --snapshot-update to accept new baselines.
 
 from unittest.mock import patch, MagicMock
 
+import pygame
 import pytest
 
 from tests.conftest import PROJECT_ROOT
@@ -248,6 +249,22 @@ def test_choice_dialog_grows_with_its_text(lcd, snapshot):
         instance.draw_choice_dialog(message, [("Back", None), ("Save", None), ("Discard", None)])
         snapshot(name)
         instance.pstack.pop_panel(instance.pstack.current)
+
+
+def test_the_mark_leaves_the_subtitle_alone(lcd):
+    instance, fake_lcd = lcd
+    setup_main_ui(instance)
+    subtitle = instance.w_subtitle
+    assert subtitle is not None
+    subtitle.set_description("NAM: Neural Amp Modeler")
+
+    def label() -> bytes:
+        fake_lcd.flush()
+        return pygame.image.tobytes(fake_lcd.frames[-1].subsurface((0, 0, 206, 20)), "RGB")
+
+    before = label()
+    instance.draw_edited(EditedFlags(pedalboard=True))
+    assert label() == before
 
 
 def test_analog_assignments_snapshot(lcd, snapshot):
