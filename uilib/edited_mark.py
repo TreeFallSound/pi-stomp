@@ -22,7 +22,7 @@ from uilib.image import ImageWidget
 from uilib.widget import Widget
 
 BOARD_COLOR = (255, 180, 80)
-SNAPSHOT_COLOR = (110, 200, 230)
+SNAPSHOT_COLOR = (0, 230, 230)
 
 
 class EditedMark(ImageWidget):
