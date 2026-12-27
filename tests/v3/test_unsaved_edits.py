@@ -1,5 +1,3 @@
-"""Unsaved edits, from mod-ui's broadcast to the asterisk's Save and Revert."""
-
 import json
 import os
 import threading
