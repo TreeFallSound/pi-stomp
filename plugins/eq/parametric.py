@@ -141,16 +141,6 @@ _ZERO_DB_Y: int = _db_to_y_scalar(0.0)
 _DB_GRID_Y: frozenset[int] = frozenset(_db_to_y_scalar(db) for db in _DB_GRID)
 
 
-def bg_color(x: int, y: int) -> tuple[int, int, int]:
-    if y == _ZERO_DB_Y:
-        return GRID_0DB
-    if y in _DB_GRID_Y:
-        return GRID_DIM
-    if x in _FREQ_GRID_X:
-        return GRID_DIM
-    return BG_BLACK
-
-
 _BG_ZERO_Y = _ZERO_DB_Y - GRAPH_Y0
 _BG_DB_GRID_Y = frozenset(y - GRAPH_Y0 for y in _DB_GRID_Y)
 _BG_ARRAY: np.ndarray = np.zeros((GRAPH_W, GRAPH_H, 3), dtype=np.uint8)
@@ -397,16 +387,6 @@ class GraphWidget(Widget):
                 x_min = nx0 if x_min is None else min(x_min, nx0)
                 x_max = nx1 if x_max is None else max(x_max, nx1)
         return x_min, x_max
-
-    def _node_x_extent(self, name: Optional[str]) -> Optional[tuple[int, int]]:
-        if name is None:
-            return None
-        pos = self._node_positions.get(name)
-        if pos is None:
-            return None
-        cx = pos[0]
-        node_r = HALO_R + 1
-        return cx - node_r, cx + node_r + 1
 
     def _refresh_x_range(self, x_min: Optional[int], x_max: Optional[int]) -> None:
         if x_min is None or x_max is None:

@@ -140,7 +140,7 @@ def test_read_only_drive_is_a_restore_source_but_not_a_backup_target(modhandler_
         patch("os.path.exists", return_value=True),
         patch("os.access", return_value=False),
     ):
-        assert handler.usb_backup_available is False
+        assert not any(d.writable for d in handler.usb_drives())
         assert handler.usb_restore_available is True
 
 

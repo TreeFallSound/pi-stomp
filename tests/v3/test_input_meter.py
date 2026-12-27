@@ -6,16 +6,17 @@ from unittest.mock import patch
 
 import pytest
 
-from pistomp.inputled import HOLD_S, InputLed, InputState
+from common.color import ColorRGB
+from pistomp.inputled import COLORS, HOLD_S, InputLed, InputState
 from pistomp.inputmeter.client import RETRY_S, InputMeterClient
 from pistomp.inputmeter.ring import INDEX_MASK, SLOTS, PeakFrame, PeakReader
 
 
 class _Pixel:
-    color: str | None = None
+    color: ColorRGB | None = None
     enabled = False
 
-    def set_color(self, color: str) -> None:
+    def set_color(self, color: ColorRGB) -> None:
         self.color = color
 
     def set_enable(self, enabled: bool) -> None:
@@ -72,9 +73,9 @@ def test_one_clipped_period_stays_red_then_falls_to_the_current_level() -> None:
     led, pixel = _led()
     led.update(1.0, 0.0)
     led.update(_amp(-20), HOLD_S * 0.9)
-    assert (pixel.enabled, pixel.color) == (True, "red")
+    assert (pixel.enabled, pixel.color) == (True, COLORS[InputState.CLIPPED])
     led.update(_amp(-20), HOLD_S * 1.1)
-    assert (pixel.enabled, pixel.color) == (True, "forestgreen")
+    assert (pixel.enabled, pixel.color) == (True, COLORS[InputState.SIGNAL])
 
 
 def test_led_goes_dark_when_audio_stops() -> None:
