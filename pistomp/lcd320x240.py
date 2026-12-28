@@ -15,7 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-import fcntl
 import functools
 import logging
 import os
@@ -132,45 +131,24 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
-# Held by lcd-splash's daemon while it runs.
-SPLASH_LOCK = "/run/lcd-splash/daemon.lock"
+def _claim_panel_pin(pin, value):
+    """Take an LCD pin as an output, retrying while another process draws with it.
 
-
-def _claim_panel_pin(pin):
-    """Claim an LCD pin, retrying while the boot splash holds it mid-frame."""
+    The switch from input to output releases the pin for a moment, so it is part of the claim.
+    """
     import digitalio
 
     deadline = time.monotonic() + 2.0
     while True:
         try:
-            return digitalio.DigitalInOut(pin)
+            claimed = digitalio.DigitalInOut(pin)
+            claimed.switch_to_output(value)
+            return claimed
         except Exception as e:
             # lgpio.error's str() has quotes around the message.
             if "GPIO busy" not in str(e) or time.monotonic() > deadline:
                 raise
             time.sleep(0.02)
-
-
-def _wait_for_splash_exit(lock_path=SPLASH_LOCK, timeout=2.0):
-    """Wait for the boot splash to notice that we hold the LCD pins, and leave.
-
-    Making a pin an output releases it for a moment, and the splash could take it then.
-    """
-    try:
-        lock = open(lock_path)
-    except OSError:
-        return
-    deadline = time.monotonic() + timeout
-    with lock:
-        while True:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return
-            except BlockingIOError:
-                if time.monotonic() > deadline:
-                    logging.warning("The boot splash did not leave the LCD")
-                    return
-                time.sleep(0.02)
 
 
 class Lcd:
@@ -196,13 +174,10 @@ class Lcd:
             import digitalio
 
             reset_pin = digitalio.DigitalInOut(board.D5) if reset else None
-            cs_pin = _claim_panel_pin(board.CE0)
-            dc_pin = _claim_panel_pin(board.D6)
-            _wait_for_splash_exit()
             display = LcdIli9341(
                 board.SPI(),
-                cs_pin,
-                dc_pin,
+                _claim_panel_pin(board.CE0, True),
+                _claim_panel_pin(board.D6, False),
                 reset_pin,
                 spi_speed_hz,
                 flip,

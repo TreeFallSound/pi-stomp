@@ -1,7 +1,5 @@
 """Taking the LCD from the boot splash, which claims the same pins while it draws."""
 
-import fcntl
-import logging
 from unittest.mock import MagicMock
 
 import pytest
@@ -29,41 +27,31 @@ def claim(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 def test_a_busy_pin_is_retried(claim: MagicMock):
-    pin = object()
+    pin = MagicMock()
     claim.side_effect = [LgpioError("GPIO busy"), LgpioError("GPIO busy"), pin]
-    assert lcd320x240._claim_panel_pin("CE0") is pin
+    assert lcd320x240._claim_panel_pin("CE0", True) is pin
+
+
+def test_a_pin_lost_while_becoming_an_output_is_claimed_again(claim: MagicMock):
+    lost, kept = MagicMock(), MagicMock()
+    lost.switch_to_output.side_effect = LgpioError("GPIO busy")
+    claim.side_effect = [lost, kept]
+    assert lcd320x240._claim_panel_pin("CE0", True) is kept
+    kept.switch_to_output.assert_called_once_with(True)
+
+
+def test_a_pin_that_stays_busy_raises(claim: MagicMock, monkeypatch: pytest.MonkeyPatch):
+    clock = iter(range(100))
+    monkeypatch.setattr(lcd320x240.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(lcd320x240.time, "sleep", lambda _: None)
+    claim.side_effect = LgpioError("GPIO busy")
+    with pytest.raises(LgpioError):
+        lcd320x240._claim_panel_pin("CE0", True)
+    assert claim.call_count > 1
 
 
 def test_another_error_is_not_retried(claim: MagicMock):
     claim.side_effect = LgpioError("bad GPIO number")
     with pytest.raises(LgpioError):
-        lcd320x240._claim_panel_pin("CE0")
+        lcd320x240._claim_panel_pin("CE0", True)
     assert claim.call_count == 1
-
-
-def test_waits_until_the_splash_leaves(tmp_path, monkeypatch: pytest.MonkeyPatch):
-    path = tmp_path / "daemon.lock"
-    with open(path, "w") as splash:
-        fcntl.flock(splash, fcntl.LOCK_EX)
-        waits: list[float] = []
-
-        def sleep(seconds: float) -> None:
-            waits.append(seconds)
-            if len(waits) == 3:
-                fcntl.flock(splash, fcntl.LOCK_UN)
-
-        monkeypatch.setattr(lcd320x240.time, "sleep", sleep)
-        lcd320x240._wait_for_splash_exit(path)
-    assert len(waits) == 3
-
-
-def test_a_splash_that_stays_does_not_block_startup(tmp_path, caplog: pytest.LogCaptureFixture):
-    path = tmp_path / "daemon.lock"
-    with open(path, "w") as splash, caplog.at_level(logging.WARNING):
-        fcntl.flock(splash, fcntl.LOCK_EX)
-        lcd320x240._wait_for_splash_exit(path, timeout=0.05)
-    assert "did not leave" in caplog.text
-
-
-def test_no_splash_installed(tmp_path):
-    lcd320x240._wait_for_splash_exit(tmp_path / "missing")
