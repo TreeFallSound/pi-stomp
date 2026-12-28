@@ -147,7 +147,8 @@ ROW_ICONS = ("chip",)
 def save(name: str, size: int, path: Path) -> None:
     pen = Pen(size)
     ICONS[name](pen)
-    alpha = pen.img.resize((size, size), Image.Resampling.LANCZOS)
+    # Exact coverage; Lanczos rings, which shows as specks around the icon.
+    alpha = pen.img.resize((size, size), Image.Resampling.BOX)
     out = Image.new("RGBA", (size, size), (255, 255, 255, 0))
     out.putalpha(alpha)
     out.save(path, optimize=True)

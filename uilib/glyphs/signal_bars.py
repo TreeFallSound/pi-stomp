@@ -69,11 +69,8 @@ class SignalBarsGlyph:
 
     @lru_cache(maxsize=8)
     def _render_cached(self, color: tuple[int, int, int]) -> pygame.Surface:
-        # Render in PIL: pygame's smoothscale is bilinear and loses the crisp
-        # edges of the supersampled bars. PIL's LANCZOS downscale matches the
-        # original pistomp-v3 quality. We render the bars into an L-mask at
-        # full intensity (filled = 255, unfilled = _DIM) and then tint with the
-        # actual color when blitting onto a pygame Surface.
+        # Supersampled in PIL, then box-averaged, which gives exact coverage;
+        # Lanczos would ring. filled = 255, unfilled = _DIM; tinted at the end.
         s = self.SCALE
         cell_w = self._width
         cell_h = self._height
@@ -102,7 +99,7 @@ class SignalBarsGlyph:
             else:
                 bd.polygon(poly, outline=_DIM, width=s)
 
-        mask = big.resize((cell_w, cell_h), Image.Resampling.LANCZOS)
+        mask = big.resize((cell_w, cell_h), Image.Resampling.BOX)
         # Build an RGBA pygame surface: RGB = color, A = mask intensity.
         mask_bytes = mask.tobytes()
         surf = pygame.Surface((cell_w, cell_h), pygame.SRCALPHA)

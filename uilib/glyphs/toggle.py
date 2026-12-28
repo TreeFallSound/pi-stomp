@@ -18,7 +18,7 @@
 """ToggleGlyph: a filled rounded-rect chip with a single character centered
 inside — the S/M/A-style toggle marker. Like BadgeGlyph, the character is baked
 into the pixels (it can't be tinted at blit time), so the chip is cached per
-(char, size, colors). The letter is rendered supersampled and Lanczos-downscaled
+(char, size, colors). The letter is rendered supersampled and box-downscaled
 so its strokes stay crisp at this radius; the rounded-rect body underneath is
 itself cached by RoundedRectGlyph, so a draw is a single dict lookup."""
 
@@ -40,12 +40,10 @@ from uilib.radius import Radius
 _SS = 4
 
 
-def _lanczos_downscale(surf: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
-    # pygame.transform has no Lanczos filter — smoothscale/rotozoom are both
-    # box/bilinear and visibly blur glyph strokes at this radius. Route
-    # through Pillow (already a dependency) for a sharper resample.
+def _downscale(surf: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
+    # A box filter averages coverage exactly. Lanczos rings, which leaves faint specks around the letter.
     img = Image.frombytes("RGBA", surf.get_size(), pygame.image.tobytes(surf, "RGBA"))
-    img = img.resize(size, Image.Resampling.LANCZOS)
+    img = img.resize(size, Image.Resampling.BOX)
     return pygame.image.frombytes(img.tobytes(), size, "RGBA")
 
 
@@ -85,7 +83,7 @@ def _toggle_surface(
         font.render_to(layer, (x, y), char, fgcolor=text_color + (255,), size=big_size)  # pyright: ignore[reportCallIssue]
     finally:
         font.origin = prev
-    surf.blit(coverage_to_alpha(_lanczos_downscale(layer, (width, height)), ground=fill), (0, 0))
+    surf.blit(coverage_to_alpha(_downscale(layer, (width, height)), ground=fill), (0, 0))
     return surf
 
 

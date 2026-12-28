@@ -13,6 +13,7 @@ from uilib.glyphs import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.arc_ring import ArcRingGlyph
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
+from uilib.glyphs.toggle import ToggleGlyph
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
 from uilib.text_raster import text_extent, text_surface
@@ -149,3 +150,11 @@ def test_panel_outline_is_as_thick_as_asked():
     drawn = pygame.surfarray.array3d(panel.surface)[:, :, 0]
     for edge in (drawn[50, :4], drawn[50, ::-1][:4], drawn[:4, 30], drawn[::-1, 30][:4]):
         np.testing.assert_array_equal(edge, [255, 255, 0, 0])
+
+
+def test_toggle_letter_has_no_specks_around_it():
+    glyph = ToggleGlyph("M", width=18, height=18, radius=4, fill=BLACK, text_color=WHITE)
+    lit = np.flatnonzero(pygame.surfarray.array3d(glyph.render())[:, :, 0].max(axis=1))
+    extent = text_extent("M", Config().get_font("default"))
+    assert lit[-1] - lit[0] + 1 <= math.ceil(extent.right - extent.left) + 1
+    assert (np.diff(lit) == 1).all()

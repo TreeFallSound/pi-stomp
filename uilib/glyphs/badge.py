@@ -50,12 +50,10 @@ _X_NUDGE_HALF = {"A": 0.5, "C": -1, "D": 1, "3": 1}
 _SS = 4
 
 
-def _lanczos_downscale(surf: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
-    # pygame.transform has no Lanczos filter — smoothscale/rotozoom are both
-    # box/bilinear and visibly blur glyph strokes at this radius. Route
-    # through Pillow (already a dependency) for a sharper resample.
+def _downscale(surf: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
+    # A box filter averages coverage exactly. Lanczos rings, which leaves faint specks around the letter.
     img = Image.frombytes("RGBA", surf.get_size(), pygame.image.tobytes(surf, "RGBA"))
-    img = img.resize(size, Image.Resampling.LANCZOS)
+    img = img.resize(size, Image.Resampling.BOX)
     return pygame.image.frombytes(img.tobytes(), size, "RGBA")
 
 
@@ -81,7 +79,7 @@ def _badge_surface(char: str, radius: int) -> pygame.Surface:
         font.render_to(text_layer, (x, y), char, fgcolor=_TEXT, size=big_size)  # pyright: ignore[reportCallIssue]
     finally:
         font.origin = prev
-    surf.blit(coverage_to_alpha(_lanczos_downscale(text_layer, (d, d))), (0, 0))
+    surf.blit(coverage_to_alpha(_downscale(text_layer, (d, d))), (0, 0))
     return surf
 
 
