@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pygame
+import pytest
+
+from uilib.box import Box
+from uilib.config import Config
+from uilib.coverage import ink_alpha
+from uilib.glyphs import render_rounded_fill, render_rounded_outline
+from uilib.glyphs.arc_ring import ArcRingGlyph
+from uilib.glyphs.circle import CircleGlyph, RingGlyph
+from uilib.glyphs.tint import tint_mask
+from uilib.paint import PaintContext
+from uilib.panel import RoundedPanel
+from uilib.text_raster import text_extent, text_surface
+from uilib.widget import Widget
+
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+
+
+def _opaque(size: tuple[int, int], color: tuple[int, int, int] = BLACK) -> pygame.Surface:
+    surface = pygame.Surface(size, depth=32, masks=(0xFF0000, 0xFF00, 0xFF, 0))
+    surface.fill(color)
+    return surface
+
+
+def _lit_area(surface: pygame.Surface) -> float:
+    """Light given off on black, in fully lit white pixels."""
+    screen = _opaque(surface.get_size())
+    screen.blit(surface, (0, 0))
+    return float(((pygame.surfarray.array3d(screen)[:, :, 0] / 255.0) ** 2).sum())
+
+
+@pytest.mark.parametrize(
+    "ink, ground, hint",
+    [
+        ((220, 220, 220), BLACK, None),
+        ((60, 60, 60), BLACK, None),
+        ((255, 200, 40), BLACK, None),
+        (BLACK, WHITE, None),
+        (BLACK, (120, 120, 120), None),
+        (WHITE, (100, 100, 100), (100, 100, 100)),
+        ((40, 40, 40), (200, 200, 200), (200, 200, 200)),
+    ],
+)
+def test_blit_mixes_light(ink, ground, hint):
+    coverage = np.linspace(0, 1, 256)
+    source = pygame.Surface((256, 1), pygame.SRCALPHA)
+    source.fill(ink)
+    alpha = pygame.surfarray.pixels_alpha(source)
+    alpha[:, 0] = ink_alpha(coverage, np.array(ink), None if hint is None else np.array(hint)) * 255 + 0.5
+    del alpha
+    screen = _opaque((256, 1), ground)
+    screen.blit(source, (0, 0))
+
+    over, under = np.square(np.array(ink, float)), np.square(np.array(ground, float))
+    expected = np.sqrt(under + (over - under) * coverage[:, None])
+    assert np.abs(pygame.surfarray.array3d(screen)[:, 0] - expected).max() <= 2
+
+
+def test_ink_the_colour_of_its_ground_is_left_alone():
+    coverage = np.array([0.0, 0.5, 1.0])
+    np.testing.assert_allclose(ink_alpha(coverage, np.array(WHITE), np.array(WHITE)), coverage)
+
+
+def _arc(share: float) -> pygame.Surface:
+    return ArcRingGlyph(18).render(share, WHITE, WHITE)
+
+
+@pytest.mark.parametrize(
+    "surface, area",
+    [
+        pytest.param(lambda: tint_mask(CircleGlyph(6).render(), WHITE), math.pi * 36, id="disc"),
+        pytest.param(lambda: tint_mask(RingGlyph(6).render(), WHITE), 2 * math.pi * 6 * 1.5, id="ring"),
+        pytest.param(lambda: render_rounded_fill(40, 24, 8, WHITE), 40 * 24 - (4 - math.pi) * 64, id="rounded fill"),
+        pytest.param(
+            lambda: render_rounded_outline(40, 24, 8, WHITE, 2),
+            40 * 24 - (4 - math.pi) * 64 - (36 * 20 - (4 - math.pi) * 36),
+            id="rounded outline",
+        ),
+        pytest.param(lambda: _arc(1.0), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, full"),
+        pytest.param(lambda: _arc(0.4), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, part"),
+    ],
+)
+def test_shapes_give_off_as_much_light_as_their_area(surface, area):
+    assert _lit_area(surface()) == pytest.approx(area, rel=0.04)
+
+
+@pytest.mark.parametrize("font_name", ["default", "small", "tiny", "arc_label"])
+def test_text_gives_off_as_much_light_as_its_area(font_name):
+    font = Config().get_font(font_name)
+    outline, _ = font.render("Metronome", WHITE, size=font.size * 16)
+    area = float((pygame.surfarray.array_alpha(outline) / 255.0).sum()) / 256
+    assert _lit_area(text_surface("Metronome", font, (*WHITE, 255))) == pytest.approx(area, rel=0.08)
+
+
+def test_letters_are_spaced_to_a_fraction_of_a_pixel():
+    font = Config().get_font("arc_label")
+    # Whole-pixel advances would make this 9.
+    gap = text_extent("CHARA", font).advance - text_extent("CHAR", font).advance
+    assert gap == pytest.approx(8.52, abs=0.13)
+
+
+def test_text_is_kerned():
+    font = Config().get_font("default")
+    apart = text_extent("T", font).advance + text_extent("o", font).advance
+    assert text_extent("To", font).advance < apart - 1
+
+
+@pytest.mark.parametrize("text", ["CHARACTER", "gjpqy", "j", "█", "To", "0.70 ms"])
+def test_measured_ink_is_the_drawn_ink(text):
+    font = Config().get_font("default")
+    extent = text_extent(text, font)
+    baseline = 8 + int(font.get_sized_ascender())
+    drawn = pygame.surfarray.array_alpha(text_surface(text, font, (*WHITE, 255)))
+    columns, rows = np.flatnonzero(drawn.max(axis=1)) - 8, baseline - np.flatnonzero(drawn.max(axis=0))
+    assert (rows[0], rows[-1] - 1) == (extent.top, extent.bottom)
+    assert abs(columns[0] - math.floor(extent.left)) <= 1
+    assert abs(columns[-1] + 1 - math.ceil(extent.right)) <= 1
+
+
+@pytest.mark.parametrize("outline", [0, 2])
+def test_repainting_part_of_a_panel_leaves_its_corners_alone(outline):
+    panel = RoundedPanel(box=Box(0, 0, 100, 60), radius=10, outline=outline, bkgnd_color=(80, 80, 80))
+    child = Widget(box=Box(40, 30, 60, 40), parent=panel, visible=True)
+    panel.refresh()
+
+    def shown() -> np.ndarray:
+        screen = _opaque((100, 60), (120, 0, 0))
+        panel.do_draw(PaintContext(screen, Box(0, 0, 100, 60)), panel.box)
+        return pygame.surfarray.array3d(screen)
+
+    before = shown()
+    for _ in range(5):
+        panel._invalidate_cache(Box(40, 30, 60, 40))
+        shown()
+        child.refresh()
+    np.testing.assert_array_equal(shown(), before)
+
+
+def test_panel_outline_is_as_thick_as_asked():
+    panel = RoundedPanel(box=Box(0, 0, 100, 60), radius=10, outline=2, outline_color=WHITE)
+    panel.refresh()
+    assert panel.surface is not None
+    drawn = pygame.surfarray.array3d(panel.surface)[:, :, 0]
+    for edge in (drawn[50, :4], drawn[50, ::-1][:4], drawn[:4, 30], drawn[::-1, 30][:4]):
+        np.testing.assert_array_equal(edge, [255, 255, 0, 0])

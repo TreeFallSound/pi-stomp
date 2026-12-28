@@ -29,6 +29,7 @@ import pygame
 from PIL import Image
 
 from uilib.config import Config
+from uilib.coverage import coverage_to_alpha
 from uilib.glyphs.circle import CircleGlyph
 from uilib.glyphs.tint import tint_mask
 from uilib.misc import get_text_size
@@ -80,7 +81,7 @@ def _badge_surface(char: str, radius: int) -> pygame.Surface:
         font.render_to(text_layer, (x, y), char, fgcolor=_TEXT, size=big_size)  # pyright: ignore[reportCallIssue]
     finally:
         font.origin = prev
-    surf.blit(_lanczos_downscale(text_layer, (d, d)), (0, 0))
+    surf.blit(coverage_to_alpha(_lanczos_downscale(text_layer, (d, d))), (0, 0))
     return surf
 
 

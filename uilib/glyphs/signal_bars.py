@@ -21,7 +21,11 @@ import numpy as np
 import pygame
 from PIL import Image, ImageDraw
 
+from uilib.coverage import coverage_to_alpha
 from uilib.glyphs import DEFAULT_COLOR as _DEFAULT_COLOR
+
+# Coverage that comes out at half the pixel value of a filled bar.
+_DIM = 64
 
 
 class SignalBarsGlyph:
@@ -68,7 +72,7 @@ class SignalBarsGlyph:
         # Render in PIL: pygame's smoothscale is bilinear and loses the crisp
         # edges of the supersampled bars. PIL's LANCZOS downscale matches the
         # original pistomp-v3 quality. We render the bars into an L-mask at
-        # full intensity (filled = 255, dim = 128) and then tint with the
+        # full intensity (filled = 255, unfilled = _DIM) and then tint with the
         # actual color when blitting onto a pygame Surface.
         s = self.SCALE
         cell_w = self._width
@@ -96,7 +100,7 @@ class SignalBarsGlyph:
             if i < self._level:
                 bd.polygon(poly, fill=255)
             else:
-                bd.polygon(poly, outline=128, width=s)
+                bd.polygon(poly, outline=_DIM, width=s)
 
         mask = big.resize((cell_w, cell_h), Image.Resampling.LANCZOS)
         # Build an RGBA pygame surface: RGB = color, A = mask intensity.
@@ -109,4 +113,4 @@ class SignalBarsGlyph:
         pixels[:, :, 2] = color[2]
         alpha[:, :] = np.frombuffer(mask_bytes, dtype=np.uint8).reshape((cell_h, cell_w)).T
         del pixels, alpha  # release surface locks before returning
-        return surf
+        return coverage_to_alpha(surf)

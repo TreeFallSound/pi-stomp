@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 
 ### Changed
+- Text is bolder and easier to read, its letters are evenly spaced, and dials, handles, icons and rounded corners are smoother.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
 - Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
@@ -28,6 +29,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- A dialog's corners no longer turn jagged as you use it.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.
 - pi-Stomp no longer sometimes crashes into Recovery with "GPIO busy" as it starts. The boot splash was still using the screen.
 - A control added by a plugin update, such as Neural Amp Modeler's Quality, now shows on boards saved before the update.

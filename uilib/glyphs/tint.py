@@ -30,6 +30,7 @@ from functools import lru_cache
 import pygame
 
 from common.color import ColorRGB
+from uilib.coverage import coverage_to_alpha
 from uilib.paint import ColorLike, as_color
 
 
@@ -39,7 +40,7 @@ def _tinted(mask: pygame.Surface, color: ColorRGB) -> pygame.Surface:
     color_surf = pygame.Surface(mask.get_size(), pygame.SRCALPHA)
     color_surf.fill(color)
     tinted.blit(color_surf, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-    return tinted
+    return coverage_to_alpha(tinted, ink=color)
 
 
 def tint_mask(mask: pygame.Surface, color: ColorLike) -> pygame.Surface:

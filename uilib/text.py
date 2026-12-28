@@ -23,7 +23,9 @@ from typing_extensions import override
 from collections.abc import Callable
 import pygame
 
+from uilib.paint import as_color
 from uilib.pygame_init import font as _make_font
+from uilib.text_raster import TEXT_PAD, text_surface
 from uilib.box import Box
 from uilib.widget import Widget
 from uilib.panel import RoundedPanel
@@ -371,7 +373,7 @@ class TextWidget(Widget):
             return
 
         # Build cache key from all parameters that affect rendered output.
-        cache_key = (self.text, self.fgnd_color, id(self.font), hroom, vroom, self.text_halign)
+        cache_key = (self.text, self.fgnd_color, self.bkgnd_color, id(self.font), hroom, vroom, self.text_halign)
         if self._text_cache is not None and self._text_cache_key == cache_key:
             assert self._text_cache is not None
             ctx.paste(self._text_cache, (h_margin, v_margin))
@@ -420,16 +422,10 @@ class TextWidget(Widget):
         """Render a single line of text onto *surf* at *pos* using the widget's font."""
         if not text:
             return
-        c = color
-        if isinstance(c, (list, tuple)) and len(c) == 3:
-            c = tuple(c) + (255,)
-        asc = int(self.font.get_sized_ascender())
-        prev = self.font.origin
-        self.font.origin = True
-        try:
-            self.font.render_to(surf, (pos[0], pos[1] + asc), text, fgcolor=c)
-        finally:
-            self.font.origin = prev
+        ink = as_color(color)
+        ground = as_color(self.bkgnd_color)
+        run = text_surface(text, self.font, (ink.r, ink.g, ink.b, ink.a), (ground.r, ground.g, ground.b))
+        surf.blit(run, (pos[0] - TEXT_PAD, pos[1] - TEXT_PAD))
 
     def tick(self):
         """Override in subclasses for animation."""
@@ -554,6 +550,7 @@ class PluginTile(TextWidget):
             radius=Radius.uniform(self.outline_radius or 0),
             fill=self.bkgnd_color,
             border=self._get_border(),
+            ground=self._backdrop,
         )
 
     @override
@@ -607,16 +604,7 @@ class ScrollingText(TextWidget):
 
         surf = pygame.Surface((max(1, tw), max(1, th)), pygame.SRCALPHA)
         surf.fill((0, 0, 0, 0))
-        color = self.fgnd_color
-        if isinstance(color, (list, tuple)) and len(color) == 3:
-            color = tuple(color) + (255,)
-        asc = int(self.font.get_sized_ascender())
-        prev = self.font.origin
-        self.font.origin = True
-        try:
-            self.font.render_to(surf, (0, asc), self.text, fgcolor=color)
-        finally:
-            self.font.origin = prev
+        self._render_line_to(surf, (0, 0), self.text, self.fgnd_color)
         self.cached_text_image = surf
 
     def _scroll_hroom(self) -> int:

@@ -51,6 +51,7 @@ from typing import Literal
 import numpy as np
 import pygame
 
+from uilib.coverage import coverage_to_alpha
 
 State = Literal["nominal", "muted", "rolling", "metronome"]
 
@@ -205,7 +206,7 @@ def _draw_play_triangle(surf: pygame.Surface, color: tuple[int, int, int]) -> No
         pa = pygame.surfarray.pixels_alpha(tmp)
         pa[:] = alpha.T
         del pa
-        surf.blit(tmp, (ox, oy))
+        surf.blit(coverage_to_alpha(tmp), (ox, oy))
 
     _paste(cov_inner, color)  # white fill over bars
     _paste(band, _ERASER_COLOR)  # 1.5px black rim over fill's edge
@@ -233,7 +234,7 @@ def _draw_metronome(surf: pygame.Surface, body_color: tuple[int, int, int]) -> N
         pa = pygame.surfarray.pixels_alpha(tmp)
         pa[:] = alpha.T
         del pa
-        surf.blit(tmp, (ox, oy))
+        surf.blit(coverage_to_alpha(tmp), (ox, oy))
 
     _paste(cov_inner, _TRIANGLE_FILL_WHITE)  # white arm fill over body
     _paste(band, _ERASER_COLOR)              # 1.5px black rim

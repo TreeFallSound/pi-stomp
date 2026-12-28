@@ -17,11 +17,12 @@
 
 import pygame
 
+from uilib.coverage import coverage_to_alpha
 from uilib.widget import Widget
 
 
-def load_surface(path: str) -> pygame.Surface:
-    """Load an image file as a pygame Surface.
+def load_mask(path: str) -> pygame.Surface:
+    """Load an image whose alpha is shape coverage, for ``tint_mask``.
 
     convert_alpha needs a video surface; under SDL_VIDEODRIVER=dummy a
     display surface exists after pygame.init(), so this is safe."""
@@ -30,6 +31,12 @@ def load_surface(path: str) -> pygame.Surface:
         return surf.convert_alpha()
     except pygame.error:
         return surf
+
+
+def load_surface(path: str) -> pygame.Surface:
+    """Load an image file, ready to blit."""
+    surf = load_mask(path)
+    return coverage_to_alpha(surf) if surf.get_flags() & pygame.SRCALPHA else surf
 
 
 class ImageWidget(Widget):

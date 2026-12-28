@@ -31,7 +31,7 @@ from uilib.config import Config
 from uilib.dialog import Dialog
 from uilib.footer import RULE_SPACE, FooterButton, build_footer, button_top
 from uilib.glyphs.tint import tint_mask
-from uilib.image import load_surface
+from uilib.image import load_mask
 from uilib.misc import get_line_height, get_text_size
 from uilib.text import Button
 
@@ -87,7 +87,7 @@ def tile_specs(state: SystemMenuState) -> list[TileSpec]:
 
 @lru_cache(maxsize=None)
 def _mask(path: str) -> pygame.Surface:
-    return load_surface(path)
+    return load_mask(path)
 
 
 def icon_path(imagedir: str, name: str) -> str:

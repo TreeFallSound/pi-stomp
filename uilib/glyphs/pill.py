@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+import math
 from functools import lru_cache
 
 import pygame
@@ -22,6 +23,7 @@ import pygame
 from uilib.glyphs import DEFAULT_COLOR as _DEFAULT_COLOR
 from uilib.glyphs import FONTS_DIR as _FONTS_DIR
 from uilib.pygame_init import font as _make_font
+from uilib.text_raster import TEXT_PAD, text_extent, text_surface
 
 
 class PillGlyph:
@@ -42,9 +44,9 @@ class PillGlyph:
         self._outline = outline
         self._font = _make_font(_FONTS_DIR / "DejaVuSans.ttf", label_size)
         # Measure once: width is text-driven (text + padding), height is fixed.
-        rect = self._font.get_rect(label)
-        self._text_w = rect.width
-        self._text_h = rect.height
+        extent = text_extent(label, self._font)
+        self._text_w = math.ceil(extent.right) - math.floor(extent.left)
+        self._text_h = extent.top - extent.bottom
         self._width = max(min_width, self._text_w + 8 + 2)  # 4px padding each side + 1px breathing
 
     @property
@@ -69,15 +71,11 @@ class PillGlyph:
         by = max(0, (self._height - bh) // 2)
         pygame.draw.rect(surf, color, pygame.Rect(bx, by, bw, bh), 1 if self._outline else 0, border_radius=2)
         label_color = color if self._outline else (0, 0, 0)
-        # Center the label's ink rect (not line box) inside the pill. With
-        # origin=False, render_to's pen position is the top-left of the ink
-        prev = self._font.origin
-        self._font.origin = False
-        try:
-            rect = self._font.get_rect(self._label)
-            tx = bx + (bw - rect.width) // 2
-            ty = by + (bh - rect.height) // 2
-            self._font.render_to(surf, (tx, ty), self._label, fgcolor=label_color)
-        finally:
-            self._font.origin = prev
+        # Center the label's ink, not its line box, inside the pill.
+        extent = text_extent(self._label, self._font)
+        ink_x = bx + (bw - self._text_w) // 2
+        ink_y = by + (bh - self._text_h) // 2
+        text = text_surface(self._label, self._font, (*label_color, 255), None if self._outline else color)
+        ascender = int(self._font.get_sized_ascender())
+        surf.blit(text, (ink_x - math.floor(extent.left) - TEXT_PAD, ink_y - (ascender - extent.top) - TEXT_PAD))
         return surf

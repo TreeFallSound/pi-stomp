@@ -15,6 +15,16 @@ The context manager `PaintContext.painting(frame)` builds a "sub-context" for dr
 - **Never create a bare `pygame.Surface((w, h))`.** It inherits the display format — opaque RGB when headless (device/tests), ARGB under a real window driver (the cocoa emulator) — and the stray alpha breaks SRCALPHA compositing. Be explicit: `pygame.SRCALPHA` for alpha, or the opaque 32-bit `masks=` construction in `container.py` for a blend destination (bit-identical to the device; `depth=24` differs in AA rounding).
 - **`PanelStack`'s root surface must stay opaque.** `LcdIli9341.update` quantises it to RGB565 with a convert-blit; an `SRCALPHA` source flips SDL to its per-pixel alpha-blending blitter — ~7x slower, on every LCD push. The root is a blend *destination*: it needs 32-bit for blend precision but no dest alpha channel. Panel surfaces (`ShroudedPanel`, `RoundedPanel`) are blit *sources* and do need `RGBA`. Benchmark the pack path with `tools/bench_pack_variants.py`.
 
+## Soft edges
+
+SDL, FreeType and Pillow all mix raw pixel values, but the eye adds up light. Blitted as is, a half-covered white pixel on black gives off about a fifth of full light instead of half, so text looks thin and curves look jagged.
+
+- Work out how much of each pixel a shape covers, then turn that **coverage** into **alpha** once, where the surface is built and cached, with `uilib/coverage.py`. Blits stay plain SDL blits.
+- White glyph masks hold coverage. `tint_mask` converts them, because the right alpha depends on the colour. Load a PNG mask with `load_mask`, and a finished picture with `load_surface`.
+- Black on anything and any colour on black are exact. For a light colour on a coloured ground, pass `ground`.
+- Draw text with `ctx.draw_text` or `text_surface`, never `font.render_to`: they also place letters to a fraction of a pixel. Measure it with `get_text_size` or `text_extent`.
+- Fades, dimming and colour ramps are not coverage. Leave them as raw values.
+
 ## Virtual painting
 
 A container's surface is usually the same size as its box, but a virtual container can hold a surface taller (or wider) than its viewport. This is currently used for scrollable menus where content might run past the screen extents (we're working with a 320x240 LCD).
@@ -45,7 +55,7 @@ The second method `_invalidate_cache(box)` is called when a widget is attached o
 
 `RoundedPanel` introduces a per-corner alpha mask. For non-virtual panels the mask is multiplied into the cache once, in the `_finalize_cache()` hook called at the end of every rebuild, so the panel blits out as plain pixels from then on. Virtual panels can't pre-multiply, because the mask applies to different parts of the backing surface (via the viewport): instead, they apply the mask per-blit against a temporary copy of the viewport slice. 
 
-Subclasses define their shape by overriding `_build_shape_mask()`.
+Subclasses define their shape by overriding `_shape_mask()`. The mask is applied only to the pixels just repainted: applying it twice to the same corner would erode it.
 
 ## Badges
 

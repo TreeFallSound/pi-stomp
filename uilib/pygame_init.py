@@ -77,7 +77,9 @@ def freetype():
 
 def font(path, size):
     """Create a pygame._freetype.Font, initializing pygame/freetype if needed."""
-    return freetype().Font(str(path), size)
+    created = freetype().Font(str(path), size)
+    created.kerning = True
+    return created
 
 
 # Pillow colours

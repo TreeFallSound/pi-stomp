@@ -40,6 +40,7 @@ import numpy as np
 import pygame
 
 from common.color import ColorRGB
+from uilib.coverage import ink_alpha
 
 _START_DEG = 210.0  # arc start — 7-o'clock
 _SWEEP_DEG = 300.0  # total arc travel
@@ -165,20 +166,16 @@ class ArcRingGlyph:
             * np.clip((_SWEEP_DEG - shifted) / aa + 0.5, 0.0, 1.0)
         )
 
-        fr, fg_c, fb = filled_color
-        er, eg, eb = empty_color
+        coverage = np.minimum(filled_cov + empty_cov, 1.0)
+        # The two arcs meet in one pixel; mix them by light, weighted by their share of it.
+        share = (filled_cov / np.maximum(filled_cov + empty_cov, 1e-6))[:, None]
+        filled = np.square(np.array(filled_color, dtype=float))
+        empty = np.square(np.array(empty_color, dtype=float))
+        rgb = np.sqrt(empty + (filled - empty) * share)
 
-        R = np.clip(filled_cov * fr + empty_cov * er, 0, 255).astype(np.uint8)
-        G = np.clip(filled_cov * fg_c + empty_cov * eg, 0, 255).astype(np.uint8)
-        B = np.clip(filled_cov * fb + empty_cov * eb, 0, 255).astype(np.uint8)
-        A = np.clip((filled_cov + empty_cov) * 255, 0, 255).astype(np.uint8)
-
-        lin = self._lin
         rgba = self._rgba
-        rgba[lin, 0] = R
-        rgba[lin, 1] = G
-        rgba[lin, 2] = B
-        rgba[lin, 3] = A
+        rgba[self._lin, :3] = rgb + 0.5
+        rgba[self._lin, 3] = ink_alpha(coverage, rgb) * 255 + 0.5
         return pygame.image.frombuffer(rgba.tobytes(), (self._size, self._size), "RGBA")
 
     @lru_cache(maxsize=64)
@@ -219,16 +216,9 @@ class ArcRingGlyph:
         band = np.clip(w_yellow + w_black, 0.0, 1.0)
         frac_y = w_yellow / (w_yellow + w_black + 1e-6)
 
-        cr, cg, cb = color
-        R = (cr * frac_y).astype(np.uint8)
-        G = (cg * frac_y).astype(np.uint8)
-        B = (cb * frac_y).astype(np.uint8)
-        A = np.clip(fill_cov * band * 255.0, 0, 255).astype(np.uint8)
+        rgb = np.array(color, dtype=float) * np.sqrt(frac_y)[:, None]
 
-        lin = self._lin
         rgba = self._sel_rgba
-        rgba[lin, 0] = R
-        rgba[lin, 1] = G
-        rgba[lin, 2] = B
-        rgba[lin, 3] = A
+        rgba[self._lin, :3] = rgb + 0.5
+        rgba[self._lin, 3] = ink_alpha(fill_cov * band, rgb) * 255 + 0.5
         return pygame.image.frombuffer(rgba.tobytes(), (self._size, self._size), "RGBA")

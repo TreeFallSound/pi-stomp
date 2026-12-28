@@ -29,6 +29,7 @@ from PIL import Image
 
 from common.color import ColorRGB, RectBorder
 from uilib.config import Config, FontName
+from uilib.coverage import coverage_to_alpha
 from uilib.glyphs.rounded_rect import RoundedRectGlyph
 from uilib.misc import get_text_size
 from uilib.radius import Radius
@@ -84,7 +85,7 @@ def _toggle_surface(
         font.render_to(layer, (x, y), char, fgcolor=text_color + (255,), size=big_size)  # pyright: ignore[reportCallIssue]
     finally:
         font.origin = prev
-    surf.blit(_lanczos_downscale(layer, (width, height)), (0, 0))
+    surf.blit(coverage_to_alpha(_lanczos_downscale(layer, (width, height)), ground=fill), (0, 0))
     return surf
 
 
