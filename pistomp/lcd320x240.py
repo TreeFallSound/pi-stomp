@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+import fcntl
 import functools
 import logging
 import os
@@ -135,6 +136,10 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
+# Held by lcd-splash's daemon while it runs.
+SPLASH_LOCK = "/run/lcd-splash/daemon.lock"
+
+
 def _claim_panel_pin(pin):
     """Claim an LCD pin, retrying while the boot splash holds it mid-frame."""
     import digitalio
@@ -144,9 +149,32 @@ def _claim_panel_pin(pin):
         try:
             return digitalio.DigitalInOut(pin)
         except Exception as e:
-            if str(e) != "GPIO busy" or time.monotonic() > deadline:
+            # lgpio.error's str() has quotes around the message.
+            if "GPIO busy" not in str(e) or time.monotonic() > deadline:
                 raise
             time.sleep(0.02)
+
+
+def _wait_for_splash_exit(lock_path=SPLASH_LOCK, timeout=2.0):
+    """Wait for the boot splash to notice that we hold the LCD pins, and leave.
+
+    Making a pin an output releases it for a moment, and the splash could take it then.
+    """
+    try:
+        lock = open(lock_path)
+    except OSError:
+        return
+    deadline = time.monotonic() + timeout
+    with lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return
+            except BlockingIOError:
+                if time.monotonic() > deadline:
+                    logging.warning("The boot splash did not leave the LCD")
+                    return
+                time.sleep(0.02)
 
 
 class Lcd:
@@ -172,10 +200,13 @@ class Lcd:
             import digitalio
 
             reset_pin = digitalio.DigitalInOut(board.D5) if reset else None
+            cs_pin = _claim_panel_pin(board.CE0)
+            dc_pin = _claim_panel_pin(board.D6)
+            _wait_for_splash_exit()
             display = LcdIli9341(
                 board.SPI(),
-                _claim_panel_pin(board.CE0),
-                _claim_panel_pin(board.D6),
+                cs_pin,
+                dc_pin,
                 reset_pin,
                 spi_speed_hz,
                 flip,
