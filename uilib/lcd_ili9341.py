@@ -23,6 +23,11 @@ from uilib.spi_timing import transfer_ms as spi_transfer_ms
 import logging
 import threading
 import os
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import busio
+    import digitalio
 
 INIT_STAMP = "/run/lcd.init"
 
@@ -41,7 +46,15 @@ except Exception:
 
 class LcdIli9341(LcdBase):
     # TODO: Turn "flip" into all 90deg angle combinations
-    def __init__(self, spi, cs_pin, dc_pin, reset_pin, baudrate, flip=True):
+    def __init__(
+        self,
+        spi: "busio.SPI",
+        cs_pin: "digitalio.DigitalInOut",
+        dc_pin: "digitalio.DigitalInOut",
+        reset_pin: "digitalio.DigitalInOut | None",
+        baudrate: int,
+        flip: bool = True,
+    ) -> None:
         import adafruit_rgb_display.ili9341 as ili9341
 
         # reset_pin=None adopts the panel as lcd-splash left it.

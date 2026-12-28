@@ -83,6 +83,9 @@ from pistomp.analogmidicontrol import AnalogMidiControl, as_midi_value
 from blend.manager import BlendMode
 
 if TYPE_CHECKING:
+    import board
+    import digitalio
+
     from modalapi.modhandler import Modhandler
 
 # Parameter dialog auto-dismiss timeout (seconds)
@@ -135,7 +138,7 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
-def _claim_panel_pin(pin, value):
+def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
     """Take an LCD pin as an output, retrying while another process draws with it.
 
     The switch from input to output releases the pin for a moment, so it is part of the claim.
