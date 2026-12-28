@@ -28,17 +28,23 @@ REMOTE_DIR="/home/pistomp/pi-stomp"
 
 echo "==> Deploying to ${TARGET}"
 
-# Without a compiler the pedal keeps its old inputmeter, which must match the Python we send.
-METER_SUM="$(cat pistomp/inputmeter/*.[ch] | cksum)"
-METER="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null; then echo build
-elif [ ! -e ${REMOTE_DIR}/pistomp/inputmeter/inputmeter ]; then echo missing
-elif [ \"\$(cat ${REMOTE_DIR}/pistomp/inputmeter/*.[ch] | cksum)\" = '${METER_SUM}' ]; then echo keep
-else echo stale
+# The pedal's inputmeter can stay only if it was built from the source we send.
+METER_SUM="$(cat pistomp/inputmeter/Makefile pistomp/inputmeter/*.[ch] | cksum)"
+METER="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null &&
+    command -v pkg-config >/dev/null && [ -e /usr/include/stdio.h ]; then echo build
+elif [ -e ${REMOTE_DIR}/pistomp/inputmeter/inputmeter ] &&
+    [ \"\$(cat ${REMOTE_DIR}/pistomp/inputmeter/Makefile ${REMOTE_DIR}/pistomp/inputmeter/*.[ch] | cksum)\" = '${METER_SUM}' ]; then echo keep
+else echo install
 fi")"
-if [ "${METER}" = stale ]; then
-    echo "ERROR: the input meter's C source has changed, and the device has no compiler to rebuild it."
-    echo "Install make and gcc on the device, or install a .deb of this tree. Nothing was deployed."
-    exit 1
+if [ "${METER}" = install ]; then
+    echo "==> Installing a C compiler on the device (first deploy only, about 40 MB)"
+    if ! ssh "${TARGET}" "sudo apt-get update -qq &&
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make gcc libc6-dev pkg-config"; then
+        echo "ERROR: could not install a C compiler on the device. Is it online?"
+        echo "You can install a .deb of this tree instead. Nothing was deployed."
+        exit 1
+    fi
+    METER=build
 fi
 
 rsync -az --delete \
@@ -55,16 +61,11 @@ rsync -az --delete \
     ./ \
     "${TARGET}:${REMOTE_DIR}/"
 
-case "${METER}" in
-build)
+if [ "${METER}" = build ]; then
     echo "==> Building the input meter"
-    # -B: rsync keeps source mtimes, so make cannot tell that a file changed.
-    ssh "${TARGET}" "make -B -C ${REMOTE_DIR}/pistomp/inputmeter"
-    ;;
-missing)
-    echo "WARNING: no input meter on the device and no compiler to build it; the input LEDs will stay dark"
-    ;;
-esac
+    # Remove it first, so a failed build can't leave an old one running with the new Python.
+    ssh "${TARGET}" "rm -f ${REMOTE_DIR}/pistomp/inputmeter/inputmeter && make -C ${REMOTE_DIR}/pistomp/inputmeter"
+fi
 
 echo "==> Restarting mod-ala-pi-stomp"
 ssh "${TARGET}" 'sudo systemctl restart mod-ala-pi-stomp'
