@@ -394,6 +394,9 @@ class Parameterdialog(Dialog):
             decl = resolve_local(rows, ControlRef(cls=cls, id=control_id), EventKind.ROTATE)
             if decl is not None:
                 return fire(decl, self, event)
+        if self.pass_to_panel_below(event):
+            self.reset_timeout()
+            return True
         return False
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:

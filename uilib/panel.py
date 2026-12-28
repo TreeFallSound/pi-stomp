@@ -241,6 +241,14 @@ class Panel(ContainerWidget, InputSink):
         panel and never reaches here."""
         return False
 
+    def pass_to_panel_below(self, event: ControllerEvent) -> bool:
+        """For an editor over the panel that opened it: that panel's bindings
+        still apply, ahead of the pedalboard's."""
+        if not isinstance(self.parent, PanelStack):
+            return False
+        below = self.parent.panel_below(self)
+        return below is not None and below.on_event(event)
+
     def owns_plugin(self, instance_id: str) -> bool:  # noqa: ARG002
         """True when this panel is about one plugin and must not outlive it."""
         return False
@@ -496,6 +504,10 @@ class PanelStack(ContainerWidget):
         self.lcd.update(self.surface, clip)
         self._pending_lcd_clip = None
         self.lcd_needs_update = False
+
+    def panel_below(self, panel: Panel) -> Panel | None:
+        index = self.stack.index(panel)
+        return self.stack[index - 1] if index > 0 else None
 
     def set_capture_callback(self, callback):
         self.capture_callback = callback
