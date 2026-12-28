@@ -39,17 +39,6 @@ static inline void pair_ring_push(struct pair_frame *ring, float first, float se
     atomic_store_explicit(&ring->write_index, index + 1, memory_order_release);
 }
 
-static inline float peak(const float *samples, uint32_t count)
-{
-    float highest = 0.0f;
-    for (uint32_t i = 0; i < count; i++) {
-        float level = fabsf(samples[i]);
-        if (level > highest)
-            highest = level;
-    }
-    return highest;
-}
-
 static inline float rms(const float *samples, uint32_t count)
 {
     double sum = 0.0;

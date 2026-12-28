@@ -23,7 +23,7 @@ from enum import IntEnum
 from common.color import ColorRGB
 
 HOT_MARGIN_DB = 6.0
-SIGNAL_DBFS = -33.6
+SIGNAL_DBFS = -40.0  # an idle v3 input peaks at -61 with Input Gain at its +12 dB maximum
 HOLD_S = 0.5
 
 

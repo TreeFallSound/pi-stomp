@@ -32,9 +32,14 @@ def test_finds_the_pitch(tracker: PitchTracker, freq: float) -> None:
 
 
 def test_period_between_two_samples_does_not_waver(tracker: PitchTracker) -> None:
-    freq = _SR / 145.5  # its trough has a flat bottom, where a parabola snaps to one side
+    freq = _SR / 145.5  # its trough has a flat bottom
     found = [tracker.detect(_sine(freq, offset=offset)) for offset in range(0, _SR // 5, 257)]
     assert max(_cents(hz, freq) for hz in found) < 2.0
+
+
+def test_sharp_trough(tracker: PitchTracker) -> None:
+    freq = 1108.73  # with strong harmonics, too few samples in the trough for a centroid
+    assert _cents(tracker.detect(sum((_sine(freq * h, 0.1) for h in range(2, 7)), start=_sine(freq, 0.1))), freq) < 3.0
 
 
 def test_no_pitch(tracker: PitchTracker) -> None:

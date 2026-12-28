@@ -28,17 +28,23 @@ REMOTE_DIR="/home/pistomp/pi-stomp"
 
 echo "==> Deploying to ${TARGET}"
 
-# Without a compiler the pedal keeps its old JACK clients, which must match the Python we send.
-NATIVE_SUM="$(cat pistomp/native/*.[ch] | cksum)"
-NATIVE="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null; then echo build
+# The pedal's JACK clients can stay only if they were built from the source we send.
+NATIVE_SUM="$(cat pistomp/native/Makefile pistomp/native/*.[ch] | cksum)"
+NATIVE="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null &&
+    command -v pkg-config >/dev/null && [ -e /usr/include/stdio.h ]; then echo build
 elif [ -d ${REMOTE_DIR}/pistomp/native/bin ] &&
-    [ \"\$(cat ${REMOTE_DIR}/pistomp/native/*.[ch] | cksum)\" = '${NATIVE_SUM}' ]; then echo keep
-else echo stale
+    [ \"\$(cat ${REMOTE_DIR}/pistomp/native/Makefile ${REMOTE_DIR}/pistomp/native/*.[ch] | cksum)\" = '${NATIVE_SUM}' ]; then echo keep
+else echo install
 fi")"
-if [ "${NATIVE}" = stale ]; then
-    echo "ERROR: the C sources in pistomp/native differ from the device's, and it has no compiler."
-    echo "Install make and gcc on the device, or install a .deb of this tree. Nothing was deployed."
-    exit 1
+if [ "${NATIVE}" = install ]; then
+    echo "==> Installing a C compiler on the device (first deploy only, about 40 MB)"
+    if ! ssh "${TARGET}" "sudo apt-get update -qq &&
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make gcc libc6-dev pkg-config"; then
+        echo "ERROR: could not install a C compiler on the device. Is it online?"
+        echo "You can install a .deb of this tree instead. Nothing was deployed."
+        exit 1
+    fi
+    NATIVE=build
 fi
 
 rsync -az --delete \
@@ -57,8 +63,8 @@ rsync -az --delete \
 
 if [ "${NATIVE}" = build ]; then
     echo "==> Building the JACK clients"
-    # -B: rsync keeps source mtimes, so make cannot tell that a file changed.
-    ssh "${TARGET}" "make -B -C ${REMOTE_DIR}/pistomp/native"
+    # Remove them first, so a failed build can't leave old ones running with the new Python.
+    ssh "${TARGET}" "rm -rf ${REMOTE_DIR}/pistomp/native/bin && make -C ${REMOTE_DIR}/pistomp/native"
 fi
 
 echo "==> Restarting mod-ala-pi-stomp"

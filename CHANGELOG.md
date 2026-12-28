@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Messages and prompts share one compact dialog.
 - About lists each fact on its own row and has room for the long versions of unstable builds.
 - Choosing another pedalboard from the menu while it has unsaved edits asks to go Back, Save or Discard. Choosing another snapshot asks only when that snapshot's knob values were changed. A footswitch never asks: it switches at once.
+- The input LEDs now follow every peak of the audio, so they no longer miss hard pick attacks. Red means the input clipped, and stays on for half a second; yellow means it came within 6 dB of clipping. Green now shows quieter playing, down to -40 dB instead of -34.
 - Generic plugin menus keep choice parameters in the list and reserve arc dials for continuous controls and switches, with selected exceptions such as the compressor mode.
 - Several plugin menus have more useful pinned controls, shorter labels and clearer value readouts.
 - Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
@@ -41,7 +42,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The tuner, metronome and compressor meter leave more of the Pi for your pedalboard, which matters most on a v2. On a Pi 3A+ the tuner uses 5% of a CPU core instead of 23%, and each takes less than 1 point of DSP load instead of up to 4.
 - The metronome costs nothing while it is off. It used to stay in the audio graph and hold 20 MB of memory. It now runs only while the click is on.
 - The tuner hears your guitar almost at once. On a Pi 3A+ it used to take over 3 seconds.
-- The input LEDs now follow every peak of the audio, so they no longer miss hard pick attacks. Red means the input clipped, and stays on for half a second; yellow means it came within 6 dB of clipping.
 - VU Calibration is gone, along with the Adjust VU button in Audio & MIDI: the input LEDs no longer need it.
 
 ### Fixed
@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Opening Recovery no longer blanks the screen while pi-Stomp closes.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 - Turning a dial back no longer leaves a stray dot at its right edge.
+- The tuner reads high, bright notes more accurately. Some around C6 could be over 20 cents off.
+- With an updated MOD-UI, the compressor panel's gain-reduction meter now works on boards saved with older versions, and on plugins you've just added.
 - Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - Closing NAM Capture no longer changes an Input Gain or Output Volume of exactly 0 dB to -10 dB.
