@@ -19,14 +19,17 @@
 /* Publishes the peak of every period on both capture ports. */
 
 #include "client.h"
+#include "input_peak.h"
 #include "pair_ring.h"
 
 static jack_port_t *in_1, *in_2;
+static float offset_1, offset_2;
+static float sample_rate;
 
 static int process(jack_nframes_t frames, void *ring)
 {
-    pair_ring_push(ring, peak(jack_port_get_buffer(in_1, frames), frames),
-                   peak(jack_port_get_buffer(in_2, frames), frames));
+    pair_ring_push(ring, input_peak(jack_port_get_buffer(in_1, frames), frames, sample_rate, &offset_1),
+                   input_peak(jack_port_get_buffer(in_2, frames), frames, sample_rate, &offset_2));
     return 0;
 }
 
@@ -38,6 +41,7 @@ int main(int argc, char **argv)
         open_client("pistomp-inputmeter", process, attach_frame(argv[1], sizeof(struct pair_frame)));
     in_1 = add_port(client, "in_1", JackPortIsInput);
     in_2 = add_port(client, "in_2", JackPortIsInput);
+    sample_rate = jack_get_sample_rate(client);
     activate(client);
     connect_ports(client, "system:capture_1", jack_port_name(in_1));
     connect_ports(client, "system:capture_2", jack_port_name(in_2));
