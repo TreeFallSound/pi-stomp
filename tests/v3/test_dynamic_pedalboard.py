@@ -150,6 +150,28 @@ def test_build_plugin_missing_category_is_none():
 
 
 # ---------------------------------------------------------------------------
+# Unit tests: Pedalboard.hydrate
+# ---------------------------------------------------------------------------
+
+
+def test_hydrate_shows_ports_the_saved_board_lacks(monkeypatch):
+    saved = {
+        "instance": "ExtraChorus",
+        "uri": _EXTRA_CHORUS_URI,
+        "ports": [{"symbol": "rate", "value": 3.0, "midiCC": {"channel": 13, "control": 70}}],
+    }
+    pb = Pedalboard("Test", "/test/bundle")
+    monkeypatch.setattr(pb, "get_pedalboard_info", lambda: {"plugins": [saved]})
+    pb.hydrate({_EXTRA_CHORUS_URI: _EXTRA_CHORUS_INFO})
+
+    params = pb.plugins[0].parameters
+    assert params[Symbol("rate")].value == pytest.approx(3.0)
+    assert params[Symbol("rate")].binding == "13:70"
+    assert params[Symbol("mix")].value == pytest.approx(0.7)
+    assert params[Symbol("mix")].binding is None
+
+
+# ---------------------------------------------------------------------------
 # Unit tests: Pedalboard.add_connection / remove_connection
 # ---------------------------------------------------------------------------
 
@@ -213,13 +235,14 @@ def test_v3_dynamic_add_creates_plugin_in_model(parallel_beths_system: SystemFix
     parallel_beths_system.mock_get.side_effect = _effect_get_side_effect({_EXTRA_CHORUS_URI: _EXTRA_CHORUS_INFO})
     before = len(handler.current.pedalboard.plugins)
 
-    ws_bridge.inject(f"add /graph/ExtraChorus {_EXTRA_CHORUS_URI} 900.0 50.0 0 1 1")
+    ws_bridge.inject(f"add /graph/ExtraChorus {_EXTRA_CHORUS_URI} 900.0 50.0 0 1 1 Extra_Chorus 0 1 8")
     handler.poll_ws_messages()
 
     assert len(handler.current.pedalboard.plugins) == before + 1
     added = next(p for p in handler.current.pedalboard.plugins if p.instance_id == "ExtraChorus")
     assert added.uri == _EXTRA_CHORUS_URI
     assert added.canvas_x == 900.0
+    assert added.instance_number == 8
     assert not added.is_bypassed()
 
 
