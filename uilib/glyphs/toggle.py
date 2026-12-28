@@ -25,26 +25,12 @@ itself cached by RoundedRectGlyph, so a draw is a single dict lookup."""
 from functools import lru_cache
 
 import pygame
-from PIL import Image
 
 from common.color import ColorRGB, RectBorder
 from uilib.config import Config, FontName
-from uilib.coverage import coverage_to_alpha
 from uilib.glyphs.rounded_rect import RoundedRectGlyph
-from uilib.misc import get_text_size
 from uilib.radius import Radius
-
-# Supersample factor for the text layer only: render the glyph at _SS× size,
-# then downscale, so its edges resolve to sub-pixel accuracy instead of
-# rounding to whole pixels. Cached per chip, so it costs nothing at draw time.
-_SS = 4
-
-
-def _downscale(surf: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
-    # A box filter averages coverage exactly. Lanczos rings, which leaves faint specks around the letter.
-    img = Image.frombytes("RGBA", surf.get_size(), pygame.image.tobytes(surf, "RGBA"))
-    img = img.resize(size, Image.Resampling.BOX)
-    return pygame.image.frombytes(img.tobytes(), size, "RGBA")
+from uilib.text_raster import centred_letter
 
 
 @lru_cache(maxsize=64)
@@ -69,21 +55,7 @@ def _toggle_surface(
     font = Config().get_font(font_name)
     if font is None or not char:
         return surf
-    base_size = font.size if isinstance(font.size, (int, float)) else font.size[0]
-    big_size = base_size * _SS
-    tw, th = get_text_size(char, font, size=big_size)
-    asc = int(font.get_sized_ascender(big_size))
-
-    layer = pygame.Surface((width * _SS, height * _SS), pygame.SRCALPHA)
-    prev = font.origin
-    font.origin = True
-    try:
-        x = (width * _SS - tw) // 2
-        y = (height * _SS - th) // 2 + asc
-        font.render_to(layer, (x, y), char, fgcolor=text_color + (255,), size=big_size)  # pyright: ignore[reportCallIssue]
-    finally:
-        font.origin = prev
-    surf.blit(coverage_to_alpha(_downscale(layer, (width, height)), ground=fill), (0, 0))
+    surf.blit(centred_letter(char, font, (width, height), text_color, fill), (0, 0))
     return surf
 
 

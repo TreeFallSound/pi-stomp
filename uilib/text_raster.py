@@ -40,6 +40,11 @@ TEXT_PAD = 8
 # places letters to a fraction of a pixel and keeps their horizontal stems hinted.
 _STRETCH = 8
 
+# Mixing by light makes light-on-dark strokes look bolder than the raw mixing this UI was
+# designed around, and dark-on-light ones thinner. This many stretched px, taken off one and
+# added to the other, restores the weight of both at every size from 8 to 26 px.
+_STROKE_CHANGE = 3
+
 
 @dataclass(frozen=True)
 class TextExtent:
@@ -128,18 +133,38 @@ def text_extent(text: str, font: pygame._freetype.Font, size: float = 0) -> Text
     )
 
 
+def _stroke_change(ink: ColorRGB, ground: ColorRGB | None) -> int:
+    under = ground if ground is not None else (255, 255, 255) if ink == (0, 0, 0) else (0, 0, 0)
+    return _STROKE_CHANGE if sum(ink) < sum(under) else -_STROKE_CHANGE
+
+
+def _restroke(ink: np.ndarray, change: int) -> np.ndarray:
+    """Widen or narrow every stroke of [x, y] ``ink`` by ``change`` columns, about its middle."""
+    reach = abs(change)
+    if reach == 0:
+        return ink
+    widest = np.maximum if change > 0 else np.minimum
+    padded = np.pad(ink, ((reach, reach), (0, 0)))
+    start = reach + reach // 2
+    out = padded[start : start + len(ink)]
+    for shift in range(1, reach + 1):
+        out = widest(out, padded[start - shift : start - shift + len(ink)])
+    return out
+
+
 @lru_cache(maxsize=4096)
-def _letter_coverage(font: pygame._freetype.Font, char: str, phase: int) -> tuple[np.ndarray, int]:
+def _letter_coverage(font: pygame._freetype.Font, char: str, phase: int, change: int) -> tuple[np.ndarray, int]:
     """[x, y] coverage 0..255 of a letter whose pen sits ``phase`` stretched px into a pixel, and its first column."""
     letter = _letter(font, char, 0)
-    first = math.floor((phase + letter.left) / _STRETCH)
-    width = max(1, math.ceil((phase + letter.right) / _STRETCH) - first)
+    spill = max(0, change)
+    first = math.floor((phase + letter.left - spill) / _STRETCH)
+    width = max(1, math.ceil((phase + letter.right + spill) / _STRETCH) - first)
     height = max(1, letter.top - letter.bottom)
     stretched = pygame.Surface((width * _STRETCH, height), pygame.SRCALPHA)
     with _pen_origin(font):
         pen = (phase - first * _STRETCH, letter.top)
         font.render_to(stretched, pen, char, fgcolor=(255, 255, 255), size=_stretched(font, 0))
-    ink = pygame.surfarray.array_alpha(stretched).reshape(width, _STRETCH, height)
+    ink = _restroke(pygame.surfarray.array_alpha(stretched), change).reshape(width, _STRETCH, height)
     return (ink.mean(axis=1) + 0.5).astype(np.uint16), first
 
 
@@ -157,19 +182,48 @@ def text_surface(
     width = math.ceil(max(extent.right, extent.advance)) + 2 * TEXT_PAD
     height = ascender + descender + 2 * TEXT_PAD
 
+    change = _stroke_change(color[:3], ground)
     coverage = np.zeros((width, height), dtype=np.uint16)
     for char, pen in zip(text, _pens(font, text, 0)[0]):
         if char.isspace():
             continue
-        ink, first = _letter_coverage(font, char, pen % _STRETCH)
+        ink, first = _letter_coverage(font, char, pen % _STRETCH, change)
         x = TEXT_PAD + pen // _STRETCH + first
         y = TEXT_PAD + ascender - _letter(font, char, 0).top
         coverage[x : x + ink.shape[0], y : y + ink.shape[1]] += ink
 
-    surface = pygame.Surface((width, height), pygame.SRCALPHA)
+    return _inked(np.minimum(coverage, 255) / np.float32(255), color, ground)
+
+
+def centred_letter(
+    char: str,
+    font: pygame._freetype.Font,
+    size: tuple[int, int],
+    color: ColorRGB,
+    ground: ColorRGB | None = None,
+    nudge: float = 0.0,
+) -> pygame.Surface:
+    """One letter centred to a fraction of a pixel, for chips too small to round to a whole one."""
+    width, height = size
+    points = _stretched(font, 0)[0]
+    extent = text_extent(char, font, points)
+    ascender = int(font.get_sized_ascender(points))
+    line_height = ascender + abs(int(font.get_sized_descender(points)))
+    big = pygame.Surface((width * _STRETCH, height * _STRETCH), pygame.SRCALPHA)
+    with _pen_origin(font):
+        x = (big.get_width() - max(extent.right, extent.advance)) / 2 + nudge * _STRETCH
+        y = (big.get_height() - line_height) // 2 + ascender
+        font.render_to(big, (round(x), y), char, fgcolor=(255, 255, 255), size=points)
+    ink = _restroke(pygame.surfarray.array_alpha(big), _stroke_change(color, ground))
+    # Averaging is exact coverage. A sharper filter such as Lanczos rings, leaving specks around the letter.
+    coverage = ink.reshape(width, _STRETCH, height, _STRETCH).mean(axis=(1, 3)) / 255
+    return _inked(coverage, (*color, 255), ground)
+
+
+def _inked(coverage: np.ndarray, color: tuple[int, int, int, int], ground: ColorRGB | None) -> pygame.Surface:
+    surface = pygame.Surface(coverage.shape, pygame.SRCALPHA)
     surface.fill(color[:3])
     alpha = pygame.surfarray.pixels_alpha(surface)
-    covered = np.minimum(coverage, 255) / np.float32(255)
-    alpha[:] = ink_alpha(covered, np.array(color[:3]), None if ground is None else np.array(ground)) * color[3] + 0.5
+    alpha[:] = ink_alpha(coverage, np.array(color[:3]), None if ground is None else np.array(ground)) * color[3] + 0.5
     del alpha  # release the surface lock
     return surface

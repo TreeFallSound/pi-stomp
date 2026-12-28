@@ -91,12 +91,36 @@ def test_shapes_give_off_as_much_light_as_their_area(surface, area):
     assert _lit_area(surface()) == pytest.approx(area, rel=0.04)
 
 
-@pytest.mark.parametrize("font_name", ["default", "small", "tiny", "arc_label"])
-def test_text_gives_off_as_much_light_as_its_area(font_name):
+def _light(surface: pygame.Surface, ink: tuple[int, int, int], ground: tuple[int, int, int]) -> float:
+    """How far ``surface`` moves ``ground`` towards ``ink``, in pixels, by light."""
+    screen = _opaque(surface.get_size(), ground)
+    screen.blit(surface, (0, 0))
+    light = (pygame.surfarray.array3d(screen)[:, :, 0] / 255.0) ** 2
+    start, end = (ground[0] / 255) ** 2, (ink[0] / 255) ** 2
+    return float(((light - start) / (end - start)).sum())
+
+
+@pytest.mark.parametrize("ink, ground", [(WHITE, BLACK), (BLACK, WHITE), (BLACK, (120, 120, 120))])
+@pytest.mark.parametrize("font_name", ["default", "small", "tiny", "arc_label", "default_title"])
+def test_text_weighs_what_raw_mixing_made_it_weigh(font_name, ink, ground):
     font = Config().get_font(font_name)
-    outline, _ = font.render("Metronome", WHITE, size=font.size * 16)
-    area = float((pygame.surfarray.array_alpha(outline) / 255.0).sum()) / 256
-    assert _lit_area(text_surface("Metronome", font, (*WHITE, 255))) == pytest.approx(area, rel=0.08)
+    text = "Neural Amp Modeler"
+    raw, _ = font.render(text, ink)
+    assert _light(text_surface(text, font, (*ink, 255), ground), ink, ground) == pytest.approx(
+        _light(raw, ink, ground), rel=0.08
+    )
+
+
+@pytest.mark.parametrize("ink, change", [(WHITE, -3 / 8), (BLACK, 3 / 8)])
+def test_strokes_change_by_the_same_amount_wherever_they_land(ink, change):
+    font = Config().get_font("default")
+    ground = BLACK if ink == WHITE else WHITE
+    stem = text_extent("l", font).right - text_extent("l", font).left
+    # Each leading space moves the stem to a different fraction of a pixel.
+    for spaces in range(4):
+        area = _light(text_surface(" " * spaces + "l", font, (*ink, 255), ground), ink, ground)
+        height = text_extent("l", font).top
+        assert area / height == pytest.approx(stem + change, abs=1 / 8)
 
 
 def test_letters_are_spaced_to_a_fraction_of_a_pixel():
@@ -154,7 +178,9 @@ def test_panel_outline_is_as_thick_as_asked():
 
 def test_toggle_letter_has_no_specks_around_it():
     glyph = ToggleGlyph("M", width=18, height=18, radius=4, fill=BLACK, text_color=WHITE)
-    lit = np.flatnonzero(pygame.surfarray.array3d(glyph.render())[:, :, 0].max(axis=1))
+    screen = _opaque((18, 18))
+    screen.blit(glyph.render(), (0, 0))
+    lit = np.flatnonzero(pygame.surfarray.array3d(screen)[:, :, 0].max(axis=1))
     extent = text_extent("M", Config().get_font("default"))
     assert lit[-1] - lit[0] + 1 <= math.ceil(extent.right - extent.left) + 1
     assert (np.diff(lit) == 1).all()
