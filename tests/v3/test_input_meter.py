@@ -43,8 +43,8 @@ def _amp(db: float) -> float:
 @pytest.mark.parametrize(
     "clips_at, db, state",
     [
-        (-0.2, -60, InputState.OFF),
-        (-0.2, -30, InputState.SIGNAL),
+        (-0.2, -41, InputState.OFF),
+        (-0.2, -39, InputState.SIGNAL),
         (-0.2, -7, InputState.SIGNAL),
         (-0.2, -6, InputState.HOT),
         (-0.2, -0.5, InputState.HOT),

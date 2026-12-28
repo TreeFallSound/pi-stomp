@@ -24,7 +24,6 @@
  * costs about ten times as much DSP load, and this one always runs. */
 
 #include <fcntl.h>
-#include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,10 +32,13 @@
 
 #include <jack/jack.h>
 
+#include "input_peak.h"
 #include "peak_frame.h"
 
 static const char *const capture_ports[INPUTS] = {"system:capture_1", "system:capture_2"};
 static jack_port_t *ports[INPUTS];
+static float offsets[INPUTS];
+static float sample_rate;
 
 static int process(jack_nframes_t frames, void *arg)
 {
@@ -45,13 +47,7 @@ static int process(jack_nframes_t frames, void *arg)
 
     for (int k = 0; k < INPUTS; k++) {
         const float *samples = jack_port_get_buffer(ports[k], frames);
-        float peak = 0.0f;
-        for (jack_nframes_t i = 0; i < frames; i++) {
-            float level = fabsf(samples[i]);
-            if (level > peak)
-                peak = level;
-        }
-        out->peaks[index % SLOTS][k] = peak;
+        out->peaks[index % SLOTS][k] = input_peak(samples, frames, sample_rate, &offsets[k]);
     }
     atomic_store_explicit(&out->write_index, index + 1, memory_order_release);
     return 0;
@@ -91,6 +87,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "inputmeter: cannot open a JACK client\n");
         return 1;
     }
+    sample_rate = jack_get_sample_rate(client);
     jack_on_shutdown(client, on_shutdown, NULL);
     jack_set_process_callback(client, process, frame);
     for (int k = 0; k < INPUTS; k++) {
