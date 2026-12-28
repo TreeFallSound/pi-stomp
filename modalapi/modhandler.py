@@ -601,8 +601,8 @@ class Modhandler(Handler):
         assert self._lcd is not None, "LCD has not been initialized"
         return self._lcd
 
-    def open_parameter_dialog(self, parameter: Parameter) -> None:
-        context = EditContext(parameter, self.parameter_ui_value_commit)
+    def open_parameter_dialog(self, parameter: Parameter | EditContext) -> None:
+        context = parameter if isinstance(parameter, EditContext) else EditContext(parameter, self.parameter_ui_value_commit)
         self.lcd.open_parameter_editor(context)
 
     def open_parameter_submenu(self, plugin: Plugin, rows: tuple[tuple[str, Symbol], ...], title: str) -> None:
@@ -877,6 +877,8 @@ class Modhandler(Handler):
                     None,
                 )
                 if known:
+                    if msg.instance_number is not None:
+                        known.instance_number = msg.instance_number
                     logging.debug(f"WebSocket: Plugin {msg.instance} bypass -> {msg.bypassed}")
                     known.set_bypass(msg.bypassed)
                 elif not self._is_pedalboard_loading:
@@ -1017,7 +1019,9 @@ class Modhandler(Handler):
         """Handle an `add` WS message for a plugin not yet in the pedalboard model."""
         assert self._current is not None
         info = self.current.pedalboard.get_plugin_data(msg.uri)
-        plugin = self.current.pedalboard._build_plugin(msg.instance, msg.uri, msg.x, msg.y, info)
+        plugin = self.current.pedalboard._build_plugin(
+            msg.instance, msg.uri, msg.x, msg.y, info, msg.instance_number
+        )
         if plugin is None:
             logging.warning(f"Dynamic plugin add: no metadata for URI {msg.uri}, skipping")
             return

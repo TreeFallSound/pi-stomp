@@ -307,7 +307,15 @@ class Pedalboard:
             return self.transport_plugin
         return None
 
-    def _build_plugin(self, instance_id: str, uri: str, x: float, y: float, info: dict) -> Optional[Plugin.Plugin]:
+    def _build_plugin(
+        self,
+        instance_id: str,
+        uri: str,
+        x: float,
+        y: float,
+        info: dict,
+        instance_number: int | None = None,
+    ) -> Optional[Plugin.Plugin]:
         """Build a Plugin from REST metadata. Used for dynamic adds.
 
         Parameters start at REST defaults; bypass is set false. MIDI bindings
@@ -331,11 +339,15 @@ class Pedalboard:
                 continue
             parameters[Symbol(sym)] = Parameter(pp, _default_value(pp), None, instance_id)
 
-        # TODO: extra_data can't be populated here — mod-ui's `add` WS message
-        # doesn't include the numeric `pedal:instanceNumber`, so we can't address
-        # effect-N/effect.ttl. A protocol change (include the instance number
-        # on the wire) would let us pass the bundle + number to the customizer.
-        inst = Plugin.Plugin(instance_id, parameters, info, category, uri=uri, customization=self._customizer(uri))
+        inst = Plugin.Plugin(
+            instance_id,
+            parameters,
+            info,
+            category,
+            uri=uri,
+            customization=self._customizer(uri),
+            instance_number=instance_number,
+        )
         inst.canvas_x = x
         inst.canvas_y = y
         return inst

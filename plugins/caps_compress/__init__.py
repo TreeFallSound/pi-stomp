@@ -19,7 +19,7 @@
 
 from __future__ import annotations
 
-from plugins.caps_compress.panel import CapsCompressPanel
+from plugins.caps_compress.panel import CapsCompressPanel, CapsCompressX2Panel
 from plugins.customization import PluginCustomization, register
 
 CAPS_COMPRESS_URI = "http://moddevices.com/plugins/caps/Compress"
@@ -27,9 +27,15 @@ CAPS_COMPRESSX2_URI = "http://moddevices.com/plugins/caps/CompressX2"
 
 register(
     CAPS_COMPRESS_URI,
-    CAPS_COMPRESSX2_URI,
     customization=PluginCustomization(
         panel_cls=CapsCompressPanel,
         display_name="CAPS Compress",
+    ),
+)
+register(
+    CAPS_COMPRESSX2_URI,
+    customization=PluginCustomization(
+        panel_cls=CapsCompressX2Panel,
+        display_name="CAPS CompressX2",
     ),
 )
