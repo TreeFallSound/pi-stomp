@@ -61,7 +61,7 @@ from common.contexts import ControlClass, ControlRef, EventKind
 from common.param_roles import ParamRole
 from common.param_source import ParamSource
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
-from common.parameter_editing import ParameterSteps, effective_multiplier
+from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
 from modalapi.plugin import Plugin
 from pistomp.controller import ControlType
 from pistomp.input.dispatch import MultiSelectable, Selectable, fire, resolve_local
@@ -269,8 +269,11 @@ class PluginPanel(Panel, Generic[TState], ABC):
         """Open a single-symbol editor for the current selection. Plugin panels
         use the generic parameter dialog; sources without a ``Plugin``
         (audiocard) override to route through their own commit callback."""
-        self.handler.open_parameter_dialog(parameter)
+        self.handler.open_parameter_dialog(self.selection_edit_context(parameter))
         return True
+
+    def selection_edit_context(self, parameter: Parameter) -> EditContext:
+        return EditContext(parameter, self.handler.parameter_ui_value_commit)
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
         """Step, clamp, and commit symbol's value; returns True iff changed."""

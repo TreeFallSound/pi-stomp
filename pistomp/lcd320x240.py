@@ -79,6 +79,9 @@ from pistomp.analogmidicontrol import AnalogMidiControl, as_midi_value
 from blend.manager import BlendMode
 
 if TYPE_CHECKING:
+    import board
+    import digitalio
+
     from modalapi.modhandler import Modhandler
 
 # Parameter dialog auto-dismiss timeout (seconds)
@@ -131,16 +134,22 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
-def _claim_panel_pin(pin):
-    """Claim an LCD pin, retrying while the boot splash holds it mid-frame."""
+def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
+    """Take an LCD pin as an output, retrying while another process draws with it.
+
+    The switch from input to output releases the pin for a moment, so it is part of the claim.
+    """
     import digitalio
 
     deadline = time.monotonic() + 2.0
     while True:
         try:
-            return digitalio.DigitalInOut(pin)
+            claimed = digitalio.DigitalInOut(pin)
+            claimed.switch_to_output(value)
+            return claimed
         except Exception as e:
-            if str(e) != "GPIO busy" or time.monotonic() > deadline:
+            # lgpio.error's str() has quotes around the message.
+            if "GPIO busy" not in str(e) or time.monotonic() > deadline:
                 raise
             time.sleep(0.02)
 
@@ -170,8 +179,8 @@ class Lcd:
             reset_pin = digitalio.DigitalInOut(board.D5) if reset else None
             display = LcdIli9341(
                 board.SPI(),
-                _claim_panel_pin(board.CE0),
-                _claim_panel_pin(board.D6),
+                _claim_panel_pin(board.CE0, True),
+                _claim_panel_pin(board.D6, False),
                 reset_pin,
                 spi_speed_hz,
                 flip,
