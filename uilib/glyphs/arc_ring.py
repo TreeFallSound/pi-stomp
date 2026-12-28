@@ -40,7 +40,7 @@ import numpy as np
 import pygame
 
 from common.color import ColorRGB
-from uilib.coverage import ink_alpha
+from uilib.coverage import EDGE_CREEP, ink_alpha
 
 _START_DEG = 210.0  # arc start — 7-o'clock
 _SWEEP_DEG = 300.0  # total arc travel
@@ -209,8 +209,8 @@ class ArcRingGlyph:
         angular = np.radians(np.clip(cap_gap, 0.0, None)) * self._d
         depth = np.minimum(radial, angular)
 
-        y_edge = _SEL_YELLOW
-        b_edge = _SEL_YELLOW + _SEL_BLACK
+        y_edge = _SEL_YELLOW - EDGE_CREEP
+        b_edge = _SEL_YELLOW + _SEL_BLACK + EDGE_CREEP
         w_yellow = np.clip(y_edge - depth + 0.5, 0.0, 1.0)
         w_black = np.clip(depth - y_edge + 0.5, 0.0, 1.0) * np.clip(b_edge - depth + 0.5, 0.0, 1.0)
         band = np.clip(w_yellow + w_black, 0.0, 1.0)

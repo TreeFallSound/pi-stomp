@@ -51,7 +51,7 @@ from typing import Literal
 import numpy as np
 import pygame
 
-from uilib.coverage import coverage_to_alpha
+from uilib.coverage import EDGE_CREEP, coverage_to_alpha
 
 State = Literal["nominal", "muted", "rolling", "metronome"]
 
@@ -183,8 +183,8 @@ def _polygon_masks(
         signed_dist = (p - a) @ normal  # (h, w)
         signed = np.minimum(signed, signed_dist)
 
-    cov_inner = np.clip(signed + 0.5, 0.0, 1.0)
-    cov_outer = np.clip((signed + _PLAY_OUTLINE_PX) + 0.5, 0.0, 1.0)
+    cov_inner = np.clip(signed - EDGE_CREEP + 0.5, 0.0, 1.0)
+    cov_outer = np.clip(signed + _PLAY_OUTLINE_PX + EDGE_CREEP + 0.5, 0.0, 1.0)
     band = np.clip(cov_outer - cov_inner, 0.0, 1.0)
     return cov_inner, band, paste_x, paste_y
 

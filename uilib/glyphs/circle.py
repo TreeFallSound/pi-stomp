@@ -36,6 +36,7 @@ RingGlyph — centered-stroke ring, matching the KnobGlyph aesthetic:
   Blit at (cx - half_size, cy - half_size) where half_size = r + 1.
 """
 
+import math
 from functools import lru_cache
 
 import numpy as np
@@ -43,18 +44,18 @@ import pygame
 
 
 @lru_cache(maxsize=64)
-def _circle_surface(radius: int) -> pygame.Surface:
-    """Cached filled-circle alpha mask of size (2r+1)x(2r+1).
+def _circle_surface(radius: float, half: int) -> pygame.Surface:
+    """Cached filled-circle alpha mask of size (2*half+1)x(2*half+1).
 
-    White RGB, coverage in alpha. The circle is centred at (r, r) with
+    White RGB, coverage in alpha. The circle is centred at (half, half) with
     analytic radius r; coverage = clip(0.5 - |d - r|, 0, 1) sampled at
     pixel corners.
     """
-    size = 2 * radius + 1
+    size = 2 * half + 1
     xs = np.arange(size)
     ys = np.arange(size)
     X, Y = np.meshgrid(xs, ys)
-    d = np.sqrt((X - radius) ** 2 + (Y - radius) ** 2)
+    d = np.sqrt((X - half) ** 2 + (Y - half) ** 2)
     # Filled circle: full coverage inside r, linear 1px AA falloff across
     # the boundary (d in [r-0.5, r+0.5]). Sampled at pixel corners so the
     # circle passes exactly through the corner at distance r.
@@ -105,28 +106,29 @@ def _ring_surface(radius: int, ring_half: float) -> pygame.Surface:
 class CircleGlyph:
     """Filled circle with analytic anti-aliased edges.
 
-    `render()` returns a `(2r+1)x(2r+1)` RGBA **alpha mask** (white RGB,
-    coverage in alpha). Callers tint at blit time via BLEND_RGBA_MULT.
-    Blit at (cx - radius, cy - radius) to centre on (cx, cy).
+    `render()` returns a square RGBA **alpha mask** (white RGB, coverage in
+    alpha), `2 * half_size + 1` px a side. Callers tint at blit time via
+    BLEND_RGBA_MULT. Blit at (cx - half_size, cy - half_size) to centre on
+    (cx, cy). For a whole-pixel radius, half_size is the radius.
     """
 
-    def __init__(self, radius: int) -> None:
-        self._radius = int(radius)
+    def __init__(self, radius: float) -> None:
+        self._radius = radius
 
     @property
-    def radius(self) -> int:
-        return self._radius
+    def half_size(self) -> int:
+        return math.ceil(self._radius - 0.5)
 
     @property
     def width(self) -> int:
-        return 2 * self._radius + 1
+        return 2 * self.half_size + 1
 
     @property
     def height(self) -> int:
-        return 2 * self._radius + 1
+        return 2 * self.half_size + 1
 
     def render(self) -> pygame.Surface:
-        return _circle_surface(self._radius)
+        return _circle_surface(self._radius, self.half_size)
 
 
 class RingGlyph:

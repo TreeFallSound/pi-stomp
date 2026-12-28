@@ -28,6 +28,7 @@ module.
 from __future__ import annotations
 
 from common.color import SELECT_COLOR
+from uilib.coverage import EDGE_CREEP
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
 
@@ -57,10 +58,10 @@ def paint_circle_handle(
     with stroke half-width ``halo_half`` (1.5px visual at the default 0.75),
     just outside the eraser.
     """
-    eraser = CircleGlyph(radius + 2)
-    ctx.paste(tint_mask(eraser.render(), _ERASER_COLOR), (cx - eraser.radius, cy - eraser.radius))
-    fill = CircleGlyph(radius)
-    ctx.paste(tint_mask(fill.render(), color), (cx - fill.radius, cy - fill.radius))
+    eraser = CircleGlyph(radius + 2 + EDGE_CREEP)
+    ctx.paste(tint_mask(eraser.render(), _ERASER_COLOR), (cx - eraser.half_size, cy - eraser.half_size))
+    fill = CircleGlyph(radius - EDGE_CREEP)
+    ctx.paste(tint_mask(fill.render(), color), (cx - fill.half_size, cy - fill.half_size))
     if selected:
-        halo = RingGlyph(halo_radius, ring_half=halo_half)
+        halo = RingGlyph(halo_radius, ring_half=halo_half - EDGE_CREEP)
         ctx.paste(tint_mask(halo.render(), HALO_COLOR), (cx - halo.half_size, cy - halo.half_size))
