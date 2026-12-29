@@ -17,16 +17,58 @@
 
 from __future__ import annotations
 
-from plugins.compressor_base import CompressorPanel, CompressorSpec
 from common.parameter import Symbol
+from plugins.compressor_base import CompressorPanel
+from plugins.layouts.compressor_spec import CompressorSpec, db_format, ratio_format, seconds_ms_format
+from plugins.layouts.compressor_laws import DecibelKneeLaw
+
+_THR = Symbol("threshold")
+_RAT = Symbol("ratio")
+_MAK = Symbol("gain")
+_ATT = Symbol("attack")
+_REL = Symbol("release")
 
 
 class InvadaCompressorPanel(CompressorPanel):
     SPEC = CompressorSpec(
-        thr_sym=Symbol("threshold"),
-        rat_sym=Symbol("ratio"),
-        mak_sym=Symbol("gain"),
+        thr_sym=_THR,
+        rat_sym=_RAT,
+        mak_sym=_MAK,
         kn_sym=None,
+        att_sym=_ATT,
+        rel_sym=_REL,
+        law=DecibelKneeLaw(_THR, _RAT, _MAK, None),
         in_audio_sym="in",
         out_audio_sym="out",
+        extras=(Symbol("rms"), Symbol("noClip")),
+        formatters=(
+            (_THR, db_format()),
+            (_RAT, ratio_format()),
+            (_MAK, db_format(plus_strip=True)),
+            (_ATT, seconds_ms_format()),
+            (_REL, seconds_ms_format()),
+        ),
+    )
+
+
+class InvadaStereoCompressorPanel(InvadaCompressorPanel):
+    SPEC = CompressorSpec(
+        thr_sym=_THR,
+        rat_sym=_RAT,
+        mak_sym=_MAK,
+        kn_sym=None,
+        att_sym=_ATT,
+        rel_sym=_REL,
+        law=DecibelKneeLaw(_THR, _RAT, _MAK, None),
+        # Stereo variant shares control symbols; tap the left channel only.
+        in_audio_sym="inL",
+        out_audio_sym="outL",
+        extras=(Symbol("rms"), Symbol("noClip")),
+        formatters=(
+            (_THR, db_format()),
+            (_RAT, ratio_format()),
+            (_MAK, db_format(plus_strip=True)),
+            (_ATT, seconds_ms_format()),
+            (_REL, seconds_ms_format()),
+        ),
     )

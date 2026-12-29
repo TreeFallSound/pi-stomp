@@ -18,30 +18,30 @@
 from __future__ import annotations
 
 from pistomp.compmeter.engine import GrMeter, GrReading
-from pistomp.compmeter.ring import TapFrame
+from pistomp.native import program
+from pistomp.native.pair_ring import PairFrame
 from pistomp.process_client import AudioProcessClient
 
 
 class GrMeterClient(AudioProcessClient):
-    """A JACK tap subprocess copies the compressor's audio; ``get_reading`` derives GR here."""
+    """A JACK client publishes the levels around the compressor; ``get_reading`` derives GR here."""
 
-    _module = "pistomp.compmeter"
-    _frame_type = TapFrame
+    _frame_type = PairFrame
 
     def __init__(self) -> None:
         super().__init__()
         self._meter: GrMeter | None = None
 
-    def start(self, in_port: str, out_port: str, makeup_db: float, source_spec: str = "jack") -> None:
-        self._spawn(in_port, out_port, source_spec)
-        assert isinstance(self._frame, TapFrame)
+    def _command(self) -> list[str]:
+        return [program("compmeter")]
+
+    def start(self, in_port: str, out_port: str, makeup_db: float) -> None:
+        self._spawn(in_port, out_port)
+        assert isinstance(self._frame, PairFrame)
         self._meter = GrMeter(self._frame, makeup_db)
 
     def stop(self) -> None:
-        # The segment can't close while the meter still views it.
-        if self._meter is not None:
-            self._meter.close()
-            self._meter = None
+        self._meter = None  # the segment can't close while the meter still views it
         self._terminate()
 
     def set_makeup(self, makeup_db: float) -> None:
