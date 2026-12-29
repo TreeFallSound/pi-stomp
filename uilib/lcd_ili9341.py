@@ -23,6 +23,7 @@ from uilib.spi_timing import transfer_ms as spi_transfer_ms
 import logging
 import threading
 import os
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -44,6 +45,14 @@ except Exception:
     SPIDEV_BUFSIZ = 4096
 
 
+@dataclass(frozen=True)
+class PanelGamma:
+    """Grey-level voltages for each drive polarity: the parameters of E0h and E1h."""
+
+    positive: bytes
+    negative: bytes
+
+
 class LcdIli9341(LcdBase):
     # TODO: Turn "flip" into all 90deg angle combinations
     def __init__(
@@ -54,6 +63,7 @@ class LcdIli9341(LcdBase):
         reset_pin: "digitalio.DigitalInOut | None",
         baudrate: int,
         flip: bool = True,
+        gamma: PanelGamma | None = None,
     ) -> None:
         import adafruit_rgb_display.ili9341 as ili9341
 
@@ -62,6 +72,11 @@ class LcdIli9341(LcdBase):
 
         self.disp = ili9341.ILI9341(spi, cs=cs_pin, dc=dc_pin, rst=reset_pin, baudrate=baudrate)
         self.disp._block = self._block_fast
+
+        # Adafruit's init has just loaded its own tables, even on an adopted panel.
+        if gamma is not None:
+            self.disp.write(0xE0, gamma.positive)
+            self.disp.write(0xE1, gamma.negative)
 
         # transfer_ms gates inline pushes, so it must model the achieved clock.
         self.baudrate = actual_spi_hz(baudrate)

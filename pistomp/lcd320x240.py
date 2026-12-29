@@ -68,7 +68,7 @@ from uilib.misc import truncate_middle
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
-from uilib.lcd_ili9341 import LcdIli9341
+from uilib.lcd_ili9341 import LcdIli9341, PanelGamma
 from uilib.text import PluginTile
 from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
@@ -157,7 +157,16 @@ def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
 class Lcd:
     CAPTURE_SOCKET_PATH = "/tmp/pistomp-lcd.sock"
 
-    def __init__(self, cwd, handler: "Modhandler", flip=False, display=None, spi_speed_hz=50_000_000, reset=True):
+    def __init__(
+        self,
+        cwd,
+        handler: "Modhandler",
+        flip=False,
+        display=None,
+        spi_speed_hz=50_000_000,
+        reset=True,
+        gamma: PanelGamma | None = None,
+    ):
         self.cwd = cwd
         self.imagedir = os.path.join(cwd, "images")
         Config(os.path.join(cwd, "ui", "config.json"))
@@ -184,6 +193,7 @@ class Lcd:
                 reset_pin,
                 spi_speed_hz,
                 flip,
+                gamma,
             )
 
         # Colors

@@ -25,7 +25,7 @@ import pistomp.hardware as hardware
 import pistomp.ledstrip as Ledstrip
 
 import pistomp.lcd320x240 as Lcd
-from uilib.lcd_ili9341 import has_system_splash
+from uilib.lcd_ili9341 import PanelGamma, has_system_splash
 
 # This subclass defines hardware specific to pi-Stomp Tre
 # 4 Encoders (one for Navigation, 3 for tweaking)
@@ -49,6 +49,12 @@ NAV_ADC_CHAN = 4  # 3.0.1
 EXPRESSION = 5
 CLIP_L = 6
 CLIP_R = 7
+
+# Brings the panel to gamma 2.0, which uilib/coverage.py assumes. Matched by eye on one v3.
+LCD_GAMMA = PanelGamma(
+    positive=bytes.fromhex("0f312b0c0e0850f1390710030e0900"),
+    negative=bytes.fromhex("000e140311072fc146080f0c31360f"),
+)
 
 
 class Pistomptre(hardware.Hardware):
@@ -84,7 +90,8 @@ class Pistomptre(hardware.Hardware):
         # RP1's 200 MHz source can't reach 66.67 MHz (odd divisor); 50 is the ceiling.
         self.handler.add_lcd(Lcd.Lcd(self.handler.homedir, self.handler, flip=False,
                                      spi_speed_hz=50_000_000,
-                                     reset=not has_system_splash()))
+                                     reset=not has_system_splash(),
+                                     gamma=LCD_GAMMA))
 
     def add_encoder(self, id, type, longpress_callback, midi_channel, midi_cc):
         enc_pins = Util.DICT_GET(ENC, id)
