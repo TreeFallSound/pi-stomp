@@ -31,7 +31,7 @@ from uilib.widget import Widget
 
 from uilib.panel import Panel
 
-from pistomp.tuner.engine import TunerBackend, TunerReading
+from pistomp.tuner.reading import TunerBackend, TunerReading
 from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H
 
 _W = 320  # display width

@@ -42,7 +42,10 @@ If you are writing new snapshot tests, or experiencing unexpected snapshot asser
 
 The emulator runs the pi-Stomp UI on macOS or Linux desktop, with no Pi hardware required. In this mode, pedalboards are provided by running [MOD Desktop](https://mod.audio/desktop/) locally as well.
 
-Building the Python dependencies needs `pkg-config` (`pkgconf` on Arch).
+Building needs a C compiler, `make`, `pkg-config` and the JACK headers.
+
+- **macOS:** install [Homebrew](https://brew.sh), which sets up the compiler (you don't need the Xcode app), then run `brew install jack pkgconf`.
+- **Linux:** on Debian and Ubuntu, the packages are `build-essential`, `pkg-config` and `libjack-jackd2-dev`. Other distros have the same under similar names.
 
 Then sync and run:
 
