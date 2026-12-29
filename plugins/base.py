@@ -57,6 +57,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Generic, TypeVar
 
+from common.color import BUTTON_ON_COLOR
 from common.contexts import ControlClass, ControlRef, EventKind
 from common.param_roles import ParamRole
 from common.param_source import ParamSource
@@ -75,10 +76,6 @@ if TYPE_CHECKING:
     pass
 
 TState = TypeVar("TState")
-
-# Bypass button background when the plugin is bypassed. Shared by both children
-# via _refresh_bypass_style.
-BYPASS_ACTIVE_COLOR = (140, 50, 0)
 
 
 class PluginPanel(Panel, Generic[TState], ABC):
@@ -361,7 +358,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
             return
         source = self.plugin
         bypassed = source.is_bypassed() if isinstance(source, Plugin) else False
-        self._btn_bypass.set_background(BYPASS_ACTIVE_COLOR if bypassed else (0, 0, 0))
+        self._btn_bypass.set_background(BUTTON_ON_COLOR if bypassed else (0, 0, 0))
         self._btn_bypass.refresh()
 
     def destroy(self) -> None:

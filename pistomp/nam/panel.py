@@ -55,6 +55,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from common.color import BUTTON_ON_COLOR
 from uilib.box import Box
 from uilib.config import Config
 from uilib.arc_dial import ArcDialWidget, DialVariant
@@ -154,7 +155,6 @@ _KNOB_LABEL_FG = (115, 115, 125)
 _KNOB_VALUE_FG = (175, 175, 195)
 
 # Mute button active state
-_BTN_MUTE_ACTIVE_COLOR: tuple[int, int, int] = (140, 50, 0)
 
 # Misc
 _DIM = (75, 75, 82)
@@ -770,7 +770,7 @@ class NamCapturePanel(Panel):
             routing.disconnect_monitor()
         else:
             routing.connect_monitor()
-        self._btn_mute.set_background(_BTN_MUTE_ACTIVE_COLOR if self._muted else (0, 0, 0))
+        self._btn_mute.set_background(BUTTON_ON_COLOR if self._muted else (0, 0, 0))
         self._btn_mute.refresh()
 
     def _unmute(self) -> None:

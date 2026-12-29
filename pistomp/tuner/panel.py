@@ -20,6 +20,7 @@ import time
 from collections import deque
 from typing import Callable, Literal
 
+from common.color import BUTTON_ON_COLOR
 from common.fonts import font_path
 from uilib.box import Box
 from uilib.config import Config
@@ -100,7 +101,6 @@ class TunerHeaderWidget(Widget):
 
 _BTN_Y = 240 - _BTN_H - _BTN_GAP  # 2 px below
 _BTN_W = (_W - 4 * _BTN_GAP) // 3  # 104 px each, leaves 2 px between/outside
-_BTN_MUTE_ACTIVE_COLOR: Color = (140, 50, 0)
 
 
 # ── TunerOffsetBar ───────────────────────────────────────────────────────────
@@ -432,7 +432,7 @@ class TunerPanel(Panel):
         self._btn_mute.refresh()
 
     def _apply_mute_style(self, muted: bool) -> None:
-        self._btn_mute.set_background(_BTN_MUTE_ACTIVE_COLOR if muted else (0, 0, 0))
+        self._btn_mute.set_background(BUTTON_ON_COLOR if muted else (0, 0, 0))
 
     def tick(self) -> None:
         reading = self._engine.get_reading()

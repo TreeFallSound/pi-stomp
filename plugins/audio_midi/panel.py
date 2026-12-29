@@ -53,6 +53,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
 
+from common.color import BUTTON_ON_COLOR
 from common.contexts import (
     BindingDecl,
     ContextKind,
@@ -128,7 +129,6 @@ _BADGE_TWEAK3 = BadgeGlyph("3")
 _IN_COLOR = (120, 150, 255)
 _OUT_COLOR = (255, 191, 63)
 BG_BLACK = (0, 0, 0)
-_BTN_MUTE_ACTIVE_COLOR = (140, 50, 0)  # matches pistomp/tuner/panel.py
 FREQ_LABEL_COLOR = (110, 110, 110)
 NODE_COLOR = (255, 255, 255)
 
@@ -717,7 +717,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
             return
         jm = self._handler.jack_mute
         muted = jm is not None and jm.is_muted()
-        self._mute_btn.set_background(_BTN_MUTE_ACTIVE_COLOR if muted else (0, 0, 0))
+        self._mute_btn.set_background(BUTTON_ON_COLOR if muted else (0, 0, 0))
 
     def _on_toggle_mute(self) -> None:
         jm = self._handler.jack_mute
