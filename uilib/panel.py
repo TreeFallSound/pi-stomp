@@ -115,9 +115,9 @@ class Panel(ContainerWidget, InputSink):
         self.sel_list.append(widget)  # TODO if a widget is not selectable, adding to sel_list seems wrong
 
     def _select_widget_ref(self, w):
-        # Batch the deselect + select so both dirty rects coalesce into a
-        # single LCD push, avoiding a two-frame artifact where the deselected
-        # widget pops inline before the selected widget's update arrives.
+        # Batch the deselect + select so they land together, avoiding a two-frame
+        # artifact where the deselected widget pops inline before the selected
+        # widget's update arrives.
         with self._batch():
             if self.sel_ref is not None and self.sel_ref is not w:
                 self.sel_ref.set_selected(False)
@@ -454,7 +454,7 @@ class PanelStack(ContainerWidget):
         self._pending_lcd_clip: Optional[Box] = None  # None = full screen or nothing pending
         self.capture_callback = None
         self._batch_depth = 0
-        self._batch_clip: Optional[Box] = None
+        self._batch_clips: list[Box] = []
         self._frozen = False
 
     def freeze(self):
@@ -464,10 +464,9 @@ class PanelStack(ContainerWidget):
 
     @contextmanager
     def batch(self):
-        """Compose and push everything changed inside as one rectangle, on exit.
+        """Compose everything changed inside, then push it, on exit.
 
-        For many changes at once. Two small changes far apart cost more this way
-        than pushed inline, and nothing shows until the batch ends. A nested
+        For many changes at once: nothing shows until the batch ends. A nested
         batch leaves both to the outermost.
         """
         self._batch_depth += 1
@@ -476,12 +475,32 @@ class PanelStack(ContainerWidget):
         finally:
             self._batch_depth -= 1
             if self._batch_depth == 0:
-                clip, self._batch_clip = self._batch_clip, None
-                if clip is not None and not self._frozen:
-                    self._compose(clip)
-                    self._coalesce(clip)
-                if self.lcd_needs_update:
-                    self._flush_lcd()
+                self._end_batch()
+
+    def _end_batch(self) -> None:
+        clips, self._batch_clips = self._batch_clips, []
+        if self._frozen:
+            return
+        # Every compose comes first, so the pushes land back to back.
+        for clip in clips:
+            self._compose(clip)
+        if self.lcd_needs_update:
+            for clip in clips:
+                self._coalesce(clip)
+            self._flush_lcd()
+        else:
+            for clip in clips:
+                self.lcd.update(self.surface, clip)
+
+    def _add_batch_clip(self, clip: Box) -> None:
+        """Merge rectangles only where the LCD takes their union no slower than each alone."""
+        for held in self._batch_clips:
+            merged = held.union(clip)
+            if self.lcd.transfer_ms(merged) <= self.lcd.transfer_ms(held) + self.lcd.transfer_ms(clip):
+                self._batch_clips.remove(held)
+                self._add_batch_clip(merged)
+                return
+        self._batch_clips.append(clip)
 
     def poll_updates(self):
         if self.lcd_needs_update:
@@ -533,7 +552,7 @@ class PanelStack(ContainerWidget):
         if self._frozen:
             return
         if self._batch_depth > 0:
-            self._batch_clip = local_clip if self._batch_clip is None else self._batch_clip.union(local_clip)
+            self._add_batch_clip(local_clip)
             return
         self._compose(local_clip)
         if self.lcd.transfer_ms(local_clip) <= self.INLINE_BUDGET_MS:
