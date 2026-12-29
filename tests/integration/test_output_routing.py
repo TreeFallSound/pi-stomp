@@ -74,6 +74,8 @@ def pedalboard(jack_server: None) -> Iterator[None]:
 
     client = jack.Client("mod-monitor", no_start_server=True)
     outputs = [client.outports.register(f"out_{channel}") for channel in (1, 2)]
+    # Without one, JACK waits a second for this client on every change.
+    client.set_process_callback(lambda frames: None)
     with client:
         for channel, output in enumerate(outputs, start=1):
             client.connect(output, f"system:playback_{channel}")
