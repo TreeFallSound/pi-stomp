@@ -131,6 +131,7 @@ from pistomp.input.event import (
 )
 from pistomp.tuner import TunerBackend, TunerClient, TunerPanel
 from pistomp.inputmeter.client import InputMeterClient
+from pistomp.equalizer.service import Equalizer
 from pistomp.metronome.service import Metronome
 from rtmidi.midiconstants import CONTROL_CHANGE
 from pathlib import Path
@@ -226,7 +227,6 @@ class Modhandler(Handler):
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
         self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
         self.ethernet_manager = EthernetManager()
-        self.jack_mute = JackMute()
 
         # WebSocket bridge for MOD-UI communication
         self.ws_bridge = AsyncWebSocketBridge(ws_url="ws://localhost:80/websocket")
@@ -242,6 +242,8 @@ class Modhandler(Handler):
         self._tuner_muted: bool = False
 
         self.metronome = Metronome(self.settings, on_change=self._on_metronome_change)
+        self.equalizer = Equalizer(self.settings)
+        self.jack_mute = JackMute(self.equalizer, self.metronome)
         self._input_meter: InputMeterClient | None = None
 
         # Callback function map.  Key is the user specified name, value is function from this handler
@@ -282,6 +284,7 @@ class Modhandler(Handler):
             self._hardware.cleanup()
         self.external_midi.close()
         self.metronome.stop()
+        self.equalizer.stop()
         if self._input_meter is not None:
             self._input_meter.stop()
             self._input_meter = None
@@ -1907,6 +1910,7 @@ class Modhandler(Handler):
 
     def start_audio_services(self) -> None:
         """Start background audio subprocesses. Call once after full handler init."""
+        self.equalizer.start()
         self.metronome.start()
         if self.hardware.input_leds is not None:
             self._input_meter = InputMeterClient()

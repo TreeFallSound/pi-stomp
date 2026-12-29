@@ -17,7 +17,7 @@ import pygame
 
 import pytest
 
-from emulator.stubs import StubJackMute
+from modalapi.jack_mute import JackMute
 from modalapi.sync import SyncMode
 from pistomp.controller import Controller
 from plugins.audio_midi.band_spec import BAND_SPECS
@@ -66,7 +66,7 @@ def audio_midi_system(v3_system: SystemFixture) -> SystemFixture:
     ac.get_volume_parameter.return_value = 0.0
     ac.get_sample_rate.return_value = 48000
     handler.audiocard = ac
-    handler.jack_mute = StubJackMute()
+    handler.jack_mute = JackMute()
     handler.sync_mode = SyncMode.INTERNAL
     handler.eq_status = True
     # recalibrateVU_gain is real on Hardware (delegates to indicators); replace
