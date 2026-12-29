@@ -145,14 +145,6 @@ def test_holes_and_dummies_excluded_from_selection(panel_stack) -> None:
     assert ids == ["A", "B", "D"]
 
 
-def test_widget_for_returns_tile(panel_stack) -> None:
-    conns = [_conn("A", "B")]
-    layout = build_layout_compress(["A", "B"], conns)
-    panel = _make_panel(layout, panel_stack)
-    assert panel.widget_for("A") is not None
-    assert panel.widget_for("nonexistent") is None
-
-
 def test_gridpanel_tiles_traverse_via_outer_panel(panel_stack) -> None:
     """A GridPanel sitting in main_panel.sel_list should expose its tiles
     column-major to the outer panel's flat traversal — same UX as if those
@@ -207,11 +199,11 @@ def test_detaching_a_tile_prunes_it_from_selection(panel_stack) -> None:
     conns = [_conn("A", "B")]
     layout = build_layout_compress(["A", "B"], conns)
     panel = _make_panel(layout, panel_stack)
-    a_tile = panel.widget_for("A")
-    assert a_tile is not None and a_tile in panel.sel_children()
+    a_tile = panel.tile_widgets["A"]
+    assert a_tile in panel.sel_children()
     a_tile.detach()
     assert a_tile not in panel.sel_children()
-    assert panel.widget_for("A") is None
+    assert "A" not in panel.tile_widgets
 
 
 # --------------------------------------------------------------------------- #

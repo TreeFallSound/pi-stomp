@@ -18,6 +18,30 @@ import pytest
 
 from tests.conftest import PROJECT_ROOT
 from pistomp.lcd320x240 import Lcd
+from uilib.config import Config
+from uilib.dialog import DialogDecorator
+from uilib.menu import Menu
+from uilib.panel import PanelStack
+
+
+def test_menu_titles_keep_room_for_descenders(fake_lcd, snapshot):
+    Config(str(PROJECT_ROOT / "ui" / "config.json"))
+    stack = PanelStack(fake_lcd)
+    fake_lcd.flush_callback = stack.poll_updates
+
+    def render(title: str):
+        menu = Menu([(f"Item {i:02d}", None, None) for i in range(15)], title=title, max_height=200)
+        stack.push_panel(menu)
+        header = menu.decorator
+        assert isinstance(header, DialogDecorator)
+        assert header.box is not None and header.title.box is not None
+        assert menu.box.y0 - header.box.y0 - header.title.box.y1 == 2
+        snapshot(title)
+        bounds = (header.box.rect, menu.box.rect)
+        stack.pop_panel(menu)
+        return bounds
+
+    assert render("Menu") == render("gyjp")
 
 
 @pytest.fixture

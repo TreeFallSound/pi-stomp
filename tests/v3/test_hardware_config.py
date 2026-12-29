@@ -357,4 +357,4 @@ def test_encoder_type_transition_rebinds_volume(v3_system: SystemFixture):
     v3_system.handler.bind_volume_encoder()
 
     assert enc.type == "VOLUME"
-    assert enc.parameter is v3_system.handler.volume_parameter
+    assert enc.parameter is not None and enc.parameter.name == "Output Volume"

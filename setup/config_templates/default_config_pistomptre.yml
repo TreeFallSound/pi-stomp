@@ -8,12 +8,12 @@
 
 ---
 hardware:
-  # Hardware version (1.0 for original pi-Stomp, 2.0 for pi-Stomp Core, 3.0 for Tre)
+  # Hardware version (2.0 for pi-Stomp Core, 3.0 for Tre)
   version: 3.0
 
   # midi:
-  # channel: <integer>            The midi channel used for midi messages (required)
-  #                               can be changed to value 0 thru 15 to avoid conflicts with other hardware
+  # channel: <integer>            The MIDI channel used for MIDI messages (required)
+  #                               1 thru 16, matching the channel number shown by MIDI devices
   midi:
    channel: 14
 

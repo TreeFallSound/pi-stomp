@@ -15,6 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-from .manager import EthernetManager
+from .manager import EthernetManager, LinkStatus
 
-__all__ = ["EthernetManager"]
+__all__ = ["EthernetManager", "LinkStatus"]

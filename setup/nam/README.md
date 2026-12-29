@@ -1,7 +1,6 @@
 # NAM Reamp Asset
 
-Place `T3K-sweep-v3.wav` in this directory during image build. The engine will
-automatically pick it up.
+Place `T3K-sweep-v3.wav` in this directory during image build. The engine will automatically pick it up.
 
 ## Obtaining the file
 

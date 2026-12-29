@@ -137,7 +137,6 @@ _LED_CAPTURING = (0, 200, 80)
 _LED_DONE = (0, 210, 90)
 _LED_FAILED = (230, 70, 70)
 _LED_ABORTED = (160, 90, 20)
-_LED_OFF = (14, 14, 17)
 
 # Level meters
 _SEG_GREEN = (0, 175, 55)
@@ -341,7 +340,6 @@ class NamCapturePanel(Panel):
         self._meter_tick: int = 0
         self._in_capture_view: bool = False
         self._pending_path_shown: bool = False
-        self._analog_clip_ticks: int = 0
         self._duration = wav_duration(reamp_wav)
         self._max_out_db: float = 0  # works for the sweep file we have
         self._muted: bool = False
@@ -538,9 +536,6 @@ class NamCapturePanel(Panel):
 
     # ── Panel lifecycle ───────────────────────────────────────────────────────
 
-    def wants_fast_tick(self) -> bool:
-        return True
-
     def destroy(self) -> None:
         if self._handler is not None:
             self._handler.settings.set_setting(Token.NAM_CAPTURE_GAIN, self._gain_val)
@@ -664,10 +659,6 @@ class NamCapturePanel(Panel):
 
     # ── Polling ───────────────────────────────────────────────────────────────
 
-    # Meters are the only content that changes every tick; coalesce them into
-    # one SPI transfer. LED and progress bar refresh themselves when they change.
-    _METER_ANIM_BOX = Box.xywh(0, _METER_OUT_Y, _W, _METER_IN_Y + _METER_H - _METER_OUT_Y)
-
     def tick(self) -> None:
         now = time.monotonic()
         dt = 0.0 if self._last_tick is None else now - self._last_tick
@@ -691,21 +682,6 @@ class NamCapturePanel(Panel):
 
             self._reel.advance_rotation(dt)
             self._reel.set_progress(self._engine.progress())
-
-            # Check analog hardware clipping via AnalogVU indicators
-            if self._handler is not None:
-                hw = self._handler.hardware
-                if hw is not None:
-                    from pistomp.analogVU import AnalogVU, VuState
-
-                    is_clipping = any(isinstance(ind, AnalogVU) and ind.state == VuState.CLIP for ind in hw.indicators)
-                    if is_clipping:
-                        self._analog_clip_ticks += 1
-                        if self._analog_clip_ticks >= 5:
-                            self._engine.abort_with_error("Analog clipping: lower amp output")
-                            return
-                    else:
-                        self._analog_clip_ticks = 0
 
             snap = self._engine.level_snapshot_db()
             if snap is not None:
@@ -742,7 +718,11 @@ class NamCapturePanel(Panel):
         name = self._name_btn.text or "capture"
         self._update_cap_name_label(name)
         self._pending_path_shown = False
-        self._engine.start(name)
+        clip_dbfs = 0.0
+        if self._handler is not None:
+            card = self._handler.audiocard
+            clip_dbfs = card.clip_dbfs(card.get_volume_parameter(card.CAPTURE_VOLUME))
+        self._engine.start(name, clip_dbfs)
 
     def _on_abort(self) -> None:
         """Show a confirmation dialog before aborting."""

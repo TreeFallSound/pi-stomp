@@ -26,13 +26,15 @@ from pistomp.footswitch_chords import FootswitchChords
 from pistomp.input.event import ControllerEvent
 from pistomp.input.sink import InputSink
 from common.parameter import Symbol
+from common.parameter_editing import EditContext
 
 if TYPE_CHECKING:
     from common.parameter import Parameter
     from modalapi.plugin import Plugin
+    from modalapi.user_files import FileProperty, OnListed
     from modalapi.websocket_bridge import AsyncWebSocketBridge
     from pistomp.hardware import Hardware
-    from pistomp.tuner.source import TunerSourceFactory
+    from pistomp.tuner.reading import TunerBackend
 
 
 class Handler(InputSink):
@@ -79,8 +81,7 @@ class Handler(InputSink):
     @property
     def lcd_poll_divisor(self) -> int:
         # Gate for poll_lcd_updates, in units of 10 ms main-loop ticks
-        # (20 → one flush every 200 ms). Subclasses may override to narrow
-        # it dynamically (e.g. when the tuner panel is visible).
+        # (20 → one flush every 200 ms).
         return 20
 
     @property
@@ -88,16 +89,13 @@ class Handler(InputSink):
         """Revision of the handler's effective hardware bindings."""
         return 0
 
-    def noop(self):
-        pass
-
-    def update_lcd_fs(self, footswitch=None, bypass_change=False):
+    def update_lcd_fs(self, footswitch=None):
         raise NotImplementedError()
 
     def add_lcd(self, lcd):
         raise NotImplementedError()
 
-    def open_parameter_dialog(self, parameter: "Parameter") -> None:
+    def open_parameter_dialog(self, parameter: "Parameter | EditContext") -> None:
         """NAV CLICK on a selection resolving to a single symbol: open the
         same user-dismissable editor the generic plugin-parameter-menu uses.
         The dialog writes `parameter.value`, so a panel open underneath it
@@ -125,6 +123,18 @@ class Handler(InputSink):
         reconciles it), else committed over the WebSocket."""
         raise NotImplementedError()
 
+    def open_file_picker(self, plugin: "Plugin", prop: "FileProperty") -> None:
+        """Browse the user files that fit one of *plugin*'s file properties."""
+        raise NotImplementedError()
+
+    def list_user_files(self, file_types: tuple[str, ...], on_done: "OnListed") -> None:
+        """List user files without blocking; `on_done` runs on the UI thread."""
+        raise NotImplementedError()
+
+    def load_plugin_file(self, plugin: "Plugin", property_uri: str, path: str) -> bool:
+        """Have a plugin load the file at *path*. False if the request never left."""
+        raise NotImplementedError()
+
     def open_audio_parameter_dialog(
         self, parameter: "Parameter", commit_callback: Callable[[str, float], None]
     ) -> None:
@@ -149,18 +159,6 @@ class Handler(InputSink):
         raise NotImplementedError()
 
     def preset_decr_and_change(self):
-        raise NotImplementedError()
-
-    def top_encoder_select(self, direction):
-        raise NotImplementedError()
-
-    def top_encoder_sw(self, value):
-        raise NotImplementedError()
-
-    def bot_encoder_select(self, direction):
-        raise NotImplementedError()
-
-    def bottom_encoder_sw(self, value):
         raise NotImplementedError()
 
     def handle(self, event: ControllerEvent) -> bool:
@@ -207,10 +205,7 @@ class Handler(InputSink):
         # No-op fallback; Modhandler runs the Ethernet/JackBridge integration.
         pass
 
-    def set_tuner_source_factory(self, factory: "TunerSourceFactory") -> None:
-        pass
-
-    def set_tuner_source_spec(self, spec: str) -> None:
+    def set_tuner_backend_factory(self, factory: "Callable[[int], TunerBackend]") -> None:
         # No-op fallback for handlers without a tuner; Modhandler overrides.
         pass
 

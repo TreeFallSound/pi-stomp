@@ -24,6 +24,7 @@ emulator's transfer-time simulation, and lcd320x240's poll_divisor.
 Callers must pass the *actual* clock, not the requested one — see actual_spi_hz.
 """
 
+import functools
 import math
 from pathlib import Path
 from typing import NamedTuple, Optional
@@ -42,6 +43,7 @@ SPI_SOURCE_HZ: dict[str, int] = {
 DEFAULT_SOURCE_HZ: int = 200_000_000
 
 
+@functools.cache  # every push is priced, and a bulk repaint prices dozens
 def soc_key() -> Optional[str]:
     """Device-tree `compatible` entry naming the running SoC, if we know it."""
     try:

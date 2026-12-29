@@ -23,19 +23,11 @@ import urllib.parse
 from typing import Optional
 
 
-from common.parameter import (
-    BYPASS_SYMBOL,
-    TTL_INTEGER,
-    MidiCC,
-    Parameter,
-    PortInfo,
-    Symbol,
-    json_default,
-    resolve_port_info,
-)
+from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol, resolve_port_info
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
 from modalapi.plugin_customization import Customizer, default_customizer
+from modalapi.user_files import read_saved_paths
 
 
 # mod-ui addresses pedalboard-level transport controls through a pseudo-instance
@@ -100,13 +92,17 @@ def _control_inputs(plugin_info: dict | None) -> list[PortInfo] | None:
         return None
 
 
+def _default_value(port_info: PortInfo) -> float:
+    return float((port_info.get("ranges") or {}).get("default", 0.0))
+
+
 class Pedalboard:
     def __init__(self, title, bundle, root_uri="http://localhost:80/", customizer: Customizer | None = None):
         self.root_uri = root_uri
         self.title = title
         self.bundle = bundle  # TODO used?
         # Resolver injected by the composition root (handler); defaults to a
-        # no-op so headless/v1 construction degrades to standard behaviour
+        # no-op so headless construction degrades to standard behaviour
         # instead of silently depending on plugin-package import order.
         self._customizer: Customizer = customizer or default_customizer
         self.plugins = []
@@ -127,7 +123,6 @@ class Pedalboard:
         if resp.status_code != 200:
             logging.error("mod-host not able to get plugin data: %s\nStatus: %s" % (url, resp.status_code))
             return {}
-            # sys.exit()
 
         return json.loads(resp.text)
 
@@ -207,12 +202,11 @@ class Pedalboard:
             port_values = {port["symbol"]: port for port in pb_plugin.get("ports", [])}
             for pp in plugin_params:
                 symbol = Symbol(pp["symbol"])
-                port = port_values.get(pp["symbol"])
-                if port is None:
-                    continue
+                # A board saved before the plugin gained a port lacks it; mod-ui loads it at its default.
+                port = port_values.get(pp["symbol"], {})
                 parameters[symbol] = Parameter(
                     resolve_port_info(pp, sample_rate),
-                    float(port["value"]),
+                    float(port.get("value", _default_value(pp))),
                     self._binding(port.get("midiCC")),
                     instance_id,
                     binding_range=self._binding_range(port.get("midiCC")),
@@ -231,6 +225,8 @@ class Pedalboard:
                 customization=self._customizer(plugin_uri, self.bundle, n_int),
                 instance_number=n_int,
             )
+            if n_int is not None:
+                inst.restore_saved_files(read_saved_paths(plugin_info, self.bundle, n_int))
             inst.canvas_x = float(pb_plugin.get("x", 0.0))
             inst.canvas_y = float(pb_plugin.get("y", 0.0))
             instance_to_info[instance_id] = plugin_info
@@ -312,9 +308,16 @@ class Pedalboard:
         return None
 
     def _build_plugin(
-        self, instance_id: str, uri: str, x: float, y: float, info: dict, sample_rate: float
+        self,
+        instance_id: str,
+        uri: str,
+        x: float,
+        y: float,
+        info: dict,
+        sample_rate: float,
+        instance_number: int | None = None,
     ) -> Optional[Plugin.Plugin]:
-        """Build a Plugin from REST metadata (no LILV). Used for dynamic adds.
+        """Build a Plugin from REST metadata. Used for dynamic adds.
 
         Parameters start at REST defaults; bypass is set false. MIDI bindings
         arrive later via midi_map WS messages; values arrive via param_set.
@@ -335,17 +338,19 @@ class Pedalboard:
             sym = pp.get("symbol")
             if not sym:
                 continue
-            resolved = resolve_port_info(pp, sample_rate)
-            default_val = (resolved.get("ranges") or {}).get("default")
             parameters[Symbol(sym)] = Parameter(
-                resolved, float(default_val) if default_val is not None else 0.0, None, instance_id
+                resolve_port_info(pp, sample_rate), _default_value(pp), None, instance_id
             )
 
-        # TODO: extra_data can't be populated here — mod-ui's `add` WS message
-        # doesn't include the numeric `pedal:instanceNumber`, so we can't address
-        # effect-N/effect.ttl. A protocol change (include the instance number
-        # on the wire) would let us pass the bundle + number to the customizer.
-        inst = Plugin.Plugin(instance_id, parameters, info, category, uri=uri, customization=self._customizer(uri))
+        inst = Plugin.Plugin(
+            instance_id,
+            parameters,
+            info,
+            category,
+            uri=uri,
+            customization=self._customizer(uri),
+            instance_number=instance_number,
+        )
         inst.canvas_x = x
         inst.canvas_y = y
         return inst
@@ -378,6 +383,3 @@ class Pedalboard:
                 and c.dst.port_symbol == dst_sym
             )
         ]
-
-    def to_json(self):
-        return json.dumps(self, default=json_default, sort_keys=True, indent=4)

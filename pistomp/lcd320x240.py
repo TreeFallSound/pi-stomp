@@ -27,8 +27,9 @@ import common.token as Token
 from pistomp.controller import ControlType
 import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
-from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
+from modalapi.user_files import FileProperty
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
 from ui.footswitch_menu import FootswitchMenu
@@ -63,11 +64,13 @@ from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.footer import FooterButton
 from uilib.menu import row_label
+from uilib.misc import truncate_middle
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341
 from uilib.text import PluginTile
+from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
 
 from pistomp.input.event import ControllerEvent
@@ -76,6 +79,9 @@ from pistomp.analogmidicontrol import AnalogMidiControl, as_midi_value
 from blend.manager import BlendMode
 
 if TYPE_CHECKING:
+    import board
+    import digitalio
+
     from modalapi.modhandler import Modhandler
 
 # Parameter dialog auto-dismiss timeout (seconds)
@@ -128,16 +134,22 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
-def _claim_panel_pin(pin):
-    """Claim an LCD pin, retrying while the boot splash holds it mid-frame."""
+def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
+    """Take an LCD pin as an output, retrying while another process draws with it.
+
+    The switch from input to output releases the pin for a moment, so it is part of the claim.
+    """
     import digitalio
 
     deadline = time.monotonic() + 2.0
     while True:
         try:
-            return digitalio.DigitalInOut(pin)
+            claimed = digitalio.DigitalInOut(pin)
+            claimed.switch_to_output(value)
+            return claimed
         except Exception as e:
-            if str(e) != "GPIO busy" or time.monotonic() > deadline:
+            # lgpio.error's str() has quotes around the message.
+            if "GPIO busy" not in str(e) or time.monotonic() > deadline:
                 raise
             time.sleep(0.02)
 
@@ -167,8 +179,8 @@ class Lcd:
             reset_pin = digitalio.DigitalInOut(board.D5) if reset else None
             display = LcdIli9341(
                 board.SPI(),
-                _claim_panel_pin(board.CE0),
-                _claim_panel_pin(board.D6),
+                _claim_panel_pin(board.CE0, True),
+                _claim_panel_pin(board.D6, False),
                 reset_pin,
                 spi_speed_hz,
                 flip,
@@ -187,8 +199,6 @@ class Lcd:
         self.title_split = self.title_split_orig
         self.display_width = 320
         self.display_height = 240
-        self.plugin_width = 78
-        self.plugin_height = 29
         self.plugin_label_length = 7
         self.footswitch_height = 36
         self.footswitch_width = 80
@@ -196,7 +206,6 @@ class Lcd:
         # space between footswitch icons where index is the footswitch count
         #                                0    1    2    3    4   5   6   7
         self.footswitch_pitch_options = [120, 120, 120, 128, 80, 65, 65, 65]
-        self.footswitch_pitch = None
 
         # widgets
         self.w_wifi = None
@@ -257,7 +266,7 @@ class Lcd:
         self.footswitches = footswitches
 
     def draw_main_panel(self):
-        self.draw_tools(None, None, None, None)
+        self.draw_tools()
         self.draw_title()
         if self._is_pedalboard_load:
             self._is_pedalboard_load = False
@@ -289,7 +298,6 @@ class Lcd:
             self.pstack.push_panel(self.footswitch_panel, refresh=False)
             self.main_panel_pushed = True
             self.pstack.refresh()
-        # self.main_panel.refresh()
 
     def handle(self, event: ControllerEvent) -> bool:
         # Ask the top input-accepting panel first. It returns True to stop the
@@ -423,10 +431,7 @@ class Lcd:
     #
     # Toolbar
     #
-
-    # Toolbar
-    #
-    def draw_tools(self, wifi_type=None, eq_type=None, bypass_type=None, system_type=None):
+    def draw_tools(self):
         if self.w_wifi is not None:
             return
         self.w_wifi = ImageWidget(
@@ -626,6 +631,11 @@ class Lcd:
         d = MessageDialog(self.pstack, text, title=title, on_dismiss=on_dismiss, dismissable=dismissable)
         self.pstack.push_panel(d)
 
+    def draw_file_load_error(self, path: str) -> None:
+        name = os.path.splitext(os.path.basename(path))[0]
+        name = truncate_middle(name, Config().get_font("default_title"), 440)  # two lines of the dialog
+        self.pstack.push_panel(MessageDialog(self.pstack, f"Could not load file: {name}", width=300))
+
     def draw_plugins(self):
         with self.pstack.batch():
             self._draw_plugins()
@@ -648,18 +658,13 @@ class Lcd:
 
         def tile_factory(node, box, parent):
             plugin = plugins_by_id[node.id]
-            display_name = plugin.display_name
-            label = display_name[: self.plugin_label_length].replace("_", "")
-            label = self.shorten_name(label, box.width)
-            subtitle = plugin.subtitle or (f"{plugin.category}: {display_name}" if plugin.category else display_name)
             tile = PluginTile(
                 plugin=plugin,
                 box=box,
-                text=label,
+                text_fn=functools.partial(self._tile_text, plugin, box.width),
                 outline_radius=5,
                 parent=parent,
                 action=self.plugin_event,
-                subtitle=subtitle,
                 border=plugin.tile_border,
                 backdrop=self.background,
                 foreground=self.foreground,
@@ -682,6 +687,12 @@ class Lcd:
         # Repaint the grid's backing surface with the final tile colors before main_panel blits it
         self.grid_panel.refresh()
         self.main_panel.refresh()
+
+    def _tile_text(self, plugin: Plugin, width: int) -> tuple[str, str]:
+        """A tile's label and subtitle."""
+        name = plugin.display_name
+        label = self.shorten_name(name[: self.plugin_label_length].replace("_", ""), width)
+        return label, plugin.subtitle or (f"{plugin.category}: {name}" if plugin.category else name)
 
     def plugin_event(self, event, widget, plugin):
         panel_cls = plugin.panel_cls
@@ -829,6 +840,9 @@ class Lcd:
             def _list_params(self):
                 return []
 
+            def _file_properties(self):
+                return ()
+
         panel = _BandParamWindow(
             plugin=plugin,
             handler=self.handler,
@@ -841,13 +855,24 @@ class Lcd:
             deco.title.set_text(title)
         self.pstack.push_panel(panel)
 
+    def draw_file_picker(self, plugin: Plugin, prop: FileProperty) -> None:
+        from plugins.file_picker import FilePickerPanel
+
+        panel = FilePickerPanel(
+            plugin=plugin,
+            handler=self.handler,
+            prop=prop,
+            on_dismiss=lambda: self.pstack.pop_panel(panel),
+        )
+        self.pstack.push_panel(panel)
+
     def open_parameter_dialog(self, context: EditContext, timeout=None) -> Parameterdialog:
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
 
         parameter = context.parameter
-        assert parameter.type not in (Type.ENUMERATION, Type.TOGGLED)
+        assert not parameter.has_choices
 
         d = Parameterdialog(
             self.pstack,
@@ -863,37 +888,20 @@ class Lcd:
         self.pstack.push_panel(d)
         return d
 
-    def _open_parameter_menu(self, context: EditContext):
+    def _open_parameter_menu(self, context: EditContext) -> ValueMenu:
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
 
-        parameter = context.parameter
-        assert parameter.type in (Type.ENUMERATION, Type.TOGGLED)
-        title = Parameterdialog.title_for(context)
-        current_value = parameter.value
-        if parameter.type == Type.ENUMERATION:
-            items = [
-                (label, self.parameter_commit_enum, (context, value), value == current_value)
-                for label, value in parameter.get_enum_value_list()
-            ]
-        else:
-            items = [
-                ("On", self.parameter_commit_enum, (context, 1), current_value == 1),
-                ("Off", self.parameter_commit_enum, (context, 0), current_value == 0),
-            ]
-        d = self.draw_selection_menu(items, title, auto_dismiss=True)
+        d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
+        self.pstack.push_panel(d)
         return d
 
     def open_parameter_editor(self, context: EditContext, timeout=None):
-        if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
+        if context.parameter.has_choices:
             return self._open_parameter_menu(context)
         return self.open_parameter_dialog(context, timeout)
-
-    def parameter_commit_enum(self, context_value):
-        context, value = context_value
-        context.commit(context.parameter, value)
 
     def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
@@ -913,7 +921,7 @@ class Lcd:
         return d
 
     def display_parameter_value(self, context: EditContext, value: float) -> None:
-        if context.parameter.type in (Type.ENUMERATION, Type.TOGGLED):
+        if context.parameter.has_choices:
             self.open_parameter_editor(context)
             return
         self.open_parameter_dialog(context).update_value(value)
@@ -1158,24 +1166,6 @@ class Lcd:
         if panel is not None:
             self.pstack.pop_panel(panel)
 
-    def draw_vu_calibration_dialog(self, symbol, value, commit_callback):
-        if value is None:
-            value = 512  # 1024 / 2
-        name = "VU Calibration"
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": 0, "maximum": 1023})
-        param = Parameter(info, value, None)
-        context = EditContext(param, lambda _param, new_value: commit_callback(symbol, new_value))
-        d = Parameterdialog(
-            self.pstack,
-            context,
-            width=270,
-            height=130,
-            auto_destroy=False,
-            timeout=PARAMETER_DIALOG_TIMEOUT,
-        )
-        self.pstack.push_panel(d)
-        return d
-
     #
     # General
     #
@@ -1189,15 +1179,6 @@ class Lcd:
         if self.main_panel_pushed and self.main_panel in self.pstack.stack:
             self.pstack.pop_panel(self.main_panel)
         self.pstack.refresh()  # black screen; a no-op once frozen
-
-    def clear(self):
-        pass
-
-    def erase_all(self):
-        pass
-
-    def clear_select(self):
-        pass
 
     # Toolbar
     def update_wifi(self, wifi_status):
@@ -1221,9 +1202,6 @@ class Lcd:
         else:
             img = "wifi_gray.png"
         return os.path.join(self.imagedir, img)
-
-    def update_eq(self, eq_status):
-        pass
 
     def update_audio_midi_tile(self) -> None:
         # State-reflecting toolbar tile for the Audio & MIDI menu (mute /
@@ -1270,25 +1248,6 @@ class Lcd:
             img = "power_gray.png"
         image_path = os.path.join(self.imagedir, img)
         self.w_power.replace_img(image_path)
-
-    def draw_tool_select(self, tool_type):
-        pass
-
-    # Menu Screens (uses deep_edit image and draw objects)
-
-    def menu_show(self, page_title, menu_items):
-        pass
-
-    def menu_highlight(self, index):
-        pass
-
-    # Parameter Value Edit
-
-    def draw_value_edit(self, plugin_name, parameter, value):
-        pass
-
-    def draw_value_edit_graph(self, parameter, value):
-        pass
 
     # Analog Assignments (Tweak, Expression Pedal, etc.)
     def draw_analog_assignments(self, controllers):
@@ -1443,26 +1402,15 @@ class Lcd:
         # enclosing draw_main_panel to refresh for us.
         self.main_panel.refresh()
 
-    def draw_info_message(self, text, refresh=False):
+    def draw_info_message(self, text):
         if self.w_info_msg is None:
             self.w_info_msg = TextWidget(
                 box=Box.xywh(0, 0, 0, 0), text="", parent=self.main_panel, outline=0, sel_width=0
             )
         else:
             self.w_info_msg.set_text(text)
-        if refresh:
-            self.main_panel.refresh()
 
     # Plugins
-
-    def draw_plugin_select(self, plugin=None):
-        pass
-
-    def draw_bound_plugins(self, plugins, footswitches):
-        pass
-
-    def refresh_zone(self, zone_idx):
-        pass
 
     def shorten_name(self, name, width):
         text = ""

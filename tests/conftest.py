@@ -31,26 +31,13 @@ _TESTS_DIR = Path(__file__).parent
 _SNAPSHOT_DIR = _TESTS_DIR / "snapshots"
 
 _PI_MODULES = [
-    "alsaaudio",
     "board",
-    "busio",
     "digitalio",
-    "gfxhat",
-    "gfxhat.backlight",
-    "gfxhat.fonts",
-    "gfxhat.lcd",
-    "gfxhat.touch",
     "gpiozero",
     "neopixel",
     "spidev",
-    "matplotlib",
-    "adafruit_mcp3xxx",
-    "adafruit_mcp3xxx.analog_in",
-    "adafruit_mcp3xxx.mcp3008",
     "adafruit_rgb_display",
     "adafruit_rgb_display.ili9341",
-    "adafruit_rgb_display.st7789",
-    "adafruit_ssd1306",
 ]
 
 for _mod in _PI_MODULES:
@@ -171,6 +158,12 @@ class FakeWebSocketBridge:
         self.sent.append(f"param_set /graph/{instance_id}/{symbol} {value}")
         return True
 
+    def send_path_property(self, instance_id: str, property_uri: str, path: str) -> bool:
+        if not self.connected:
+            return False
+        self.sent.append(f"patch_set /graph/{instance_id} {property_uri} p {path}")
+        return True
+
     def send_bpm(self, bpm: float) -> bool:
         self.sent.append(f"transport-bpm {bpm}")
         return True
@@ -192,6 +185,10 @@ class FakeWebSocketBridge:
     def sent_values_for(self, instance_id: str, symbol: str) -> list[float]:
         prefix = f"param_set /graph/{instance_id}/{symbol} "
         return [float(m[len(prefix) :]) for m in self.sent if m.startswith(prefix)]
+
+    def sent_paths_for(self, instance_id: str, property_uri: str) -> list[str]:
+        prefix = f"patch_set /graph/{instance_id} {property_uri} p "
+        return [m[len(prefix) :] for m in self.sent if m.startswith(prefix)]
 
 
 @pytest.fixture

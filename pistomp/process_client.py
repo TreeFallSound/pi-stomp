@@ -17,7 +17,7 @@
 
 """Base class for pi-stomp audio subprocess clients.
 
-Manages a single Python subprocess (-m module) backed by shared memory for
+Manages a single subprocess (a Python module unless _command names a program in pistomp/native) backed by shared memory for
 high-frequency telemetry (RT→main) and a stdin pipe for low-frequency control
 (main→subprocess).
 """
@@ -58,7 +58,7 @@ class AudioProcessClient:
     """Spawn, communicate with, and kill an audio subprocess.
 
     Subclasses declare:
-        _module     : str                      e.g. "pistomp.tuner"
+        _module     : str                      e.g. "pistomp.nam"
         _frame_type : type[ctypes.Structure]   SHM layout, or None for no telemetry
     """
 
@@ -69,6 +69,9 @@ class AudioProcessClient:
         self._proc: subprocess.Popen[bytes] | None = None
         self._shm: SharedMemory | None = None
         self._frame: ctypes.Structure | None = None
+
+    def _command(self) -> list[str]:
+        return [sys.executable, "-m", self._module]
 
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
@@ -83,11 +86,11 @@ class AudioProcessClient:
         env = os.environ.copy()
         existing = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = (_SRC_ROOT + ":" + existing) if existing else _SRC_ROOT
-        self._proc = subprocess.Popen(
-            [sys.executable, "-m", self._module, *args],
-            stdin=subprocess.PIPE,
-            env=env,
-        )
+        try:
+            self._proc = subprocess.Popen([*self._command(), *args], stdin=subprocess.PIPE, env=env)
+        except OSError:
+            self._release_shm()
+            raise
 
     def _terminate(self, timeout: float = 3.0) -> int | None:
         """Send stop, wait, escalate to SIGTERM then SIGKILL. Returns exit code."""
@@ -116,6 +119,10 @@ class AudioProcessClient:
                 proc.wait()
         rc = proc.returncode
         self._proc = None
+        self._release_shm()
+        return rc
+
+    def _release_shm(self) -> None:
         self._frame = None
         if self._shm is not None:
             try:
@@ -124,7 +131,6 @@ class AudioProcessClient:
             except Exception:
                 pass
             self._shm = None
-        return rc
 
     def poll(self) -> int | None:
         """Return subprocess exit code, or None if still running."""

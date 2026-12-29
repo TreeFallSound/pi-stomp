@@ -331,6 +331,15 @@ class AsyncWebSocketBridge:
         self._worker.notify()
         return True
 
+    def send_path_property(self, instance_id: str, property_uri: str, path: str) -> bool:
+        """Queue an LV2 Path property update. The path is the frame remainder:
+        spaces, unicode and literal percent signs are preserved verbatim."""
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait(f"patch_set /graph/{instance_id} {property_uri} p {path}")
+        self._worker.notify()
+        return True
+
     def get_received_messages(self) -> list:
         """Drain all pending inbound messages (non-blocking). Called from main thread."""
         messages = []
@@ -340,9 +349,6 @@ class AsyncWebSocketBridge:
         except queue.Empty:
             pass
         return messages
-
-    def get_queue_depth(self) -> int:
-        return self.command_queue.qsize()
 
     def clear_queue(self) -> int:
         """Clear all pending messages from the queue, returning num cleared."""

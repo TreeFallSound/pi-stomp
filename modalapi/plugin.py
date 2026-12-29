@@ -17,25 +17,21 @@
 
 from __future__ import annotations
 
-import json
+import os
 import re
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from common.color import RectBorder
-from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, json_default
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from common.param_source import ParamSink
 from modalapi.plugin_customization import PluginCustomization, PluginExtraData
+from modalapi.user_files import FileProperty, file_properties
 from pistomp.controller import Controller
 
 if TYPE_CHECKING:
     from plugins.base import PluginPanel
-
-Point = tuple[int, int]
-
-# v1 LCDs store (x, y, zone); v2+ LCDs store (xy1, xy2, zone)
-LcdPosition = tuple[int, int, int] | tuple[Point, Point, int]
 
 
 class Plugin:
@@ -60,16 +56,19 @@ class Plugin:
         self.parameters: dict[Symbol, Parameter] = parameters
         self.canvas_x: float = 0.0
         self.canvas_y: float = 0.0
-        self.bypass_indicator_xy: tuple[Point, Point] = ((0, 0), (0, 0))
-        self.lcd_xyz: LcdPosition | None = None
         self.controllers: list[Controller] = []
-        self.category: str | None = category
         self.uri: str | None = uri
         self.pedalboard_snapshot: dict[Symbol, float] = {}
         c: PluginCustomization = customization or PluginCustomization()
+        self.category: str | None = c.category or category
         if extra_data is not None:
             c = replace(c, extra_data=extra_data)
         self.customization: PluginCustomization = c
+        self.file_properties: tuple[FileProperty, ...] = file_properties(info)
+        # Property URI -> path, as mod-ui last reported it, and as the board was saved.
+        self.file_paths: dict[str, str] = {}
+        self.saved_file_paths: dict[str, str] = {}
+        self._file_observers: list[Callable[[], None]] = []
 
     @property
     def extra_data(self) -> PluginExtraData | None:
@@ -155,5 +154,34 @@ class Plugin:
 
         return _unsub
 
-    def to_json(self) -> str:
-        return json.dumps(self, default=json_default, sort_keys=True, indent=4)
+    def restore_saved_files(self, paths: dict[str, str]) -> None:
+        """Seed the paths a saved board holds. One it leaves out is not necessarily
+        empty: some plugins save their files in a form only they can read."""
+        self.file_paths = dict(paths)
+        self.saved_file_paths = dict(paths)
+
+    def reconcile_file_path(self, uri: str, path: str) -> None:
+        """Adopt mod-ui's path. The first one heard counts as saved when the board had none."""
+        # Plugins spell "no file" their own way; Ratatouille reports "None".
+        if not os.path.isabs(path):
+            path = ""
+        self.saved_file_paths.setdefault(uri, path)
+        self.set_file_path(uri, path)
+
+    def set_file_path(self, uri: str, path: str) -> None:
+        """Record a path, and notify observers if it changed."""
+        previous = self.file_paths.get(uri, "")
+        self.saved_file_paths.setdefault(uri, previous)
+        self.file_paths[uri] = path
+        if path != previous:
+            for cb in list(self._file_observers):
+                cb()
+
+    def subscribe_files(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._file_observers.append(cb)
+
+        def _unsub() -> None:
+            if cb in self._file_observers:
+                self._file_observers.remove(cb)
+
+        return _unsub

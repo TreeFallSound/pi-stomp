@@ -331,9 +331,6 @@ class TextWidget(Widget):
         self._clear_text_cache()
         self.refresh()
 
-    def set_edit_message(self, message):
-        self.edit_message = message
-
     def set_font(self, font):
         self.font = font
         self.text_size_valid = False
@@ -491,6 +488,7 @@ class PluginTile(TextWidget):
         self,
         *,
         plugin: "Plugin",
+        text_fn: Callable[[], tuple[str, str]],
         border: RectBorder | None = None,
         backdrop: tuple[int, int, int] = (0, 0, 0),
         foreground: tuple[int, int, int] = (255, 255, 255),
@@ -501,8 +499,11 @@ class PluginTile(TextWidget):
         self._foreground = foreground
         self._plugin: "Plugin" = plugin
         self._bypass_unsub: Callable[[], None] | None = None
-        super().__init__(object=plugin, **kwargs)
+        self._text_fn = text_fn
+        text, subtitle = text_fn()
+        super().__init__(object=plugin, text=text, subtitle=subtitle, **kwargs)
         self._apply_bypass_colors()
+        self._files_unsub: Callable[[], None] = plugin.subscribe_files(self._on_files_changed)
         bp = plugin.parameters.get(BYPASS_SYMBOL)
         if bp is not None:
             self._bypass_unsub = bp.subscribe(self._on_bypass_changed)
@@ -525,7 +526,13 @@ class PluginTile(TextWidget):
         self._apply_bypass_colors()
         self.refresh()
 
+    def _on_files_changed(self) -> None:
+        """A plugin can be named after the file it has loaded."""
+        text, self.subtitle = self._text_fn()
+        self.set_text(text)
+
     def destroy(self) -> None:
+        self._files_unsub()
         if self._bypass_unsub is not None:
             self._bypass_unsub()
             self._bypass_unsub = None

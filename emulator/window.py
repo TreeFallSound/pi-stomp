@@ -115,6 +115,7 @@ class EmulatorWindow:
     def __init__(self, hardware):
         self.hw = hardware
         self.running = True
+        self._raised = False
 
         lcd_w = hardware.lcd_pygame.width
         lcd_h = hardware.lcd_pygame.height
@@ -133,7 +134,6 @@ class EmulatorWindow:
 
         self.font_sm = _FTFont(_FONT_MONO, 13)
         self.font_med = _FTFont(_FONT_MONO_BOLD, 15)
-        self.font_hdr = _FTFont(_FONT_MONO_BOLD, 14)
 
         self._exp_value = 64  # 0-127 MIDI value for expression pedal
         self._exp_dragging = False
@@ -230,6 +230,10 @@ class EmulatorWindow:
 
             if event.type == pygame.MOUSEMOTION and self._exp_dragging:
                 self._update_exp_from_mouse(event.pos[0])
+
+        if not self._raised:
+            self._raised = True
+            pygame.Window.from_display_module().focus()
 
     def render(self):
         self.screen.fill(BG)

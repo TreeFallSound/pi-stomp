@@ -105,6 +105,8 @@ from modalapi.pedalboard_monitor import FileChangeMonitor, read_pedalboard_bundl
 import pistomp.config as config
 from pistomp.analogmidicontrol import AnalogMidiControl
 from pistomp.controller import ControlType, Controller
+from modalapi.file_loads import FileLoads
+from modalapi.user_files import FileProperty, OnListed, UserFileLister
 from modalapi.version_check import DpkgDriftCheck
 
 from pistomp.controller_manager import ControllerManager
@@ -123,9 +125,8 @@ from pistomp.input.event import (
     SwitchEvent,
     SwitchEventKind,
 )
-from pistomp.tuner import TunerPanel, TunerSourceFactory
-from pistomp.tuner.client import TunerClient
-from pistomp.tuner.engine import TunerBackend, TunerEngine
+from pistomp.tuner import TunerBackend, TunerClient, TunerPanel
+from pistomp.inputmeter.client import InputMeterClient
 from pistomp.metronome.service import Metronome
 from rtmidi.midiconstants import CONTROL_CHANGE
 from pathlib import Path
@@ -183,7 +184,6 @@ class Modhandler(Handler):
         self._current: Current | None = None
         self._lcd: Lcd | None = None
         self._hardware: Hardware | None = None
-        self.volume_parameter = None
 
         # Stores snapshot index from loading_end until pedalboard change is detected
         self.next_pedalboard_preset_index = None
@@ -192,7 +192,7 @@ class Modhandler(Handler):
         # instance_id.  Applied after the new board loads when the dump and the
         # last.json reload land in the same poll tick.
         self._pending_dump_bypass: dict[str, bool] = {}
-        self._pending_dump_patch: dict[tuple[str, str], str] = {}
+        self._pending_dump_patch: dict[tuple[str, str], PatchSetMessage] = {}
 
         # Backup
         self.backup_file = "pistomp_backup.zip"
@@ -209,10 +209,11 @@ class Modhandler(Handler):
 
         # Clock source (Ableton Link / MIDI slave / Internal). mod-ui is the
         # single writer; this field is only updated from the transport echo
-        # (and the optimistic mirror in set_sync_mode). See ableton-link.md.
+        # (and the optimistic mirror in set_sync_mode).
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
+        self._user_files = UserFileLister(self.root_uri)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
         self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
@@ -221,6 +222,7 @@ class Modhandler(Handler):
 
         # WebSocket bridge for MOD-UI communication
         self.ws_bridge = AsyncWebSocketBridge(ws_url="ws://localhost:80/websocket")
+        self._file_loads = FileLoads(self.ws_bridge)
         self.ws_bridge.start()
         logging.info("WebSocket bridge started")
 
@@ -228,11 +230,11 @@ class Modhandler(Handler):
         self._is_pedalboard_loading = False
 
         # Tuner state
-        self._tuner_source_factory: TunerSourceFactory | None = None
-        self._tuner_source_spec: str = "jack"
+        self._tuner_backend_factory: Callable[[int], TunerBackend] = self._jack_tuner
         self._tuner_muted: bool = False
 
         self.metronome = Metronome(self.settings, on_change=self._on_metronome_change)
+        self._input_meter: InputMeterClient | None = None
 
         # Callback function map.  Key is the user specified name, value is function from this handler
         # Used for calling handler callbacks pointed to by names which may be user set in the config file
@@ -272,6 +274,9 @@ class Modhandler(Handler):
             self._hardware.cleanup()
         self.external_midi.close()
         self.metronome.stop()
+        if self._input_meter is not None:
+            self._input_meter.stop()
+            self._input_meter = None
         self.ws_bridge.stop()
         logging.info("WebSocket bridge stopped")
         self.ethernet_manager.shutdown()
@@ -330,7 +335,6 @@ class Modhandler(Handler):
             volume_param = Parameter(info, value, None)
             volume_param.unit_symbol = "dB"
             enc.bind_to_parameter(volume_param)
-            self.volume_parameter = volume_param
             logging.info(f"Bound volume encoder to audio parameter: {volume_param.name}")
             break
 
@@ -340,7 +344,7 @@ class Modhandler(Handler):
         """Default sink. The LCD gets first crack (panels can intercept);
         blend mode gets second crack (resolved against the effective table, so
         a co-located pedalboard MIDI binding is shadowed visibly rather than
-        silently starved — R3 §7d); if neither consumes, dispatch by event type.
+        silently starved); if neither consumes, dispatch by event type.
         Returns True if handled."""
         if self._lcd is not None and self._lcd.handle(event):
             return True
@@ -563,7 +567,7 @@ class Modhandler(Handler):
                         fs.toggled = new_toggled
                         fs.toggle_relays(new_toggled)
                         fs.set_led(new_toggled)
-                        self.update_lcd_fs(bypass_change=True)
+                        self.update_lcd_fs()
                 case RawMidiCcEffect(channel=ch, cc=cc):
                     key = LongpressCcKey(channel=ch, cc=cc)
                     on = self._longpress_cc_state[key] = not self._longpress_cc_state.get(key, False)
@@ -599,12 +603,34 @@ class Modhandler(Handler):
         assert self._lcd is not None, "LCD has not been initialized"
         return self._lcd
 
-    def open_parameter_dialog(self, parameter: Parameter) -> None:
-        context = EditContext(parameter, self.parameter_ui_value_commit)
+    def open_parameter_dialog(self, parameter: Parameter | EditContext) -> None:
+        context = parameter if isinstance(parameter, EditContext) else EditContext(parameter, self.parameter_ui_value_commit)
         self.lcd.open_parameter_editor(context)
 
     def open_parameter_submenu(self, plugin: Plugin, rows: tuple[tuple[str, Symbol], ...], title: str) -> None:
         self.lcd.draw_symbol_menu(plugin, rows, title)
+
+    def open_file_picker(self, plugin: Plugin, prop: FileProperty) -> None:
+        self.lcd.draw_file_picker(plugin, prop)
+
+    def list_user_files(self, file_types: tuple[str, ...], on_done: OnListed) -> None:
+        self._user_files.request(file_types, on_done)
+
+    def load_plugin_file(self, plugin: Plugin, property_uri: str, path: str) -> bool:
+        if self._is_pedalboard_loading:
+            return False
+        if not self._file_loads.request(plugin, property_uri, path):
+            return False
+        # mod-ui echoes a patch_set to every socket but the sender's.
+        plugin.set_file_path(property_uri, path)
+        return True
+
+    def _report_failed_file_loads(self) -> None:
+        for instance_id, property_uri, path in self._file_loads.poll():
+            plugin = self.current.pedalboard.find_plugin(instance_id)
+            if plugin is not None:
+                plugin.set_file_path(property_uri, "")
+                self.lcd.draw_file_load_error(path)
 
     def open_audio_parameter_dialog(self, parameter: Parameter, commit_callback: Callable[[str, float], None]) -> None:
         context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
@@ -616,8 +642,8 @@ class Modhandler(Handler):
         self.chord_helper.poll()
 
     def poll_indicators(self):
-        if self.hardware:
-            self.hardware.poll_indicators()
+        if self._input_meter is not None:
+            self.hardware.show_input_peaks(self._input_meter.read(), time.monotonic())
 
     def poll_wifi(self):
         self.wifi_manager.poll()
@@ -635,6 +661,7 @@ class Modhandler(Handler):
     def poll_ethernet(self):
         if self._lcd is None:
             return
+        self.ethernet_manager.watch_link(self.lcd.ethernet_menu.showing)
         if self.ethernet_manager.drain_changed():
             # Carrier or service-active flipped: rebuild the wifi root menu so the
             # wired row appears/disappears, and re-render the ethernet sub-screen
@@ -723,21 +750,16 @@ class Modhandler(Handler):
             self.temperature = "unknown"
 
     def poll_lcd_updates(self):
+        self._user_files.poll()
+        self._report_failed_file_loads()
         if self._lcd is not None:
             self._lcd.update_wifi(self.wifi_status)
             self._lcd.poll_updates()
 
     @property
     def lcd_poll_divisor(self) -> int:
-        # Tick the LCD on every 10 ms main-loop pass (~100 fps) while the top
-        # panel wants fast redraws (tuner, NAM capture, plugin panel), so its
-        # coalesced redraws flush promptly. Otherwise fall back to the
-        # SPI-clock-derived divisor computed by the LCD itself.
         if self._lcd is None:
             return 8
-        top = self._lcd.pstack.current
-        if top is not None and top.wants_fast_tick():
-            return 2
         return self._lcd.poll_divisor
 
     def _poll_ws_reconnect(self) -> None:
@@ -802,6 +824,7 @@ class Modhandler(Handler):
         """Handle incoming WebSocket message from MOD-UI."""
         if isinstance(msg, LoadingStartMessage):
             self._is_pedalboard_loading = True
+            self._file_loads.clear()
             self._pending_dump_bypass.clear()
             self._pending_dump_patch.clear()
             cleared = self.ws_bridge.clear_queue()
@@ -814,6 +837,7 @@ class Modhandler(Handler):
             self._is_pedalboard_loading = False
 
         elif isinstance(msg, PedalSnapshotMessage):
+            self._file_loads.drop_queued()
             if self.next_pedalboard_preset_index is not None:
                 # Check if we're still on the same pedalboard (stale flag from previous load)
                 mod_bundle = read_pedalboard_bundle(self.last_json_monitor.path)
@@ -855,11 +879,13 @@ class Modhandler(Handler):
                     None,
                 )
                 if known:
+                    if msg.instance_number is not None:
+                        known.instance_number = msg.instance_number
                     logging.debug(f"WebSocket: Plugin {msg.instance} bypass -> {msg.bypassed}")
                     known.set_bypass(msg.bypassed)
                 elif not self._is_pedalboard_loading:
                     # During a dump every plugin arrives as unknown; suppress
-                    # REST + redraw and let the LILV reload handle them.
+                    # REST + redraw and let the board reload handle them.
                     self._handle_dynamic_plugin_add(msg)
 
         elif isinstance(msg, PluginBypassMessage):
@@ -890,6 +916,8 @@ class Modhandler(Handler):
                         for diff_map in blend.segment_diff_maps:
                             diff_map.pop(iid, None)
                     logging.info(f"WebSocket: Plugin {msg.instance} removed")
+                    self._file_loads.forget(iid)
+                    self.lcd.pstack.dismiss_panels_of(iid)
                     self.bind_current_pedalboard()
                     self.lcd.draw_main_panel()
                 else:
@@ -959,29 +987,34 @@ class Modhandler(Handler):
             self._handle_patch_set(msg)
 
     @staticmethod
-    def _apply_patch(plugin: Plugin, param_uri: str, value: str) -> bool:
-        """Refresh one plugin's extra_data. False if nothing owns this property
-        or the value is unchanged."""
-        extra = patch_extra_data(plugin.uri, param_uri, value)
+    def _apply_patch(plugin: Plugin, msg: PatchSetMessage) -> bool:
+        """Take one property change from mod-ui. True if the main panel must be
+        redrawn; a file path notifies its own observers."""
+        if msg.value_type == "p":
+            plugin.reconcile_file_path(msg.param_uri, msg.value)
+            return False
+        extra = patch_extra_data(plugin.uri, msg.param_uri, msg.value)
         if extra is None or extra == plugin.customization.extra_data:
             return False
         plugin.customization = replace(plugin.customization, extra_data=extra)
         return True
 
     def _handle_patch_set(self, msg: PatchSetMessage) -> None:
-        """A plugin's writable property changed. This is the only source of extra
-        data for a freshly added plugin — it has no effect-N bundle on disk until
-        the board is saved."""
+        """A plugin's writable property changed. For a freshly added plugin this is
+        the only source of them — it has no effect-N bundle on disk until the board
+        is saved."""
+        if msg.value_type == "p" and self._file_loads.on_report(msg.instance, msg.param_uri, msg.value):
+            return
         # Buffer for the connect-dump race, same as bypass: the dump can drain
         # before last.json reload sets current.
-        self._pending_dump_patch[(msg.instance, msg.param_uri)] = msg.value
+        self._pending_dump_patch[(msg.instance, msg.param_uri)] = msg
         if self._current is None:
             return
         plugin = next(
             (p for p in self.current.pedalboard.plugins if p.instance_id == msg.instance),
             None,
         )
-        if plugin is not None and self._apply_patch(plugin, msg.param_uri, msg.value):
+        if plugin is not None and self._apply_patch(plugin, msg):
             self.lcd.draw_main_panel()
 
     def _handle_dynamic_plugin_add(self, msg: AddPluginMessage) -> None:
@@ -989,7 +1022,7 @@ class Modhandler(Handler):
         assert self._current is not None
         info = self.current.pedalboard.get_plugin_data(msg.uri)
         plugin = self.current.pedalboard._build_plugin(
-            msg.instance, msg.uri, msg.x, msg.y, info, self.audiocard.get_sample_rate()
+            msg.instance, msg.uri, msg.x, msg.y, info, self.audiocard.get_sample_rate(), msg.instance_number
         )
         if plugin is None:
             logging.warning(f"Dynamic plugin add: no metadata for URI {msg.uri}, skipping")
@@ -1206,9 +1239,9 @@ class Modhandler(Handler):
         # made current are applied; anything else is dropped with the buffer.
         if self._pending_dump_patch:
             for plugin in pedalboard.plugins:
-                for (instance, param_uri), value in self._pending_dump_patch.items():
-                    if instance == plugin.instance_id:
-                        self._apply_patch(plugin, param_uri, value)
+                for msg in self._pending_dump_patch.values():
+                    if msg.instance == plugin.instance_id:
+                        self._apply_patch(plugin, msg)
             self._pending_dump_patch.clear()
 
         pedalboard_config = config.resolve(self.hardware.default_cfg, pedalboard.bundle)
@@ -1454,7 +1487,6 @@ class Modhandler(Handler):
 
         self.lcd.draw_info_message("Loading...")
         url = self.root_uri + "snapshot/load?id=%d" % index
-        # req.get(self.root_uri + "reset")
         resp = self._rest_get(url)
         if resp is None or resp.status_code != 200:
             logging.error("Bad Rest request: %s" % url)
@@ -1487,7 +1519,7 @@ class Modhandler(Handler):
         if param is not None:
             plugin.toggle_bypass(self._sink_for(param))
 
-    def update_lcd_fs(self, footswitch=None, bypass_change=False):
+    def update_lcd_fs(self, footswitch=None):
         self.lcd.update_footswitch(footswitch)
 
     def get_num_footswitches(self):
@@ -1574,7 +1606,6 @@ class Modhandler(Handler):
             logging.error("Cannot read build file: %s" % self.build_file)
 
         self.eq_status = self.audiocard.get_switch_parameter(self.audiocard.DAC_EQ)
-        self.lcd.update_eq(self.eq_status)
         if self.hardware.relay is not None:
             enabled = not self.hardware.relay.get()
             self.lcd.update_bypass(enabled, enabled)
@@ -1623,16 +1654,12 @@ class Modhandler(Handler):
         os.system("sudo systemctl --no-wall --no-block reboot")
 
     def system_menu_recovery_mode(self, arg):
-        self.lcd.draw_info_message("Entering recovery mode...", refresh=True)
+        self.lcd.draw_final_message("Starting...", title="Recovery")
         logging.info("Entering recovery mode")
         os.system("sudo systemctl --no-block start pistomp-recovery")
 
     def usb_drives(self) -> list[usb.UsbDrive]:
         return usb.discover(self.backup_file)
-
-    @property
-    def usb_backup_available(self) -> bool:
-        return any(d.writable for d in self.usb_drives())
 
     @property
     def usb_restore_available(self) -> bool:
@@ -1822,26 +1849,9 @@ class Modhandler(Handler):
         self.lcd.draw_final_message("Restarting sound engine...")
         os.system("sudo systemctl restart jack")
 
-    def system_disable_eq(self):
-        self.lcd.draw_info_message("Disabling, please wait...")
-        success = self.audiocard.set_switch_parameter(self.audiocard.DAC_EQ, False)
-        if success:
-            self.eq_status = False
         # TODO self.system_info_update_eq()
 
-    def system_enable_eq(self):
-        self.lcd.draw_info_message("Enabling, please wait...")
-        success = self.audiocard.set_switch_parameter(self.audiocard.DAC_EQ, True)
-        if success:
-            self.eq_status = True
         # TODO self.system_info_update_eq()
-
-    def system_toggle_eq(self, arg):
-        to_status = not self.eq_status
-        if to_status:
-            self.system_enable_eq()
-        else:
-            self.system_disable_eq()
 
     def system_toggle_bypass(self, arg=None):
         if self.hardware.relay is not None:
@@ -1863,70 +1873,16 @@ class Modhandler(Handler):
     def change_bypass_preference(self, pref):
         self.settings.set_setting(Token.BYPASS, pref)
 
-    def _create_audio_parameter(self, name, symbol, min_val, max_val):
-        value = self.audiocard.get_volume_parameter(symbol)
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": min_val, "maximum": max_val})
-        param = Parameter(info, value, None)
-        param.unit_symbol = "dB"
-        return param
-
-    def audio_parameter_change(self, direction: int | None, parameter, commit_callback):
-        if parameter is None:
-            return
-        context = EditContext(parameter, lambda p, value: commit_callback(p.symbol, value))
-        d = self.lcd.open_audio_parameter_dialog(context)
-        if d is None or direction is None:
-            return
-        step = (parameter.maximum - parameter.minimum) / 127.0
-        new_value = max(parameter.minimum, min(parameter.maximum, parameter.value + direction * step))
-        commit_callback(parameter.symbol, new_value)
-        d.update_value(new_value)
-
-    def system_menu_input_gain(self, arg):
-        param = self._create_audio_parameter("Input Gain", self.audiocard.CAPTURE_VOLUME, -19.75, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_headphone_volume(self, arg):
-        param = self.volume_parameter
-        if param is None:
-            param = self._create_audio_parameter("Output Volume", self.audiocard.MASTER, -25.75, 6.0)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_vu_calibration(self, arg):
-        value = self.settings.get_setting("analogVU.adc_baseline")
-        self.lcd.draw_vu_calibration_dialog("analogVU.adc_baseline", value, commit_callback=self.settings_file_commit)
-
     def start_audio_services(self) -> None:
         """Start background audio subprocesses. Call once after full handler init."""
         self.metronome.start()
+        if self.hardware.input_leds is not None:
+            self._input_meter = InputMeterClient()
+            self._input_meter.start()
 
     def _on_metronome_change(self) -> None:
         if self._lcd is not None:
             self._lcd.update_audio_midi_tile()
-
-    def settings_file_commit(self, symbol, value):
-        self.settings.set_setting(symbol, value)
-        self.hardware.recalibrateVU_baseline(value)
-
-    def system_menu_eq1_gain(self, arg):
-        param = self._create_audio_parameter("Low Band Gain", self.audiocard.EQ_1, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq2_gain(self, arg):
-        param = self._create_audio_parameter("Low-Mid Band Gain", self.audiocard.EQ_2, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq3_gain(self, arg):
-        param = self._create_audio_parameter("Mid Band Gain", self.audiocard.EQ_3, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq4_gain(self, arg):
-        param = self._create_audio_parameter("High-Mid Band Gain", self.audiocard.EQ_4, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
-
-    def system_menu_eq5_gain(self, arg):
-        param = self._create_audio_parameter("High Band Gain", self.audiocard.EQ_5, -10.50, 12)
-        self.audio_parameter_change(arg, param, self.audio_parameter_commit)
 
     def audio_parameter_commit(self, symbol, value):
         self.audiocard.set_volume_parameter(symbol, value)
@@ -1947,7 +1903,7 @@ class Modhandler(Handler):
     def set_sync_mode(self, mode: SyncMode) -> None:
         """Optimistically switch the clock source; mod-ui's transport echo
         reconciles. POSTed off the UI thread so the 10ms loop never blocks
-        on HTTP (CLAUDE.md trap)."""
+        on HTTP (AGENTS.md)."""
         # Optimistic mirror so the UI updates immediately; if mod-ui rejects
         # the switch the next transport echo reverts this.
         self.sync_mode = mode
@@ -1966,44 +1922,19 @@ class Modhandler(Handler):
         self.hardware.toggle_tap_tempo_enable(self.get_bpm())
         self.lcd.update_footswitches()
 
-    def set_tuner_source_factory(self, factory: TunerSourceFactory) -> None:
-        """Override tuner audio source with an in-process factory (for tests/emulator)."""
-        self._tuner_source_factory = factory
+    def set_tuner_backend_factory(self, factory: Callable[[int], TunerBackend]) -> None:
+        """Replace the JACK tuner, given the input port to listen to (for tests and the emulator)."""
+        self._tuner_backend_factory = factory
 
-    def set_tuner_source_spec(self, spec: str) -> None:
-        """Override the source spec passed to the tuner subprocess (e.g. 'tone:440')."""
-        self._tuner_source_spec = spec
-
-    def _make_tuner_backend_factory(self):
-        """Return a Callable[[int], TunerBackend] appropriate for the current config."""
-        if self._tuner_source_factory is not None:
-            source_factory = self._tuner_source_factory
-
-            def in_process(port: int) -> TunerBackend:
-                source = source_factory(f"system:capture_{port}", name=f"pistomp-tuner-{port}")
-                engine = TunerEngine(source)
-                engine.start()
-                return engine
-
-            return in_process
-
-        spec = self._tuner_source_spec
-
-        def subprocess_backend(port: int) -> TunerBackend:
-            client = TunerClient()
-            client.start(f"system:capture_{port}", spec)
-            return client
-
-        return subprocess_backend
+    @staticmethod
+    def _jack_tuner(port: int) -> TunerBackend:
+        client = TunerClient()
+        client.start(f"system:capture_{port}")
+        return client
 
     @property
     def _tuner_panel(self) -> TunerPanel | None:
         return self.lcd.pstack.find_panel_type(TunerPanel)
-
-    @property
-    def _tuner_engine(self) -> TunerBackend | None:
-        p = self._tuner_panel
-        return p._engine if p is not None else None
 
     def toggle_tuner_enable(self, *argv) -> None:
         if self._tuner_panel is None:
@@ -2013,7 +1944,7 @@ class Modhandler(Handler):
                 self.audiocard.set_output_muted(True)
                 self._tuner_muted = True
             panel = TunerPanel(
-                self._make_tuner_backend_factory(),
+                self._tuner_backend_factory,
                 input_port,
                 on_dismiss=self.toggle_tuner_enable,
                 on_mute_toggle=self._toggle_tuner_mute,

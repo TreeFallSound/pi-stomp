@@ -3,6 +3,10 @@ Real-device loopback tests for external MIDI routing.
 macOS-only for now: virtual ports need CoreMIDI. Linux/CI needs the ALSA sequencer (`sudo modprobe snd-seq-dummy snd-seq`).
 """
 
+import ctypes
+import fcntl
+import functools
+import os
 import sys
 import time
 import uuid
@@ -42,7 +46,6 @@ class _FakeHardware(Hardware):
     def init_footswitches(self): pass
     def init_relays(self): pass
     def cleanup(self): pass
-    def test(self): pass
     def add_encoder(self, id, type, longpress_callback, midi_channel, midi_cc): return None
 
 
@@ -65,7 +68,7 @@ class _LoopbackHandler(Handler):
                 return
         self.hardware.midiout.send_message(cc)
 
-    def update_lcd_fs(self, footswitch=None, bypass_change=False):
+    def update_lcd_fs(self, footswitch=None):
         pass
 
     def get_callback(self, callback_name):
@@ -119,14 +122,42 @@ def _port_is_visible(port_name, timeout=1.0):
         temp = rtmidi.MidiOut()
         ports = temp.get_ports()
         del temp
-        if any(port_name in p for p in ports):
+        if any(p is not None and port_name in p for p in ports):
             return True
         time.sleep(0.01)
     return False
 
 
+@functools.cache
+def _coremidi_accepts_us() -> bool:
+    """Under load, MIDIClientCreate sometimes fails, and keeps failing for that process.
+    rtmidi up to 6.0.0 then aborts Python: it throws from a function declared throw()."""
+    frameworks = "/System/Library/Frameworks"
+    cf = ctypes.CDLL(f"{frameworks}/CoreFoundation.framework/CoreFoundation")
+    midi = ctypes.CDLL(f"{frameworks}/CoreMIDI.framework/CoreMIDI")
+    utf8 = 0x08000100
+    cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+    cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+    midi.MIDIClientCreate.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    client = ctypes.c_uint32()
+    name = cf.CFStringCreateWithCString(None, b"pistomp-tests", utf8)
+    return midi.MIDIClientCreate(name, None, None, ctypes.byref(client)) == 0
+
+
 @pytest.fixture
-def loopback():
+def _coremidi():
+    """One test run at a time: CoreMIDI's port list is system-wide, and get_ports()
+    returns None for a port that another run closes during the call."""
+    # Not $TMPDIR: it can differ between runs.
+    with open(f"/tmp/pistomp-coremidi-{os.getuid()}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not _coremidi_accepts_us():
+            pytest.skip("CoreMIDI refused this process")
+        yield
+
+
+@pytest.fixture
+def loopback(_coremidi):
     """Open a real virtual MIDI-in port; yield (port_name, received_messages).
 
     Each test gets a uniquely-named port so async callbacks can't cross-talk.
@@ -158,7 +189,7 @@ def loopback():
 def _manager_for(port_name):
     """Enabled manager; port_name is the exact ALSA client device name used as the key."""
     mgr = ExternalMidiManager()
-    mgr.update_config({"enabled": True, "send_delay_ms": 0})
+    mgr.set_config({"enabled": True, "send_delay_ms": 0})
     return mgr
 
 
