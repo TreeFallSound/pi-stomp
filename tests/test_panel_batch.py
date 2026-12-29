@@ -45,6 +45,18 @@ def test_selecting_inside_a_batch_does_not_end_it():
     assert box is not None and all(w.box is not None and box.contains(w.box) for w in (first, second, last))
 
 
+def test_a_batch_composes_once(monkeypatch):
+    _, stack, widgets = _mount()
+    composed: list[Box] = []
+    compose = stack._compose
+    monkeypatch.setattr(stack, "_compose", lambda clip: (composed.append(clip), compose(clip)))
+    with stack.batch():
+        for widget in widgets:
+            widget.refresh()
+        assert composed == []
+    assert len(composed) == 1
+
+
 def test_updates_go_straight_out_after_a_batch():
     lcd, stack, (first, *_) = _mount()
     with stack.batch(), stack.batch():

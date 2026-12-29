@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Valve's Character dial label fits in full; Musical Delay pins L/R Cross and Damping as dials.
 - Back, Bypass and Reset stay visible at the bottom of plugin parameter windows while the dials and parameter rows scroll.
 - Turning a knob in a plugin's window is several times quicker to show on a Pi 3: only what moved is redrawn.
+- Bypassing or resetting a plugin from its window, or changing snapshot while the window is open, updates the window in one go, about 40% sooner on a Pi 3.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed

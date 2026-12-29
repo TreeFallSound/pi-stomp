@@ -40,3 +40,28 @@ def test_updates_match_a_full_redraw(v3_system: SystemFixture, fake_lcd) -> None
             widget.refresh()
         before = screen()
         assert before == updated, change
+
+
+def test_bypass_paints_the_button_then_the_rest_at_once(v3_system: SystemFixture, fake_lcd) -> None:
+    window = _open_window(v3_system, _plugin("/u/NAM Models/Root.nam"))
+    v3_system.handler.poll_lcd_updates()
+    pushed = len(fake_lcd.frames)
+    window._on_toggle_bypass()
+    v3_system.handler.poll_lcd_updates()
+    tile, button, rest = fake_lcd.frames[pushed:]
+
+    footer = window.box.y0 + window.content_box.y1
+    above = (0, 0, 320, footer)
+    assert pygame.image.tobytes(button, "RGB") != pygame.image.tobytes(tile, "RGB")
+    assert pygame.image.tobytes(button.subsurface(above), "RGB") == pygame.image.tobytes(tile.subsurface(above), "RGB")
+    assert pygame.image.tobytes(rest, "RGB") != pygame.image.tobytes(button, "RGB")
+
+
+def test_one_edit_is_pushed_before_the_next_tick(v3_system: SystemFixture, fake_lcd) -> None:
+    window = _open_window(v3_system, _plugin("/u/NAM Models/Root.nam"))
+    v3_system.handler.poll_lcd_updates()
+    pushed = len(fake_lcd.frames)
+    window._slot_widgets[0].on_encoder_rotation(3)
+    assert len(fake_lcd.frames) == pushed + 1
+    v3_system.handler.poll_lcd_updates()
+    assert len(fake_lcd.frames) == pushed + 1

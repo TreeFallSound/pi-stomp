@@ -245,16 +245,15 @@ class _ListRow(Widget):
         self._font = font
         self._value_font = value_font
         self._bypassed: bool = False
-        self._shown: float | None = None
-        self.take_change()
-
-    def take_change(self) -> bool:
-        """True once after its value moved."""
         param = self._param()
-        shown = param.value if param is not None else None
-        changed = shown != self._shown
-        self._shown = shown
-        return changed
+        self._value = param.value if param is not None else None
+
+    def sync(self) -> None:
+        param = self._param()
+        value = param.value if param is not None else None
+        if value != self._value:
+            self._value = value
+            self.refresh()
 
     def set_badge_char(self, badge_char: str | None) -> None:
         if badge_char == self._badge_char:
@@ -324,8 +323,7 @@ class _ListRow(Widget):
         if new_val == param.value:
             return False
         self._owner.set_param(self.symbol, new_val)
-        self.take_change()
-        self.refresh()
+        self.sync()
         return True
 
     def _draw_erase(self, ctx) -> None:
@@ -340,11 +338,11 @@ class _ListRow(Widget):
         param = self._param()
 
         # Right block: bar+value for level params, a picked label for enum/toggle.
-        if param is not None and param.value is not None:
+        if param is not None and self._value is not None:
             if self._is_discrete(param):
-                self._draw_label(ctx, param, float(param.value), shade)
+                self._draw_label(ctx, param, float(self._value), shade)
             else:
-                self._draw_bar(ctx, param, float(param.value), shade)
+                self._draw_bar(ctx, param, float(self._value), shade)
 
         # Left column: the name, then its badge (nudged 1px low) just to its right.
         right_start = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
@@ -431,17 +429,23 @@ class _FileRow(Widget):
         self._pending: UserFile | None = None
         self._pending_since = 0.0
         self._snapshot = owner.handler.current.preset_index
-        self._shown_path = self._loaded_path()
+        self._path = self._loaded_path()
+        self._bypassed = owner.plugin.is_bypassed()
         super().__init__(box=box, parent=parent, action=lambda *_: self._browse())
 
     def _loaded_path(self) -> str:
         return self._owner.plugin.file_paths.get(self.prop.uri, "")
 
-    def take_change(self) -> bool:
-        """True once after the loaded file changed."""
+    def sync(self) -> None:
         path = self._loaded_path()
-        changed, self._shown_path = path != self._shown_path, path
-        return changed
+        if path != self._path:
+            self._path = path
+            self.refresh()
+
+    def set_bypassed(self, bypassed: bool) -> None:
+        if bypassed != self._bypassed:
+            self._bypassed = bypassed
+            self.refresh()
 
     def _browse(self) -> None:
         self.load_pending()
@@ -490,6 +494,7 @@ class _FileRow(Widget):
             return
         if not same_file(file.path, self._loaded_path()):
             self._owner.handler.load_plugin_file(self._owner.plugin, self.prop.uri, file.path)
+        self._path = self._loaded_path()
         self.refresh()
 
     def abandon_pending(self) -> None:
@@ -502,7 +507,7 @@ class _FileRow(Widget):
         ctx.draw_rectangle(ctx.bounds, fill=self.bkgnd_color)
 
     def _draw(self, ctx) -> None:
-        shade = INACTIVE_SHADE if self._owner.plugin.is_bypassed() else 1.0
+        shade = INACTIVE_SHADE if self._bypassed else 1.0
         label_w, label_h = get_text_size(self.prop.label, self._font)
         ctx.draw_text(
             (_NAME_MARGIN, (ctx.height - label_h) // 2),
@@ -513,7 +518,7 @@ class _FileRow(Widget):
         if self._pending is not None:
             name, color = self._pending.name, PENDING_COLOR
         else:
-            name, color = os.path.splitext(os.path.basename(self._loaded_path()))[0] or "None", READOUT_COLOR
+            name, color = os.path.splitext(os.path.basename(self._path))[0] or "None", READOUT_COLOR
         room = ctx.width - _NAME_MARGIN - label_w - _FILE_NAME_GAP - _RIGHT_MARGIN
         name = truncate_middle(name, self._value_font, room)
         name_w, _ = get_text_size(name, self._value_font)
@@ -570,7 +575,6 @@ class ParameterWindow(PluginWindow[None]):
     ) -> None:
         self._init_plugin_state(plugin, handler, on_dismiss)
         self._badge_fn = badge_fn
-        self._styled_bypassed: bool | None = None
 
         w, h = self._window_size()
         w = max(w, MIN_CHROME_WIDTH)
@@ -698,24 +702,14 @@ class ParameterWindow(PluginWindow[None]):
     def snapshot_state(self) -> None:
         return None
 
-    def _sync_rows(self) -> None:
-        """Repaint what changed, once: composing the window takes several ticks on a Pi 3."""
-        stale = [row for row in self._list_rows if row.take_change()]
-        if len(stale) == 1:
-            stale[0].refresh()
-        elif stale:
-            self._content.refresh()
-
     def apply_state(self, state: None) -> None:
-        self._sync_rows()
-        for w in self._slot_widgets:
+        for w in (*self._slot_widgets, *self._list_rows, *self._file_rows):
             w.sync()
-        changed_files = [row for row in self._file_rows if row.take_change()]
-        for w in changed_files:
-            w.refresh()
-        if changed_files:
+        if self._file_rows:
             # A plugin can be named after the file it has loaded.
-            self._dialog_decorator().title.set_text(self._title_text())
+            title, text = self._dialog_decorator().title, self._title_text()
+            if title.text != text:
+                title.set_text(text)
 
     def _list_params(self) -> list[tuple[Symbol, Parameter]]:
         """Params not pinned, in LV2 port-index order, excluding :bypass and
@@ -807,7 +801,6 @@ class ParameterWindow(PluginWindow[None]):
         if is_empty:
             _EmptyRow(box=Box.xywh(0, list_y, cb.width, _ROW_H), font=row_font, parent=content_container)
 
-        self._content = content_container
         content_container.refresh()
         self.add_sel_widget(content_container)
 
@@ -828,7 +821,8 @@ class ParameterWindow(PluginWindow[None]):
         self._on_dismiss()
 
     def tick(self) -> None:
-        super().tick()
+        with self._batch():
+            super().tick()
         for row in self._file_rows:
             row.tick()
 
@@ -881,14 +875,7 @@ class ParameterWindow(PluginWindow[None]):
             row.set_badge_char(self._badge_for(row.symbol))
 
     def _refresh_bypass_style(self) -> None:
-        bypassed = self.plugin.is_bypassed()
-        if bypassed == self._styled_bypassed:
-            return
-        self._styled_bypassed = bypassed
         super()._refresh_bypass_style()
-        for w in self._slot_widgets:
+        bypassed = self.plugin.is_bypassed()
+        for w in (*self._slot_widgets, *self._list_rows, *self._file_rows):
             w.set_bypassed(bypassed)
-        for w in self._list_rows:
-            w.set_bypassed(bypassed)
-        for w in self._file_rows:
-            w.refresh()

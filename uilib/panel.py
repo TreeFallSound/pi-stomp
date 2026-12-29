@@ -18,7 +18,7 @@
 from typing import Optional, Tuple
 from typing_extensions import override
 from abc import ABC
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 
 import pygame
 
@@ -118,20 +118,15 @@ class Panel(ContainerWidget, InputSink):
         # Batch the deselect + select so both dirty rects coalesce into a
         # single LCD push, avoiding a two-frame artifact where the deselected
         # widget pops inline before the selected widget's update arrives.
-        # During construction (before the panel is pushed onto a PanelStack)
-        # there is no LCD to push to, so skip batching.
-        stack = self.parent
-        if isinstance(stack, PanelStack):
-            with stack.batch():
-                if self.sel_ref is not None and self.sel_ref is not w:
-                    self.sel_ref.set_selected(False)
-                self.sel_ref = w
-                w.set_selected(True)
-        else:
+        with self._batch():
             if self.sel_ref is not None and self.sel_ref is not w:
                 self.sel_ref.set_selected(False)
             self.sel_ref = w
             w.set_selected(True)
+
+    def _batch(self) -> AbstractContextManager[None]:
+        """The stack's batch, or nothing while the panel is still being built."""
+        return self.parent.batch() if isinstance(self.parent, PanelStack) else nullcontext()
 
     def _notify_detach(self, widget):
         if widget in self.sel_list:
@@ -459,6 +454,7 @@ class PanelStack(ContainerWidget):
         self._pending_lcd_clip: Optional[Box] = None  # None = full screen or nothing pending
         self.capture_callback = None
         self._batch_depth = 0
+        self._batch_clip: Optional[Box] = None
         self._frozen = False
 
     def freeze(self):
@@ -468,20 +464,24 @@ class PanelStack(ContainerWidget):
 
     @contextmanager
     def batch(self):
-        """Suppress inline LCD pushes so multiple dirty rects coalesce into one flush.
+        """Compose and push everything changed inside as one rectangle, on exit.
 
-        During a batch, ``propagate_dirty`` always coalesces into
-        ``_pending_lcd_clip`` instead of pushing small clips inline.
-        On exit, any coalesced dirty region is flushed in a single
-        ``lcd.update()`` call. A nested batch leaves that to the outermost.
+        For many changes at once. Two small changes far apart cost more this way
+        than pushed inline, and nothing shows until the batch ends. A nested
+        batch leaves both to the outermost.
         """
         self._batch_depth += 1
         try:
             yield
         finally:
             self._batch_depth -= 1
-            if self._batch_depth == 0 and self.lcd_needs_update:
-                self._flush_lcd()
+            if self._batch_depth == 0:
+                clip, self._batch_clip = self._batch_clip, None
+                if clip is not None and not self._frozen:
+                    self._compose(clip)
+                    self._coalesce(clip)
+                if self.lcd_needs_update:
+                    self._flush_lcd()
 
     def poll_updates(self):
         if self.lcd_needs_update:
@@ -500,7 +500,7 @@ class PanelStack(ContainerWidget):
         clip = self._pending_lcd_clip
         if clip is None:
             clip = self.box.norm()
-            self.propagate_dirty(clip)
+            self._compose(clip)
         self.lcd.update(self.surface, clip)
         self._pending_lcd_clip = None
         self.lcd_needs_update = False
@@ -516,7 +516,7 @@ class PanelStack(ContainerWidget):
         if self._frozen:
             return
         clip = self.box.norm() if box is None else box
-        self.propagate_dirty(clip)
+        self._compose(clip)
         self.lcd.update(self.surface, clip)
         self._pending_lcd_clip = None
         self.lcd_needs_update = False
@@ -530,11 +530,19 @@ class PanelStack(ContainerWidget):
         ones (the EQ curve) coalesce into _pending_lcd_clip and flush once in
         the poll slot, skipping to the latest state.
         """
-        assert self.surface is not None
         if self._frozen:
             return
-        clip = local_clip
+        if self._batch_depth > 0:
+            self._batch_clip = local_clip if self._batch_clip is None else self._batch_clip.union(local_clip)
+            return
+        self._compose(local_clip)
+        if self.lcd.transfer_ms(local_clip) <= self.INLINE_BUDGET_MS:
+            self.lcd.update(self.surface, local_clip)
+        else:
+            self._coalesce(local_clip)
 
+    def _compose(self, clip: Box) -> None:
+        assert self.surface is not None
         top = self.stack[-1] if self.stack else None
         if top is not None and top.opaque and top.box is not None and top.box.contains(clip):
             # Fast path: opaque fullscreen top panel covers the dirty clip —
@@ -564,10 +572,7 @@ class PanelStack(ContainerWidget):
         if self.capture_callback:
             self.capture_callback(self.surface)
 
-        if self._batch_depth == 0 and self.lcd.transfer_ms(clip) <= self.INLINE_BUDGET_MS:
-            self.lcd.update(self.surface, clip)
-            return
-
+    def _coalesce(self, clip: Box) -> None:
         # Coalesce into the pending push. ``_pending_lcd_clip`` is None only
         # when a full-screen redraw is already pending (from push/pop); in
         # that case, leave it None (full screen ⊇ any clip). Otherwise, union
