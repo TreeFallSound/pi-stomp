@@ -5,6 +5,7 @@ Run with --snapshot-update to accept new baselines.
 
 from unittest.mock import patch, MagicMock
 
+import pygame
 import pytest
 
 from tests.conftest import PROJECT_ROOT
@@ -35,6 +36,7 @@ from uilib.misc import InputEvent
 from modalapi.connections import Connection, Endpoint, EndpointKind
 from modalapi.pedalboard import Pedalboard
 from modalapi.plugin import Plugin
+from modalapi.edited_state import EditedFlags
 from pistomp.current import Current
 
 
@@ -202,6 +204,46 @@ def test_main_panel_snapshot(lcd, snapshot):
     instance, _ = lcd
     setup_main_ui(instance)
     snapshot()
+
+
+def test_edited_mark(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    panel = instance.main_panel
+    mark = instance.w_edited
+    assert mark is not None
+    assert mark not in panel.sel_children()
+
+    instance.draw_edited(EditedFlags(pedalboard=True))
+    snapshot("board")
+    instance.draw_edited(EditedFlags(pedalboard=True, snapshot=True))
+    snapshot("snapshot")
+
+    flat = panel.sel_children()
+    assert flat.index(instance.w_wifi) == flat.index(mark) + 1
+    panel.sel_widget(mark)
+    snapshot("selected")
+
+    instance.draw_edited(EditedFlags())
+    assert panel.sel_ref is instance.w_wifi
+    assert mark not in panel.sel_children()
+    snapshot("clean")
+
+
+def test_the_mark_leaves_the_subtitle_alone(lcd):
+    instance, fake_lcd = lcd
+    setup_main_ui(instance)
+    subtitle = instance.w_subtitle
+    assert subtitle is not None
+    subtitle.set_description("NAM: Neural Amp Modeler")
+
+    def label() -> bytes:
+        fake_lcd.flush()
+        return pygame.image.tobytes(fake_lcd.frames[-1].subsurface((0, 0, 206, 20)), "RGB")
+
+    before = label()
+    instance.draw_edited(EditedFlags(pedalboard=True))
+    assert label() == before
 
 
 def test_analog_assignments_snapshot(lcd, snapshot):
