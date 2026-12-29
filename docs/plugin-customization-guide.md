@@ -93,7 +93,7 @@ class MyPanel(FullscreenPluginPanel[MyState]):  # or PluginWindow[MyState]
 ```
 
 - **Bypass**: toggles `plugin.set_bypass()`, sends WS, refreshes style.
-- **Reset**: restores all non-bypass, non-locked symbols from `plugin.pedalboard_snapshot`.
+- **Reset**: restores all non-bypass, non-locked symbols from `plugin.pedalboard_snapshot`. In the EQ panels, holding it flattens instead (`_on_reset_held`).
 - **Param-send coalescing**: `set_param(symbol, value)` queues a change; `tick()` drains it — rapid encoder spins collapse into one send per symbol. A subclass `tick()` override must call `super().tick()`.
 - **Encoders**: override `declare_bindings()`. The base `on_event` resolves the rows and fires the winner; see `pistomp/input/README.md`.
 

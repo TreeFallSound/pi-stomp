@@ -50,6 +50,9 @@ class CalfEq5Panel(ParametricEqPanel):
     def _output_gain_db(self, port_value: float) -> float:
         return _linear_to_db(port_value)
 
+    def _output_gain_port_value(self, db: float) -> float:
+        return _db_to_linear(db)
+
     def snapshot_state(self) -> EqState:
         params = self.plugin.parameters
 
