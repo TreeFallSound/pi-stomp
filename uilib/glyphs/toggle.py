@@ -18,34 +18,19 @@
 """ToggleGlyph: a filled rounded-rect chip with a single character centered
 inside — the S/M/A-style toggle marker. Like BadgeGlyph, the character is baked
 into the pixels (it can't be tinted at blit time), so the chip is cached per
-(char, size, colors). The letter is rendered supersampled and Lanczos-downscaled
+(char, size, colors). The letter is rendered supersampled and box-downscaled
 so its strokes stay crisp at this radius; the rounded-rect body underneath is
 itself cached by RoundedRectGlyph, so a draw is a single dict lookup."""
 
 from functools import lru_cache
 
 import pygame
-from PIL import Image
 
 from common.color import ColorRGB, RectBorder
 from uilib.config import Config, FontName
 from uilib.glyphs.rounded_rect import RoundedRectGlyph
-from uilib.misc import get_text_size
 from uilib.radius import Radius
-
-# Supersample factor for the text layer only: render the glyph at _SS× size,
-# then downscale, so its edges resolve to sub-pixel accuracy instead of
-# rounding to whole pixels. Cached per chip, so it costs nothing at draw time.
-_SS = 4
-
-
-def _lanczos_downscale(surf: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
-    # pygame.transform has no Lanczos filter — smoothscale/rotozoom are both
-    # box/bilinear and visibly blur glyph strokes at this radius. Route
-    # through Pillow (already a dependency) for a sharper resample.
-    img = Image.frombytes("RGBA", surf.get_size(), pygame.image.tobytes(surf, "RGBA"))
-    img = img.resize(size, Image.Resampling.LANCZOS)
-    return pygame.image.frombytes(img.tobytes(), size, "RGBA")
+from uilib.text_raster import centred_letter
 
 
 @lru_cache(maxsize=64)
@@ -70,21 +55,7 @@ def _toggle_surface(
     font = Config().get_font(font_name)
     if font is None or not char:
         return surf
-    base_size = font.size if isinstance(font.size, (int, float)) else font.size[0]
-    big_size = base_size * _SS
-    tw, th = get_text_size(char, font, size=big_size)
-    asc = int(font.get_sized_ascender(big_size))
-
-    layer = pygame.Surface((width * _SS, height * _SS), pygame.SRCALPHA)
-    prev = font.origin
-    font.origin = True
-    try:
-        x = (width * _SS - tw) // 2
-        y = (height * _SS - th) // 2 + asc
-        font.render_to(layer, (x, y), char, fgcolor=text_color + (255,), size=big_size)  # pyright: ignore[reportCallIssue]
-    finally:
-        font.origin = prev
-    surf.blit(_lanczos_downscale(layer, (width, height)), (0, 0))
+    surf.blit(centred_letter(char, font, (width, height), text_color), (0, 0))
     return surf
 
 

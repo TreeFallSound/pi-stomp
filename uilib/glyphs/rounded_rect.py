@@ -37,6 +37,7 @@ import numpy as np
 import pygame
 
 from common.color import ColorRGB, RectBorder
+from uilib.coverage import ink_alpha
 from uilib.paint import ColorLike
 from uilib.radius import Radius
 
@@ -49,21 +50,18 @@ def _to_rgb(color: ColorLike | None) -> ColorRGB | None:
     return (c.r, c.g, c.b)
 
 
-def _blit_rgb_alpha(surface: pygame.Surface, rgb_arr: np.ndarray, alpha_arr: np.ndarray) -> None:
-    """Composite an (H, W, 3) RGB array and an (H, W) float alpha array onto a SRCALPHA surface.
-
-    ``alpha_arr`` holds float values in [0.0, 1.0]; pygame's
-    ``pixels_alpha`` is uint8, so the float must be scaled by 255 before
-    the assignment — naive ``pa[:] = alpha_arr.T`` truncates every
-    sub-1.0 alpha to 0 and the surface ends up fully transparent.
-    """
+def _blit_rgb_coverage(
+    surface: pygame.Surface, rgb_arr: np.ndarray, coverage: np.ndarray, ground: ColorRGB | None
+) -> None:
+    """Write an (H, W, 3) RGB array and an (H, W) coverage array in [0, 1] into a SRCALPHA surface."""
     pixels = pygame.surfarray.pixels3d(surface)
     pixels[:, :, 0] = rgb_arr[:, :, 0].T
     pixels[:, :, 1] = rgb_arr[:, :, 1].T
     pixels[:, :, 2] = rgb_arr[:, :, 2].T
     del pixels
     pa = pygame.surfarray.pixels_alpha(surface)
-    pa[:] = np.clip(alpha_arr.T * 255.0, 0, 255).astype(np.uint8)
+    alpha = ink_alpha(coverage, rgb_arr, None if ground is None else np.array(ground))
+    pa[:] = alpha.T * 255 + 0.5
     del pa
 
 
@@ -133,6 +131,7 @@ def _render_filled_rounded_rect(
     border_right: ColorRGB | None,
     border_bottom: ColorRGB | None,
     border_left: ColorRGB | None,
+    ground: ColorRGB | None,
 ) -> pygame.Surface:
     """Render fill + border as a single SRCALPHA surface with analytic AA.
 
@@ -295,8 +294,9 @@ def _render_filled_rounded_rect(
                 # fill_alpha (already set, fully opaque inside the rect).
                 fill_rgb_arr = np.array(fill_rgb, dtype=np.float32)
                 coverage = border_weight * inner_aa  # (H, W)
-                blended = border_color * coverage[:, :, None] + fill_rgb_arr * (1.0 - coverage[:, :, None])
-                rgb[on_ring] = blended[on_ring].astype(np.uint8)
+                fill_light = np.square(fill_rgb_arr)
+                blended = np.sqrt(fill_light + (np.square(border_color) - fill_light) * coverage[:, :, None])
+                rgb[on_ring] = (blended[on_ring] + 0.5).astype(np.uint8)
             else:
                 # No fill: ring alpha = border_weight * inner_aa * outer_aa.
                 # Both edges of the ring have AA falloff.
@@ -312,7 +312,7 @@ def _render_filled_rounded_rect(
         alpha[outside] = 0.0
         rgb[outside] = 0
 
-    _blit_rgb_alpha(surf, rgb, alpha)
+    _blit_rgb_coverage(surf, rgb, alpha, ground)
     return surf
 
 
@@ -333,6 +333,7 @@ class RoundedRectGlyph:
         fill: ColorLike | None = None,
         border: RectBorder | None = None,
         border_width: int = 1,
+        ground: ColorLike | None = None,
     ) -> None:
         self._w = int(width)
         self._h = int(height)
@@ -340,6 +341,7 @@ class RoundedRectGlyph:
         self._fill = fill
         self._border = border or RectBorder()
         self._border_width = int(border_width)
+        self._ground = ground
 
     @property
     def width(self) -> int:
@@ -369,14 +371,19 @@ class RoundedRectGlyph:
             _to_rgb(self._border.right),
             _to_rgb(self._border.bottom),
             _to_rgb(self._border.left),
+            _to_rgb(self._ground),
         )
 
 
 @lru_cache(maxsize=256)
-def render_rounded_mask(width: int, height: int, radius: Radius) -> pygame.Surface:
+def render_rounded_mask(width: int, height: int, radius: Radius, content: ColorRGB = (0, 0, 0)) -> pygame.Surface:
     """Analytic-AA white rounded-rect mask for ``BLEND_RGBA_MULT`` corner-cutting.
 
     Multiply into a square fill and the corners go transparent with 1px AA
-    falloff. Cached by ``(width, height, radius)``.
+    falloff for ``content``, the colour being cut.
     """
-    return RoundedRectGlyph(width, height, radius, fill=(255, 255, 255), border=None).render()
+    mask = RoundedRectGlyph(width, height, radius, fill=content, border=None).render().copy()
+    pixels = pygame.surfarray.pixels3d(mask)
+    pixels[:] = 255
+    del pixels  # release the surface lock
+    return mask

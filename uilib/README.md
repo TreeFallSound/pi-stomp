@@ -15,6 +15,21 @@ The context manager `PaintContext.painting(frame)` builds a "sub-context" for dr
 - **Never create a bare `pygame.Surface((w, h))`.** It inherits the display format — opaque RGB when headless (device/tests), ARGB under a real window driver (the cocoa emulator) — and the stray alpha breaks SRCALPHA compositing. Be explicit: `pygame.SRCALPHA` for alpha, or the opaque 32-bit `masks=` construction in `container.py` for a blend destination (bit-identical to the device; `depth=24` differs in AA rounding).
 - **`PanelStack`'s root surface must stay opaque.** `LcdIli9341.update` quantises it to RGB565 with a convert-blit; an `SRCALPHA` source flips SDL to its per-pixel alpha-blending blitter — ~7x slower, on every LCD push. The root is a blend *destination*: it needs 32-bit for blend precision but no dest alpha channel. Panel surfaces (`ShroudedPanel`, `RoundedPanel`) are blit *sources* and do need `RGBA`. Benchmark the pack path with `tools/bench_pack_variants.py`.
 
+## Soft edges
+
+SDL, FreeType and Pillow all mix raw pixel values, but the eye adds up light. Blitted as is, a half-covered white pixel on black gives off about a fifth of full light instead of half, so text looks thin and curves look jagged.
+
+The maths assumes a panel gamma of 2.0. The panels differ, so each board loads its own `LCD_GAMMA` (`pistomp/pistompcore.py`, `pistomp/pistomptre.py`) to bring its LCD there. `lcd-splash` and pistomp-recovery send the same bytes, so change all three together. LCD screenshots and snapshots do not show it.
+
+- Work out how much of each pixel a shape covers, then turn that **coverage** into **alpha** once, where the surface is built and cached, with `uilib/coverage.py`. Blits stay plain SDL blits.
+- White glyph masks hold coverage. `tint_mask` converts them, because the right alpha depends on the colour.
+- Black on anything and any colour on black are exact. For a light rounded rectangle on a coloured ground, pass `ground`.
+- Draw text with `ctx.draw_text`, or `draw_run` on a bare surface, never `font.render_to`: they also place letters to a fraction of a pixel. Measure it with `get_text_size` or `text_extent`. To centre it, use `centred_x`.
+- `uilib/text_raster.py` also makes light text slightly thinner and dark text slightly thicker, because the UI is designed around the weight that raw mixing gave. It takes only pure black as dark, so on a light background draw text in black.
+- Icons are the exception: their coverage is used as alpha unchanged. Colour one with `tint_icon`.
+- Dials and value handles fade over `SOFT_EDGE` px, because thin bright lines look stepped with a 1 px edge. Draw a handle with `paint_circle_handle`.
+- Fades, dimming and colour ramps are not coverage. Leave them as raw values.
+
 ## Virtual painting
 
 A container's surface is usually the same size as its box, but a virtual container can hold a surface taller (or wider) than its viewport. This is currently used for scrollable menus where content might run past the screen extents (we're working with a 320x240 LCD).
@@ -45,7 +60,7 @@ The second method `_invalidate_cache(box)` is called when a widget is attached o
 
 `RoundedPanel` introduces a per-corner alpha mask. For non-virtual panels the mask is multiplied into the cache once, in the `_finalize_cache()` hook called at the end of every rebuild, so the panel blits out as plain pixels from then on. Virtual panels can't pre-multiply, because the mask applies to different parts of the backing surface (via the viewport): instead, they apply the mask per-blit against a temporary copy of the viewport slice. 
 
-Subclasses define their shape by overriding `_build_shape_mask()`.
+Subclasses define their shape by overriding `_shape_mask()`. The mask is applied only to the pixels just repainted: applying it twice to the same corner would erode it.
 
 ## Badges
 

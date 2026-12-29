@@ -157,7 +157,7 @@ class ContainerWidget(Widget):
             self._draw_outline(ctx)
             self._draw_selection(ctx)
             self._draw_badge(ctx)
-            self._finalize_cache()
+            self._finalize_cache(local_frame)
             self._dirty_region = None
             if self.visible and self.parent is not None:
                 self.propagate_dirty(viewport)
@@ -174,7 +174,7 @@ class ContainerWidget(Widget):
             self._draw_outline(ctx)
             self._draw_selection(ctx)
             self._draw_badge(ctx)
-            self._finalize_cache()
+            self._finalize_cache(local_clip)
             self._dirty_region = None
             if self.visible and self.parent is not None:
                 self.propagate_dirty(local_clip)
@@ -189,10 +189,11 @@ class ContainerWidget(Widget):
         self._invalidate_cache(box)
         self.propagate_dirty(box)
 
-    def _finalize_cache(self) -> None:
-        """Hook called after the backing surface is rebuilt. Subclasses can
-        apply composite effects (e.g. corner masking) so steady-state blits
-        out of this container are plain. Default: no-op."""
+    def _finalize_cache(self, repainted: Box) -> None:
+        """Hook called after part of the backing surface is repainted. Subclasses
+        can apply composite effects (e.g. corner masking) so steady-state blits
+        out of this container are plain. Pixels outside ``repainted`` already
+        carry the effect. Default: no-op."""
         pass
 
     def do_draw(self, ctx: PaintContext, frame: Box):
@@ -224,7 +225,7 @@ class ContainerWidget(Widget):
                     self._draw_outline(full_ctx)
                     self._draw_selection(full_ctx)
                     self._draw_badge(full_ctx)
-                self._finalize_cache()
+                self._finalize_cache(dirty)
                 self._dirty_region = None
 
             dst_topleft = (pframe.x0 + local_clip.x0, pframe.y0 + local_clip.y0)

@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Session recording can be toggled by giving a footswitch `longpress: toggle_recording` (opt-in). Its LED blinks while recording; a short press still runs the switch's normal action. Switching to a pedalboard that removes that footswitch stops the recording.
 
 ### Changed
+- Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
+- Text is smoother and its letters are evenly spaced. Dials, handles and rounded corners are smoother too.
+- Letters have smoother edges, and screens with new text draw faster.
+- Plugin names sit in the middle of their tiles. Many were 1 pixel too far right.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
 - Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
 - Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
@@ -54,6 +58,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Long messages, such as Wi-Fi errors and NAM Capture's missing-file message, are no longer cut off.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
+- A dialog's corners no longer turn jagged as you use it.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.
 - pi-Stomp no longer sometimes crashes into Recovery with "GPIO busy" as it starts. The boot splash was still using the screen.
 - A control added by a plugin update, such as Neural Amp Modeler's Quality, now shows on boards saved before the update.

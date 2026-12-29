@@ -489,6 +489,7 @@ class Widget:
         assert container.surface is not None
         ctx = PaintContext(container.surface, clip, frame=frame)
         self.do_draw(ctx, frame)
+        container._finalize_cache(clip)
         self._painted = True
         self._dirty = False
         container.propagate_dirty(clip)
@@ -558,6 +559,7 @@ class Widget:
                 fill=None,
                 border=RectBorder(top=sel_color, right=sel_color, bottom=sel_color, left=sel_color),
                 border_width=self.sel_width,
+                ground=self.bkgnd_color,
             )
             ctx.paste(glyph.render(), (0, 0))
 

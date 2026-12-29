@@ -53,6 +53,12 @@ def button_top(bottom: int) -> int:
     return bottom - FOOTER_H - FOOTER_GAP
 
 
+def footer_box(width: int, y: int, column: int, columns: int, span: int = 1) -> Box:
+    """A button's box in a footer of equal columns, which line up with any others across ``width``."""
+    cell = Box.xywh(0, y, width, FOOTER_H).column(column, columns, span)
+    return Box(cell.x0 + FOOTER_GAP, cell.y0, cell.x1 - FOOTER_GAP, cell.y1)
+
+
 class FooterRule(Widget):
     def __init__(self, *, width: int, btn_y: int, parent: Widget) -> None:
         super().__init__(box=Box.xywh(RULE_INSET, btn_y - RULE_SPACE, width - 2 * RULE_INSET, 1), parent=parent)
@@ -76,7 +82,6 @@ def build_footer(
     if rule:
         FooterRule(width=width, btn_y=y, parent=parent)
     columns = sum(1 if slot is None else slot.span for slot in slots)
-    col_w = (width - FOOTER_GAP * (columns + 1)) // columns
     font = Config().get_font(font_name)
     _, text_h = get_text_size("Close", font)
     v_margin = max(0, (FOOTER_H - text_h) // 2)
@@ -88,12 +93,7 @@ def build_footer(
             continue
         buttons.append(
             Button(
-                box=Box.xywh(
-                    FOOTER_GAP * (col + 1) + col_w * col,
-                    y,
-                    col_w * slot.span + FOOTER_GAP * (slot.span - 1),
-                    FOOTER_H,
-                ),
+                box=footer_box(width, y, col, columns, slot.span),
                 text=slot.text,
                 font=font,
                 v_margin=v_margin,

@@ -30,19 +30,26 @@ from functools import lru_cache
 import pygame
 
 from common.color import ColorRGB
+from uilib.coverage import coverage_to_alpha
 from uilib.paint import ColorLike, as_color
 
 
 @lru_cache(maxsize=128)
-def _tinted(mask: pygame.Surface, color: ColorRGB) -> pygame.Surface:
+def _tinted(mask: pygame.Surface, color: ColorRGB, correct: bool) -> pygame.Surface:
     tinted = mask.copy()
     color_surf = pygame.Surface(mask.get_size(), pygame.SRCALPHA)
     color_surf.fill(color)
     tinted.blit(color_surf, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-    return tinted
+    return coverage_to_alpha(tinted, ink=color) if correct else tinted
 
 
 def tint_mask(mask: pygame.Surface, color: ColorLike) -> pygame.Surface:
-    """Tint a white alpha-mask glyph into `color` (BLEND_RGBA_MULT on a copy)."""
+    """Tint a white alpha-mask shape into `color` (BLEND_RGBA_MULT on a copy)."""
     c = as_color(color)
-    return _tinted(mask, (c.r, c.g, c.b))
+    return _tinted(mask, (c.r, c.g, c.b), True)
+
+
+def tint_icon(mask: pygame.Surface, color: ColorLike) -> pygame.Surface:
+    """`tint_mask` for an icon: its edges stay as plain as those of the text beside it."""
+    c = as_color(color)
+    return _tinted(mask, (c.r, c.g, c.b), False)
