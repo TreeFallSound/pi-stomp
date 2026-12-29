@@ -88,6 +88,8 @@ Controls that send MIDI:
 
 By default every control emits to the virtual Through port. A control can instead be routed to an external hardware MIDI port — `hardware.external_routing` is the sole routing authority (configured per-pedalboard), consulted by the handler's `_emit_midi()` at dispatch time (`ExternalMidiManager` resolves the rtmidi port). See `modalapi/external_midi.py`.
 
+An externally-routed encoder gets a synthetic parameter whose value is the CC value itself. `midi_range` sets that parameter's extents, and `patch_name` gives it `value_names` from a `.reabank` file in `~/data/patch-names/` (`modalapi/patch_names.py`). A parameter with `value_names` opens a `ValueMenu` instead of the bar. Names never affect what is sent.
+
 ## Configuration Overlay
 
 Two config layers merge at pedalboard load time:

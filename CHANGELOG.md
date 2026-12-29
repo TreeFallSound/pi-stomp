@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Compressor panels now include Attack and Release plus plugin-specific controls such as Mix, Limiter, Gate, Slew, Sidechain, RMS and Stereo Link. The panel shows a live gain-reduction dot and bar on the transfer graph and a pinned GR readout with peak hold.
 - Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
+- An encoder that picks patches on an external MIDI device can show their names. Put a REAPER `.reabank` file in `~/data/patch-names/` and set `patch_name` on the encoder: turning it opens a list of patches, and each click loads the highlighted one.
+- `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
 
 ### Changed
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- An encoder routed to an external MIDI device keeps its position when you learn or clear a MIDI mapping in the web UI. Before, it jumped back to its starting value.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.

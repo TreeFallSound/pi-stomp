@@ -935,7 +935,17 @@ class Lcd:
         if d is not None and d.parent is not None:
             return d
 
-        d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
+        if context.parameter.value_names:
+            d = ValueMenu(
+                context,
+                title=context.parameter.name,
+                width=270,
+                text_halign=TextHAlign.LEFT,
+                max_height=200,
+                auto_destroy=True,
+            )
+        else:
+            d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
         return d

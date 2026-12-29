@@ -112,6 +112,25 @@ EncoderMidiChannel = Annotated[
     ),
 ]
 
+EncoderMidiRange = Annotated[
+    tuple[MidiCC, MidiCC] | None | UnsetType,
+    Meta(
+        description=(
+            "Lowest and highest value this encoder can send to its midi_port device; "
+            "the encoder starts at the lowest (default: 0 to 127, starting at 64)"
+        )
+    ),
+]
+
+PatchName = Annotated[
+    Annotated[str, Meta(pattern=r"^[^/]+$")] | None | UnsetType,
+    Meta(
+        description=(
+            "A .reabank file in ~/data/patch-names that names the values this encoder sends to its midi_port device"
+        )
+    ),
+]
+
 NoneToken = Literal["None"]
 Step = Literal["UP", "DOWN"]
 BypassMode = Literal["LEFT", "RIGHT", "LEFT_RIGHT"]
@@ -180,11 +199,17 @@ class EncoderEntry(Struct, frozen=True, forbid_unknown_fields=True):
     midi_CC: MidiCC | NoneToken | None | UnsetType = UNSET
     midi_channel: EncoderMidiChannel = UNSET
     midi_port: EncoderMidiPort = UNSET
+    midi_range: EncoderMidiRange = UNSET
+    patch_name: PatchName = UNSET
     longpress: str | None | UnsetType = UNSET
     disable: bool | None | UnsetType = UNSET
 
     def __post_init__(self) -> None:
         _check_routing(self.midi_port, self.midi_channel)
+        if self.midi_range is not UNSET and self.midi_range is not None:
+            low, high = self.midi_range
+            if low >= high:
+                raise ValueError("midi_range needs a lowest value below its highest")
 
 
 class AnalogEntry(Struct, frozen=True, forbid_unknown_fields=True):

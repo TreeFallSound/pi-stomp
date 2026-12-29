@@ -83,6 +83,8 @@ hardware:
   #                               Falls back to the virtual port only if the device is unavailable; must be the device name (e.g. 'Source Audio C4 Synth')
   # midi_channel: <integer>       Override MIDI channel for this encoder (0-15); required when midi_port is set,
   #                               since external devices rarely share the hardware default channel
+  # midi_range: [<low>, <high>]   Limit the values sent to midi_port, e.g. [0, 28] (optional, default: 0 to 127)
+  # patch_name: <file.reabank>    Show patch names from this file in ~/data/patch-names (optional); needs midi_port
   # longpress: <callback_name>    The name of a handler method to call when switch is long-pressed (optional)
   #
   encoders:
