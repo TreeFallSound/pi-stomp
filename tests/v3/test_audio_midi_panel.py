@@ -168,9 +168,12 @@ class TestEqualizer:
             settings.set_setting.assert_called_with(Token.EQUALIZER_ENABLED, on)
 
     def test_click_opens_the_full_eq_and_leaves_it_off(self, audio_midi_system: SystemFixture, snapshot):
-        self._open_eq(audio_midi_system)
+        panel = self._open_eq(audio_midi_system)
         assert not audio_midi_system.handler.equalizer.enabled
         snapshot("full_eq")
+        panel.sel_widget(panel._btn_reset)
+        audio_midi_system.handler.poll_lcd_updates()
+        snapshot("reset")
 
     def test_edits_reach_the_eq_live_and_never_mod_ui(self, audio_midi_system: SystemFixture, client: MagicMock):
         handler = audio_midi_system.handler
@@ -197,6 +200,13 @@ class TestEqualizer:
         assert isinstance(panel, GlobalEqPanel)
         panel.set_param(Symbol("gain1"), -8.0)
         panel._on_reset()
+        assert gain.value == 4.0
+
+        panel.sel_widget(panel._btn_reset)
+        nav_click(handler, long=True)
+        handler.poll_lcd_updates()
+        assert gain.value == 0.0
+        nav_click(handler)
         assert gain.value == 4.0
 
     def test_the_codecs_own_eq_is_switched_off_once(self, audio_midi_system: SystemFixture):

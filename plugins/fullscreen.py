@@ -29,7 +29,7 @@ from plugins.chrome import build_bottom_row
 from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
 from uilib.box import Box
 from uilib.config import Config
-from uilib.misc import get_text_size
+from uilib.misc import InputEvent, get_text_size
 from uilib.panel import Panel
 
 # ── chrome layout ─────────────────────────────────────────────────────────────
@@ -82,7 +82,7 @@ class FullscreenPluginPanel(PluginPanel[TState]):
             back_label=self._back_label,
             on_back=lambda *_: self._on_dismiss(),
             on_bypass=lambda *_: self._on_toggle_bypass(),
-            on_reset=lambda *_: self._on_reset(),
+            on_reset=lambda event, *_: self._on_reset_event(event),
         )
 
         # Subclass widgets first …
@@ -98,3 +98,12 @@ class FullscreenPluginPanel(PluginPanel[TState]):
         self._badge_bypass()
         self._refresh_bypass_style()
         self._start_observing()
+
+    def _on_reset_event(self, event: InputEvent) -> None:
+        if event == InputEvent.LONG_CLICK:
+            self._on_reset_held()
+        else:
+            self._on_reset()
+
+    def _on_reset_held(self) -> None:
+        self._on_reset()

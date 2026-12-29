@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `midi_range` limits an external-MIDI encoder to part of the device's range, e.g. `[0, 28]`. Set it in a pedalboard's `config.yml` to offer only the patches that suit that board.
 - With no expression pedal configured, a continuous parameter MIDI-learned to CC 11 (e.g. from a Bluetooth EV-1-WL) now shows as the expression pedal in the first control slot, with a live value bar.
 - Session recording can be toggled by giving a footswitch `longpress: toggle_recording` (opt-in). Its LED blinks while recording; a short press still runs the switch's normal action. Switching to a pedalboard that removes that footswitch stops the recording.
+- Hold Reset in an EQ panel to flatten it: every gain goes to 0 dB, and x42-eq's high-pass and low-pass switch off. Frequencies and widths stay. A click still resets to the pedalboard.
 
 ### Changed
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.

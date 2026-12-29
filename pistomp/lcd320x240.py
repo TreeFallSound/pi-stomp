@@ -109,7 +109,7 @@ class Subtitle(TextWidget):
     shrinking label reveals the toolbar icons it had overlapped (via the
     container's redraw_region dirty-rect path)."""
 
-    ANCHOR_X = 4
+    ANCHOR_X = 3
     ANCHOR_Y = 2
     PAD_W = 2
     PAD_H = 2
