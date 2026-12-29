@@ -15,15 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Synthetic `ParamSource` for the Audio & MIDI menu.
-
-The audiocard's levels and global EQ have no backing `Plugin`, so they are
-modelled as reactive `Parameter`s and the menu reuses `PluginPanel` whole.
-Symbols are the ALSA mixer names (`MASTER`, `CAPTURE_VOLUME`, `DAC EQ1`..`DAC EQ5`),
-which is what `audio_parameter_commit` writes; the metronome level is the
-one param that writes elsewhere. Not a `Plugin`: no bypass.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -31,7 +22,6 @@ from typing import TYPE_CHECKING
 
 from common.parameter import TTL_INTEGER, Parameter, PortInfo, Symbol
 from pistomp.metronome.service import LEVEL_RANGE as METRONOME_LEVEL_RANGE
-from plugins.audio_midi.band_spec import BAND_SPECS
 
 if TYPE_CHECKING:
     from pistomp.audiocard import Audiocard
@@ -44,7 +34,6 @@ INSTANCE_ID = "audio_midi"
 # _OUT_VOL_RANGE mirrors modhandler.bind_volume_encoder.
 _IN_GAIN_RANGE = (-19.75, 12.0)
 _OUT_VOL_RANGE = (-25.75, 6.0)
-_EQ_BAND_RANGE = (-10.50, 12.0)
 
 METRONOME_LEVEL = Symbol("metronome_level")
 
@@ -88,7 +77,7 @@ class AudioMidiParamSource:
         self.parameters: dict[Symbol, Parameter] = {}
         self._build()
         self.parameters[METRONOME_LEVEL] = _make_param(
-            "Metronome", METRONOME_LEVEL, metronome_level_db, *METRONOME_LEVEL_RANGE, [TTL_INTEGER]
+            "Click Level", METRONOME_LEVEL, metronome_level_db, *METRONOME_LEVEL_RANGE, [TTL_INTEGER]
         )
 
     def _read(self, symbol: Symbol, lo: float, hi: float) -> float:
@@ -107,13 +96,6 @@ class AudioMidiParamSource:
             self.parameters[Symbol(ac.MASTER)] = _make_param(
                 "Output Volume", Symbol(ac.MASTER), out_vol, *_OUT_VOL_RANGE
             )
-        # 5-band DAC EQ — symbols match the ALSA mixer names (DAC EQ1..5),
-        # which is what GraphicBandSpec.gain_sym carries. Gated on DAC_EQ
-        # being present (IQaudIO Codec only); other cards skip the bands.
-        if ac.DAC_EQ is not None:
-            for band in BAND_SPECS:
-                val = self._read(band.gain_sym, *_EQ_BAND_RANGE)
-                self.parameters[band.gain_sym] = _make_param(band.name, band.gain_sym, val, *_EQ_BAND_RANGE)
 
     def set_param_value(self, symbol: Symbol, value: float) -> None:
         # Commit to the audiocard (the single hardware writer for these),

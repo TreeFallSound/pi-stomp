@@ -53,6 +53,7 @@ class FullscreenPluginPanel(PluginPanel[TState]):
     """
 
     plugin: Plugin  # narrowing: FullscreenPluginPanel is always a Plugin panel
+    _back_label = "Back"
 
     def __init__(
         self,
@@ -78,6 +79,7 @@ class FullscreenPluginPanel(PluginPanel[TState]):
             bottom_y=_BTN_Y,
             font=self._btn_font,
             v_margin=self._btn_v_margin,
+            back_label=self._back_label,
             on_back=lambda *_: self._on_dismiss(),
             on_bypass=lambda *_: self._on_toggle_bypass(),
             on_reset=lambda event, *_: self._on_reset_event(event),

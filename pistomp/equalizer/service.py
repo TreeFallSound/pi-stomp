@@ -20,7 +20,9 @@ from __future__ import annotations
 import logging
 import math
 import subprocess
+import sys
 import threading
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import common.token as Token
@@ -41,7 +43,7 @@ class Equalizer:
     The program moves the connection itself. A worker thread waits for it to exit and repairs the direct connection,
     because a killed program leaves neither.
 
-    ``enabled`` persists on each toggle. ``set_value`` is live only; ``store_values`` persists, because a settings
+    ``enabled`` persists on each change. ``set_value`` is live only; ``store_values`` persists, because a settings
     write per encoder detent would stall the UI loop. If the program dies, ``enabled`` turns off but the setting
     stays, so the next start tries again.
     """
@@ -62,8 +64,16 @@ class Equalizer:
     def enabled(self) -> bool:
         return self._enabled
 
+    @property
+    def values(self) -> dict[str, float]:
+        return dict(self._values)
+
     def start(self) -> None:
-        """Restore the sound, which an earlier run may have left muted, and start the EQ if the player left it on."""
+        """Restore the sound, which an earlier run may have left muted, and start the EQ if the player left it on.
+
+        Exits if the plugin is missing, even with the EQ off, so that turning it on mid-set can't fail."""
+        if not Path(self._bundle, "manifest.ttl").is_file():
+            sys.exit(f"x42-eq is missing from {self._bundle}. To restore it, reset the factory plugins in Recovery.")
         self._wake.set()
         self._worker.start()
 
@@ -77,13 +87,13 @@ class Equalizer:
         self._wake.set()
         self._worker.join(TEARDOWN_JOIN_S)
 
-    def toggle(self) -> None:
+    def set_enabled(self, enabled: bool) -> None:
         with self._lock:
-            self._enabled = not self._enabled
-            if self._client is not None and not self._enabled:
+            self._enabled = enabled
+            if self._client is not None and not enabled:
                 self._client.request_stop()
         self._wake.set()
-        self._settings.set_setting(Token.EQUALIZER_ENABLED, self._enabled)
+        self._settings.set_setting(Token.EQUALIZER_ENABLED, enabled)
 
     def set_value(self, symbol: str, value: float) -> None:
         with self._lock:
@@ -92,7 +102,8 @@ class Equalizer:
                 self._client.set_value(symbol, value)
 
     def store_values(self) -> None:
-        self._settings.set_setting(Token.EQUALIZER_VALUES, dict(self._values))
+        if self._settings.get_setting(Token.EQUALIZER_VALUES) != self._values:
+            self._settings.set_setting(Token.EQUALIZER_VALUES, dict(self._values))
 
     def set_muted(self, muted: bool) -> None:
         with self._lock:

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased]
 ### Added
 - With no expression pedal configured, a continuous parameter MIDI-learned to CC 11 (e.g. from a Bluetooth EV-1-WL) now shows as the expression pedal in the first control slot, with a live value bar.
+- A global parametric EQ in the Audio & MIDI menu: eight bands and an output Gain over everything the pedalboard plays, on every sound card. Click the Equalizer row to shape it, or long-press the row to switch it on or off. Save keeps your settings across boards and restarts. The metronome, Ethernet audio and recordings are not equalized.
+- Start and stop the transport from the Audio & MIDI menu.
 - An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
 - Compressor panels now include Attack and Release plus plugin-specific controls such as Mix, Limiter, Gate, Slew, Sidechain, RMS and Stereo Link. The panel shows a live gain-reduction dot and bar on the transfer graph and a pinned GR readout with peak hold.
 - Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
@@ -23,7 +25,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - About lists each fact on its own row and has room for the long versions of unstable builds.
 - A Back, Save or Discard prompt now appears when you choose another pedalboard from the menu with unsaved edits. For another snapshot, it appears only if you changed a parameter or bypass in the current one. There is no prompt when you use a footswitch.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
-- Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
+- The global EQ replaces the IQaudIO Codec's own five-band EQ, which is switched off once when you update. The new EQ starts flat and off, so if you used the old one your pedal will sound different, and may be louder.
+- The click's volume has its own row in the Audio & MIDI menu, Click Level: click it, or turn Tweak1, whether or not the metronome is on. Long-pressing Metronome no longer resets it.
+- Turning the metronome on also starts the transport, if it is stopped and the clock source is Internal.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
 - Menu headers reserve room for letters like g and y, and leave more space between the title and its control badge.
 - The input LEDs now follow every peak of the audio, so they no longer miss hard pick attacks. Red means the input clipped, and stays on for half a second; yellow means it came within 6 dB of clipping. Green now shows quieter playing, down to -40 dB instead of -34.

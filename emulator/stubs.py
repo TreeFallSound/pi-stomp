@@ -43,7 +43,6 @@ class VirtualAudiocard(Audiocard):
 
     CAPTURE_VOLUME = "capture_volume"
     MASTER = "master_volume"
-    DAC_EQ = "dac_eq"
 
     def __init__(self):
         self._volumes = {}

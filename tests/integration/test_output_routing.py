@@ -96,15 +96,19 @@ def equalizer(pedalboard: None) -> Iterator[Equalizer]:
     equalizer.stop()
 
 
-def _kill(equalizer: Equalizer) -> None:
+def _toggle(equalizer: Equalizer) -> None:
+    equalizer.set_enabled(not equalizer.enabled)
+
+
+def _kill() -> None:
     subprocess.run(["pkill", "-KILL", "-f", program("eq")], check=True)
 
 
 def test_sound_passes_through_the_eq_only_while_it_is_on(equalizer: Equalizer) -> None:
     assert _settles_to(DIRECT)
-    equalizer.toggle()
+    _toggle(equalizer)
     assert _settles_to(EQUALIZED)
-    equalizer.toggle()
+    _toggle(equalizer)
     assert _settles_to(DIRECT)
 
 
@@ -113,7 +117,7 @@ def test_hurried_toggles_end_in_the_last_state(
     equalizer: Equalizer, toggles: int, expected: list[list[str]]
 ) -> None:
     for _ in range(toggles):
-        equalizer.toggle()
+        _toggle(equalizer)
         time.sleep(0.03)
     assert _settles_to(expected)
 
@@ -147,16 +151,17 @@ def test_the_program_hands_the_connection_back_by_itself(
 
 
 def test_a_killed_eq_does_not_silence_the_pedal(equalizer: Equalizer) -> None:
-    equalizer.toggle()
+    _toggle(equalizer)
     assert _settles_to(EQUALIZED)
-    _kill(equalizer)
+    _kill()
     assert _settles_to(DIRECT)
     assert not equalizer.enabled
-    equalizer.toggle()
+    _toggle(equalizer)
     assert _settles_to(EQUALIZED)
 
 
-def test_a_missing_plugin_leaves_the_direct_sound(pedalboard: None, tmp_path: Path) -> None:
+def test_an_unusable_plugin_leaves_the_direct_sound(pedalboard: None, tmp_path: Path) -> None:
+    (tmp_path / "manifest.ttl").touch()
     equalizer = Equalizer(_settings(**{Token.EQUALIZER_ENABLED: True}), str(tmp_path))
     equalizer.start()
     assert _settles_to(DIRECT)
@@ -176,7 +181,7 @@ def test_nothing_plays_while_muted(equalizer: Equalizer, metronome: Metronome) -
     mute.mute()
     assert _settles_to(SILENT)
     metronome.toggle()
-    equalizer.toggle()
+    _toggle(equalizer)
     assert _settles_to(SILENT)
     mute.unmute()
     assert _settles_to(
@@ -184,7 +189,7 @@ def test_nothing_plays_while_muted(equalizer: Equalizer, metronome: Metronome) -
     )
     mute.mute()
     assert _settles_to(SILENT)
-    _kill(equalizer)
+    _kill()
     metronome.toggle()
     assert _settles_to(SILENT)
     mute.unmute()
