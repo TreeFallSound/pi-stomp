@@ -84,13 +84,17 @@ from uilib.menu import row_label
 from pistomp.hardware import Hardware
 import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
+from modalapi.edit_actions import EditActions
+from modalapi.edited_state import EditedFlags
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
     coalesce_param_sets,
     parse_message,
     LoadingEndMessage,
     LoadingStartMessage,
+    PedalboardEditedMessage,
     PedalSnapshotMessage,
+    SnapshotEditedMessage,
     PluginBypassMessage,
     TransportMessage,
     AddPluginMessage,
@@ -183,6 +187,7 @@ class Modhandler(Handler):
         self.bypass_right = False
 
         self._current: Current | None = None
+        self.edited = EditedFlags()
         self._lcd: Lcd | None = None
         self._hardware: Hardware | None = None
 
@@ -214,6 +219,9 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
+        self.edit_actions = EditActions(self.root_uri, self._rest_post)
+        self._rebuild_on_load = False
+        self._revert_snapshot_name: str | None = None
         self._user_files = UserFileLister(self.root_uri)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
@@ -836,6 +844,16 @@ class Modhandler(Handler):
             # Sometimes mod-ui sends us -1 for preset index, but shows 0 anyway ("Default")
             self.next_pedalboard_preset_index = max(0, msg.snapshot_id)
             self._is_pedalboard_loading = False
+            self.edit_actions.title = msg.title or None
+            if self._rebuild_on_load:
+                self._rebuild_on_load = False
+                self.set_current_pedalboard(self.reload_pedalboard(self.current.pedalboard.bundle))
+                self._return_to_reverted_snapshot()
+
+        elif isinstance(msg, (PedalboardEditedMessage, SnapshotEditedMessage)):
+            self.edited = self.edited.after(msg)
+            if self._lcd is not None:
+                self.lcd.draw_edited(self.edited)
 
         elif isinstance(msg, PedalSnapshotMessage):
             self._file_loads.drop_queued()
@@ -1100,6 +1118,8 @@ class Modhandler(Handler):
                 self._handle_blend_mode_snapshot_change(self.next_pedalboard_preset_index)
                 self.next_pedalboard_preset_index = None
                 self.lcd.draw_title()
+            else:
+                self.lcd.draw_info_message("")
 
         # Look for a change in banks file
         if self.banks_monitor.check_for_change():
@@ -1392,6 +1412,11 @@ class Modhandler(Handler):
         resp2 = self._rest_post(uri, data=data)
         if resp2 is None or resp2.status_code != 200:
             logging.error("Bad Rest request: %s %s" % (uri, data))
+            self._rebuild_on_load = False
+            return
+
+        # Same bundle, so last.json names no new board, but our model may hold plugins the file lacks.
+        self._rebuild_on_load = self._current is not None and pedalboard.bundle == self.current.pedalboard.bundle
 
     def pedalboards_in_bank(self) -> list[Pedalboard.Pedalboard] | None:
         """Ordered Pedalboards for the current bank, or None if no bank is set
@@ -1817,17 +1842,25 @@ class Modhandler(Handler):
             self.lcd.draw_message_dialog("No current pedalboard set, cannot save")
             return
 
-        logging.debug("save current")
-        # TODO this works to save the pedalboard values, but just default, not Preset values
-        # Figure out how to save preset (host.py:preset_save_replace)
-        # TODO this also causes a problem if self.current.pedalboard.title != mod-host title
-        # which can happen if the pedalboard is changed via MOD UI, not via hardware
-        url = self.root_uri + "pedalboard/save"
-        resp = self._rest_post(url, data={"asNew": "0", "title": self.current.pedalboard.title})
-        if resp is None or resp.status_code != 200:
-            logging.error("Bad Rest request: %s" % url)
-        else:
-            logging.debug("saved")
+        self.save_edits()
+
+    def save_edits(self, _arg: None = None) -> None:
+        self.edit_actions.save(self.current.pedalboard.title)
+
+    def revert_edits(self, _arg: None = None) -> None:
+        # The reload returns to the snapshot saved as current; the player may be on another.
+        self._revert_snapshot_name = self.current.presets.get(self.current.preset_index)
+        self.pedalboard_change(self.current.pedalboard)
+        if not self._rebuild_on_load:
+            self._revert_snapshot_name = None
+
+    def _return_to_reverted_snapshot(self) -> None:
+        name, self._revert_snapshot_name = self._revert_snapshot_name, None
+        if name is None:
+            return
+        index = next((i for i, n in self.current.presets.items() if n == name), None)
+        if index is not None and index != self.current.preset_index:
+            self.preset_change(index)
 
     def system_menu_update_sample_pedalboards(self):
         logging.debug("update_sample_pedalboards")
