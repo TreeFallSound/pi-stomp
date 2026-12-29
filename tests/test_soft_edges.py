@@ -12,7 +12,9 @@ from uilib.coverage import ink_alpha
 from uilib.footer import footer_box
 from uilib.glyphs import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.arc_ring import ArcRingGlyph
+from uilib.glyphs.bar import paint_bar
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
+from uilib.glyphs.circle_handle import handle_reach, paint_circle_handle
 from uilib.glyphs.tint import tint_mask
 from uilib.glyphs.toggle import ToggleGlyph
 from uilib.misc import TextHAlign
@@ -214,3 +216,24 @@ def test_footer_buttons_line_up_with_the_columns_above(width, columns):
     for i in range(columns):
         button, column = footer_box(width, 0, i, columns), Box(0, 0, width, 10).column(i, columns)
         assert button.x0 + button.x1 == column.x0 + column.x1
+
+
+@pytest.mark.parametrize("radius", [4, 5, 6])
+def test_a_selected_handle_stays_within_its_reach(radius):
+    screen = _opaque((41, 41), BLUE)
+    with PaintContext(screen, Box(0, 0, 41, 41)).painting(Box(0, 0, 41, 41)) as ctx:
+        paint_circle_handle(ctx, 20, 20, WHITE, True, radius=radius)
+    changed = np.flatnonzero((pygame.surfarray.array3d(screen) != BLUE).any(axis=2).any(axis=1))
+    assert (changed[0], changed[-1]) == (20 - handle_reach(radius), 20 + handle_reach(radius))
+
+
+@pytest.mark.parametrize("height", [23, 24])
+def test_a_horizontal_bar_is_centred_like_text(height):
+    screen = _opaque((20, height))
+    with PaintContext(screen, Box(0, 0, 20, height)).painting(Box(0, 0, 20, height)) as ctx:
+        _, y = paint_bar(
+            ctx, box=Box(0, 0, 20, height), orientation="horizontal", frac=1.0,
+            track_color=RED, fill_color=WHITE, thickness=3,
+        )
+    lit = np.flatnonzero(pygame.surfarray.array3d(screen)[5, :, 1])
+    assert (lit[0], y) == ((height - 3) // 2, lit[1])

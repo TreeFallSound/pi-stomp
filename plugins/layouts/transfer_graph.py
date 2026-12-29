@@ -26,7 +26,7 @@ from plugins.layouts.compressor_laws import TransferCurve
 from plugins.layouts.compressor_spec import MAKEUP_COLOR, RATIO_COLOR, THRESH_COLOR, KNEE_COLOR
 from uilib.box import Box
 from uilib.glyphs.circle import CircleGlyph
-from uilib.glyphs.circle_handle import HALO_R, paint_circle_handle
+from uilib.glyphs.circle_handle import handle_reach, paint_circle_handle
 from uilib.glyphs.curve import paint_curve
 from uilib.glyphs.tint import tint_mask
 from uilib.misc import INACTIVE_SHADE, get_text_size, shade_color
@@ -240,7 +240,7 @@ class TransferGraphWidget(Widget):
         bx = self.box
         assert bx is not None
         cx, cy = pos[0], pos[1]
-        r = HALO_R + 1
+        r = handle_reach()
         self.refresh(
             Box(
                 bx.x0 + max(0, cx - r),
