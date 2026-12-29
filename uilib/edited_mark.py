@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This file is part of pi-stomp.
+#
+# pi-stomp is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# pi-stomp is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
+
+from typing_extensions import override
+
+from uilib.glyphs.asterisk import asterisk_glyph
+from uilib.image import ImageWidget
+from uilib.widget import Widget
+
+BOARD_COLOR = (255, 180, 80)
+SNAPSHOT_COLOR = (0, 230, 230)
+
+
+class EditedMark(ImageWidget):
+    def __init__(self, **kwargs):
+        super().__init__(image=asterisk_glyph(BOARD_COLOR), **kwargs)
+        self._color: tuple[int, int, int] | None = None
+
+    @property
+    def lit(self) -> bool:
+        return self._color is not None
+
+    def set_color(self, color: tuple[int, int, int] | None) -> None:
+        """``None`` hides the mark."""
+        if color == self._color:
+            return
+        self._color = color
+        if color is not None:
+            self.image = asterisk_glyph(color)
+        self.refresh()
+
+    @override
+    def sel_children(self) -> list[Widget]:
+        return [self] if self.lit else []
+
+    @override
+    def _draw(self, ctx) -> None:
+        if self.lit:
+            super()._draw(ctx)
