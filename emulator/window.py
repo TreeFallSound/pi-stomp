@@ -231,7 +231,6 @@ class EmulatorWindow:
             if event.type == pygame.MOUSEMOTION and self._exp_dragging:
                 self._update_exp_from_mouse(event.pos[0])
 
-        # macOS leaves an app launched from a terminal behind it, and can ignore a request made before events are polled.
         if not self._raised:
             self._raised = True
             pygame.Window.from_display_module().focus()
