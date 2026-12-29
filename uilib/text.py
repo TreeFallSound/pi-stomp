@@ -356,7 +356,7 @@ class TextWidget(Widget):
         elif self.text_halign == TextHAlign.RIGHT:
             hoffset = hroom - tw
         else:
-            hoffset = centred_x(line, self.font, hroom)
+            hoffset = centred_x(line, self.font, ctx.width, h_margin) - h_margin
         text_x = h_margin + hoffset
         bx = text_x - self.badge_gap - self._badge.width
         by = (ctx.height - self._badge.height) // 2
@@ -408,7 +408,7 @@ class TextWidget(Widget):
             elif self.text_halign == TextHAlign.RIGHT:
                 hoffset = hroom - tw
             else:
-                hoffset = centred_x(line, self.font, hroom)
+                hoffset = centred_x(line, self.font, ctx.width, h_margin) - h_margin
             self._render_line_to(surf, (hoffset, y), line, self.fgnd_color)
             y += line_h
             if y >= vroom:
@@ -715,7 +715,7 @@ class ScrollingText(TextWidget):
             elif self.text_halign == TextHAlign.RIGHT:
                 hoffset = hroom - tw
             else:
-                hoffset = centred_x(self.text, self.font, hroom)
+                hoffset = centred_x(self.text, self.font, ctx.width, h_margin) - h_margin
             src_rect = pygame.Rect(0, 0, min(tw, hroom), th)
             ctx.surface.blit(self.cached_text_image, (h_margin + hoffset + ox, v_margin + oy), src_rect)
         else:

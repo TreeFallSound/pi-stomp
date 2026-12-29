@@ -9,13 +9,16 @@ import pytest
 from uilib.box import Box
 from uilib.config import Config
 from uilib.coverage import ink_alpha
+from uilib.footer import footer_box
 from uilib.glyphs import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.arc_ring import ArcRingGlyph
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
 from uilib.glyphs.toggle import ToggleGlyph
+from uilib.misc import TextHAlign
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
+from uilib.text import Button
 from uilib.text_raster import draw_run, text_extent
 from uilib.widget import Widget
 
@@ -190,3 +193,24 @@ def test_toggle_letter_has_no_specks_around_it():
     extent = text_extent("M", Config().get_font("default"))
     assert lit[-1] - lit[0] + 1 <= math.ceil(extent.right - extent.left) + 1
     assert (np.diff(lit) == 1).all()
+
+
+@pytest.mark.parametrize("outline", [0, 1])
+@pytest.mark.parametrize("text", ["gxcabi", "tubew", "platex", "digital"])
+def test_centred_text_has_equal_gaps(text, outline):
+    font = Config().get_font("footswitch")
+    button = Button(box=Box(0, 0, 74, 28), text=text, font=font, outline=outline, text_halign=TextHAlign.CENTRE)
+    button.selectable = True
+    screen = _opaque((74, 28))
+    with PaintContext(screen, Box(0, 0, 74, 28)).painting(Box(0, 0, 74, 28)) as ctx:
+        button._draw(ctx)
+    light = (pygame.surfarray.array3d(screen)[:, :, 0].max(axis=1) / 255.0) ** 2
+    lit = np.flatnonzero(light > 0.1)
+    assert abs(lit[0] - (73 - lit[-1])) <= 1
+
+
+@pytest.mark.parametrize("width, columns", [(240, 3), (256, 3), (320, 3), (240, 2)])
+def test_footer_buttons_line_up_with_the_columns_above(width, columns):
+    for i in range(columns):
+        button, column = footer_box(width, 0, i, columns), Box(0, 0, width, 10).column(i, columns)
+        assert button.x0 + button.x1 == column.x0 + column.x1
