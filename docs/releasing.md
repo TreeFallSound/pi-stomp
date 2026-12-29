@@ -61,8 +61,8 @@ A pre-release runs the same steps with `cut --pre`, and test devices on `trixie-
 
 If **Publish** fails, `pi-gen-pistomp`'s nightly run publishes instead. That run takes `main` as it is and does not look at CI here. The token **Publish** uses, and how to publish by hand, are in `pi-gen-pistomp/docs/source-repos.md`.
 
-There is no un-merging a release: apt never downgrades. Fix it with a newer version.
+There is no un-merging a release: apt never downgrades. Fix it with a newer version. To ship only the fix, without what is queued on `main`, follow `pi-gen-pistomp/docs/HOTFIX.md`; afterwards `release.py port <ref>` copies the hotfix's changelog entries to `main`.
 
-CI runs `tools/release.py check`: `pyproject.toml`, `uv.lock`, the newest released `CHANGELOG.md` heading and the top `debian/changelog` version must agree (a `~pre` may run ahead), and the release's `X.Y.Z-0` entry must be exactly what `cut` would write.
+CI runs `tools/release.py check`: `pyproject.toml`, `uv.lock`, the newest released `CHANGELOG.md` heading and the top `debian/changelog` version must agree (a `~pre` may run ahead), Debian entries must run newest to oldest, and the release's `X.Y.Z-0` entry must be exactly what `cut` would write.
 
 The other half of the pipeline (suites, snapshots, image channels) is documented in `pi-gen-pistomp/docs/OTA.md`.
