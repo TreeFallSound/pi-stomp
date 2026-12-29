@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
-- Text is smoother and its letters are evenly spaced. Dials, handles, icons and rounded corners are smoother too.
+- Text is smoother and its letters are evenly spaced. Dials, handles and rounded corners are smoother too.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
 - Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
