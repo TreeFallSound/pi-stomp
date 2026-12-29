@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from emulator.stubs import StubJackMute
+from modalapi.jack_mute import JackMute
 from plugins.audio_midi.panel import AudioMidiPanel
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
@@ -23,7 +23,7 @@ def panel(v2_system: SystemFixture) -> AudioMidiPanel:
     ac.get_volume_parameter.return_value = 0.0
     ac.get_sample_rate.return_value = 48000
     handler.audiocard = ac
-    handler.jack_mute = StubJackMute()
+    handler.jack_mute = JackMute()
     handler.eq_status = True
     panel = AudioMidiPanel(handler=handler, on_dismiss=lambda: handler.lcd._dismiss_panel(AudioMidiPanel))
     handler.lcd.pstack.push_panel(panel)

@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - LV2 controls whose bounds are relative to the audio sample rate, such as BLOP Sawtooth and Square frequency, now show and edit their actual range.
 - Dialogs and menus no longer show a stray pixel outside their top corners.
 - Long messages, such as Wi-Fi errors and NAM Capture's missing-file message, are no longer cut off.
+- Restarting pi-Stomp unmutes the output, so a crash can't leave the pedal silent.
 - The DISTRHO, ZamEQ2 and Calf 5-band EQ curves now take the plugin's output gain into account.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.

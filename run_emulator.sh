@@ -45,7 +45,7 @@ EOF
     exit 1
 fi
 
-make -s -C pistomp/native || exit 1
+make -s -C pistomp/native emulator || exit 1
 
 # MOD Desktop runs its own JACK server named "mod-desktop" rather than the
 # system default. JACK2's C library reads JACK_DEFAULT_SERVER automatically,

@@ -27,7 +27,7 @@ def test_starts_with_the_app_only_if_left_on(client: MagicMock, enabled: bool) -
 def test_toggling_starts_and_stops_the_client(client: MagicMock) -> None:
     metronome = _metronome(False)
     metronome.toggle()
-    client.start.assert_called_once_with(-6.0)
+    client.start.assert_called_once_with(-6.0, muted=False)
     client.stop.assert_not_called()
     metronome.toggle()
     client.stop.assert_called_once_with()
@@ -38,4 +38,4 @@ def test_level_changed_while_off_applies_at_the_next_start(client: MagicMock) ->
     metronome.set_level(-12.0)
     client.set_level.assert_not_called()
     metronome.toggle()
-    client.start.assert_called_once_with(-12.0)
+    client.start.assert_called_once_with(-12.0, muted=False)

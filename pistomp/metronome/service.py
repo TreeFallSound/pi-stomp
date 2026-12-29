@@ -46,6 +46,7 @@ class Metronome:
         self._enabled: bool = bool(settings.get_setting(Token.METRONOME_ENABLED))
         lo, hi = LEVEL_RANGE
         self._level_db: float = max(lo, min(hi, float(settings.get_setting(Token.METRONOME_LEVEL) or 0.0)))
+        self._muted = False
         self._client: MetronomeClient | None = None
 
     @property
@@ -62,7 +63,7 @@ class Metronome:
             return
         client = MetronomeClient()
         try:
-            client.start(self._level_db)
+            client.start(self._level_db, muted=self._muted)
         except Exception as e:
             logging.warning("metronome: failed to start: %s", e)
             return
@@ -81,6 +82,11 @@ class Metronome:
             self.stop()
         self._settings.set_setting(Token.METRONOME_ENABLED, self._enabled)
         self._on_change()
+
+    def set_muted(self, muted: bool) -> None:
+        self._muted = muted
+        if self._client is not None:
+            self._client.set_muted(muted)
 
     def set_level(self, level_db: float) -> None:
         self._level_db = level_db

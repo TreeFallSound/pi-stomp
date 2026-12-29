@@ -9,7 +9,7 @@ from typing import Optional
 
 import pytest
 
-from emulator.stubs import StubJackMute
+from modalapi.jack_mute import JackMute
 from modalapi.ethernet import LinkStatus
 from ui.ethernet_menu import EthernetMenu, SPLIT
 from uilib.dialog import MessageDialog
@@ -64,7 +64,7 @@ def ethernet_env(v3_system):
     handler = v3_system.handler
     handler.ethernet_manager.shutdown()
     fake_em = FakeEthernetManager()
-    fake_mute = StubJackMute()
+    fake_mute = JackMute()
     handler.ethernet_manager = fake_em
     handler.jack_mute = fake_mute
     return v3_system.handler._lcd, fake_em, fake_mute

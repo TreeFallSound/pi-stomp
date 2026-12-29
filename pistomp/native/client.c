@@ -82,11 +82,13 @@ void activate(jack_client_t *client)
     }
 }
 
-void connect_ports(jack_client_t *client, const char *from, const char *to)
+bool connect_ports(jack_client_t *client, const char *from, const char *to)
 {
     int error = jack_connect(client, from, to);
-    if (error && error != EEXIST)
-        fprintf(stderr, "%s: cannot connect %s to %s\n", jack_get_client_name(client), from, to);
+    if (!error || error == EEXIST)
+        return true;
+    fprintf(stderr, "%s: cannot connect %s to %s\n", jack_get_client_name(client), from, to);
+    return false;
 }
 
 void wait_for_stop(void)

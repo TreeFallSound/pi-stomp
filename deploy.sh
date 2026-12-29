@@ -31,16 +31,16 @@ echo "==> Deploying to ${TARGET}"
 # The pedal's JACK clients can stay only if they were built from the source we send.
 NATIVE_SUM="$(cat pistomp/native/Makefile pistomp/native/*.[ch] | cksum)"
 NATIVE="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null &&
-    command -v pkg-config >/dev/null && [ -e /usr/include/stdio.h ]; then echo build
+    command -v pkg-config >/dev/null && [ -e /usr/include/stdio.h ] && pkg-config --exists lilv-0 lv2; then echo build
 elif [ -d ${REMOTE_DIR}/pistomp/native/bin ] &&
     [ \"\$(cat ${REMOTE_DIR}/pistomp/native/Makefile ${REMOTE_DIR}/pistomp/native/*.[ch] | cksum)\" = '${NATIVE_SUM}' ]; then echo keep
 else echo install
 fi")"
 if [ "${NATIVE}" = install ]; then
-    echo "==> Installing a C compiler on the device (first deploy only, about 40 MB)"
+    echo "==> Installing the build tools on the device (first deploy only, about 40 MB)"
     if ! ssh "${TARGET}" "sudo apt-get update -qq &&
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make gcc libc6-dev pkg-config"; then
-        echo "ERROR: could not install a C compiler on the device. Is it online?"
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make gcc libc6-dev pkg-config liblilv-dev lv2-dev"; then
+        echo "ERROR: could not install the build tools on the device. Is it online?"
         echo "You can install a .deb of this tree instead. Nothing was deployed."
         exit 1
     fi
