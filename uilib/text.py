@@ -292,6 +292,10 @@ class TextWidget(Widget):
 
         return (h_margin, v_margin)
 
+    def _centred_offset(self, line: str, width: int) -> int:
+        """From the left margin, which has no equal on the right, so centre on the whole widget."""
+        return max(0, centred_x(line, self.font, width) - self._get_margins()[0])
+
     @override
     def _adjust_box(self):
         # Auto-sizing feature
@@ -356,7 +360,7 @@ class TextWidget(Widget):
         elif self.text_halign == TextHAlign.RIGHT:
             hoffset = hroom - tw
         else:
-            hoffset = centred_x(line, self.font, hroom)
+            hoffset = self._centred_offset(line, ctx.width)
         text_x = h_margin + hoffset
         bx = text_x - self.badge_gap - self._badge.width
         by = (ctx.height - self._badge.height) // 2
@@ -408,7 +412,7 @@ class TextWidget(Widget):
             elif self.text_halign == TextHAlign.RIGHT:
                 hoffset = hroom - tw
             else:
-                hoffset = centred_x(line, self.font, hroom)
+                hoffset = self._centred_offset(line, ctx.width)
             self._render_line_to(surf, (hoffset, y), line, self.fgnd_color)
             y += line_h
             if y >= vroom:
@@ -715,7 +719,7 @@ class ScrollingText(TextWidget):
             elif self.text_halign == TextHAlign.RIGHT:
                 hoffset = hroom - tw
             else:
-                hoffset = centred_x(self.text, self.font, hroom)
+                hoffset = self._centred_offset(self.text, ctx.width)
             src_rect = pygame.Rect(0, 0, min(tw, hroom), th)
             ctx.surface.blit(self.cached_text_image, (h_margin + hoffset + ox, v_margin + oy), src_rect)
         else:
