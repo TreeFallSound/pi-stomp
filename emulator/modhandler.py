@@ -30,13 +30,13 @@ from functools import cached_property
 
 import modalapi.pedalboard as Pedalboard
 from modalapi.modhandler import Modhandler
+from modalapi.jack_mute import JackMute
 from modalapi.pedalboard_monitor import FileChangeMonitor
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 import pistomp.settings as Settings
 from emulator.stubs import (
     StubBluetoothManager,
     StubEthernetManager,
-    StubJackMute,
     StubWifiManager,
     VirtualAudiocard,
 )
@@ -68,7 +68,7 @@ class EmulatorModhandler(Modhandler):
         # thread) created by super().__init__() with the always-up stub.
         self.ethernet_manager.shutdown()
         self.ethernet_manager = StubEthernetManager()
-        self.jack_mute = StubJackMute()
+        self.jack_mute = JackMute()
 
         # Replace the :80 bridge created by super().__init__() with the emulator port
         self.ws_bridge.stop()
@@ -92,7 +92,6 @@ class EmulatorModhandler(Modhandler):
         pass
 
     def system_info_load(self):
-        self.eq_status = self.audiocard.get_switch_parameter(self.audiocard.DAC_EQ)
         self.bypass_left = self.audiocard.get_bypass_left()
         self.bypass_right = self.audiocard.get_bypass_right()
         self.lcd.update_bypass(self.bypass_left, self.bypass_right)

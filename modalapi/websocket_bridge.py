@@ -338,6 +338,14 @@ class AsyncWebSocketBridge:
         self._worker.notify()
         return True
 
+    def send_rolling(self, rolling: bool) -> bool:
+        """Queue a transport start or stop. Returns False if there is no connection to send it over."""
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait(f"transport-rolling {int(rolling)}")
+        self._worker.notify()
+        return True
+
     def send_parameter(self, instance_id: str, symbol: Symbol, value: float) -> bool:
         """Queue a parameter update. instance_id should be canonical (no leading slash).
         Returns False if there is no connection to send it over."""

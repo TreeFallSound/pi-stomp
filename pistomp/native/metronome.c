@@ -18,7 +18,7 @@
 
 /* Adds a click to system:playback, in time with the JACK transport.
  *
- * stdin takes one command per line: level DB, stop. */
+ * stdin takes one command per line: level DB, mute, unmute, stop. */
 
 #include "client.h"
 #include "click.h"
@@ -62,10 +62,21 @@ static void set_level(const char *db)
     atomic_store_explicit(&gain, powf(10.0f, strtof(db, NULL) / 20.0f), memory_order_relaxed);
 }
 
+static void set_muted(bool muted)
+{
+    if (muted) {
+        jack_port_disconnect(client, left);
+        jack_port_disconnect(client, right);
+    } else {
+        connect_ports(client, jack_port_name(left), "system:playback_1");
+        connect_ports(client, jack_port_name(right), "system:playback_2");
+    }
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 2)
-        usage("metronome <level_db>");
+    if (argc != 3)
+        usage("metronome <level_db> <mute|unmute>");
     client = open_client("pistomp-metronome", process, NULL);
     left = add_port(client, "out_L", JackPortIsOutput);
     right = add_port(client, "out_R", JackPortIsOutput);
@@ -73,13 +84,14 @@ int main(int argc, char **argv)
         return 1;
     set_level(argv[1]);
     activate(client);
-    connect_ports(client, jack_port_name(left), "system:playback_1");
-    connect_ports(client, jack_port_name(right), "system:playback_2");
+    set_muted(strcmp(argv[2], "mute") == 0);
 
     char line[64];
     while (fgets(line, sizeof line, stdin) && strcmp(line, "stop\n") != 0)
         if (strncmp(line, "level ", 6) == 0)
             set_level(line + 6);
+        else if (strcmp(line, "mute\n") == 0 || strcmp(line, "unmute\n") == 0)
+            set_muted(line[0] == 'm');
     jack_client_close(client);
     return 0;
 }

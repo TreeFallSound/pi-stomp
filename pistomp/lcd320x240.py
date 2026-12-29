@@ -1314,16 +1314,6 @@ class Lcd:
             state = "nominal"
         self.w_eq.replace_img(audio_midi_tile_glyph(state))
 
-    def update_sync_mode(self, mode) -> None:
-        # Repaint hook for the Audio & MIDI panel's Clock Source row. The
-        # open AudioMidiPanel subscribes to the handler's sync_mode; no-op
-        # when that panel isn't on the stack.
-        from plugins.audio_midi.panel import AudioMidiPanel
-
-        panel = self.pstack.find_panel_type(AudioMidiPanel)
-        if panel is not None and isinstance(panel, AudioMidiPanel):
-            panel.on_sync_mode_changed(mode)
-
     def update_bypass(self, bypass_left, bypass_right):
         if self.w_power is None:
             return

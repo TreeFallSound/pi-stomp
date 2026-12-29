@@ -1,13 +1,3 @@
-"""Audio & MIDI menu — snapshot and behaviour tests.
-
-Covers the new ``AudioMidiPanel`` surface:
-EQ curve + IN/OUT arcs + Clock Source/Metronome rows, the declared-bindings
-tweak model, and the ``syncMode`` echo → Clock Source pill repaint.
-
-To regenerate snapshots after intentional UI changes:
-    uv run pytest tests/v3/test_audio_midi_panel.py --snapshot-update
-"""
-
 from __future__ import annotations
 
 from typing import cast
@@ -17,14 +7,17 @@ import pygame
 
 import pytest
 
-from emulator.stubs import StubJackMute
+import common.token as Token
+from common.parameter import Symbol
+from modalapi.jack_mute import JackMute
 from modalapi.sync import SyncMode
 from pistomp.controller import Controller
-from plugins.audio_midi.band_spec import BAND_SPECS
-from plugins.audio_midi.panel import AudioMidiPanel, _BandSelectable
+from plugins.audio_midi.equalizer import GlobalEqPanel
+from plugins.audio_midi.panel import AudioMidiPanel
 from tests.conftest import FakeWebSocketBridge
 from tests.types import SystemFixture
-from tests.v3.nav_helpers import nav_step
+from tests.v3.nav_helpers import nav_click, nav_step
+from uilib.widget import Widget
 
 
 # ---------------------------------------------------------------------------
@@ -51,7 +44,7 @@ def _tweak(system: SystemFixture, id: int, rotations: int) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Audiocard fixture: an IQaudIO Codec-shaped mock with the 5-band DAC EQ
+# Audiocard fixture: an IQaudIO Codec-shaped mock
 # ---------------------------------------------------------------------------
 
 
@@ -66,9 +59,8 @@ def audio_midi_system(v3_system: SystemFixture) -> SystemFixture:
     ac.get_volume_parameter.return_value = 0.0
     ac.get_sample_rate.return_value = 48000
     handler.audiocard = ac
-    handler.jack_mute = StubJackMute()
+    handler.jack_mute = JackMute()
     handler.sync_mode = SyncMode.INTERNAL
-    handler.eq_status = True
     # recalibrateVU_gain is real on Hardware (delegates to indicators); replace
     # the method on the per-test fixture instance so VU-recalibration calls can
     # be spied via mock call_args_list.
@@ -92,41 +84,191 @@ def _open_panel(system: SystemFixture) -> AudioMidiPanel:
 # Snapshots
 # ---------------------------------------------------------------------------
 
+_SHAPE = {"LSgain": -6.0, "gain1": 2.0, "gain3": -2.0, "gain4": 3.0, "HSgain": -2.0}
+
+
+def _shape_eq(system: SystemFixture, **values: float) -> None:
+    for symbol, value in {**_SHAPE, **values}.items():
+        system.handler.equalizer_plugin.set_param_value(Symbol(symbol), value)
+
+
+def _select(system: SystemFixture, row: Widget) -> None:
+    panel = system.handler.lcd.pstack.current
+    assert isinstance(panel, AudioMidiPanel)
+    for _ in range(len(panel.sel_list)):
+        if panel.sel_ref is row:
+            return
+        nav_step(system.handler, 1)
+    raise AssertionError(f"NAV never reached {row}")
+
 
 class TestAudioMidiPanelSnapshot:
-    def test_initial_render(self, audio_midi_system: SystemFixture, snapshot):
-        _open_panel(audio_midi_system)
-        snapshot("initial")
-
-    def test_clock_source_selected(self, audio_midi_system: SystemFixture, snapshot):
-        from tests.v3.nav_helpers import nav_step
-
+    def test_everything_on(self, audio_midi_system: SystemFixture, snapshot):
         handler = audio_midi_system.handler
+        _shape_eq(audio_midi_system)
+        handler.equalizer_plugin.set_bypass(False)
+        handler.equalizer._enabled = True
+        handler.metronome._enabled = True
+        handler.metronome.set_level(-6.0)
+        handler.transport_rolling = True
         _open_panel(audio_midi_system)
-        # NAV down past the 5 EQ bands to Clock Source.
-        for _ in range(6):
-            nav_step(handler, 1)
-            handler.poll_lcd_updates()
-        snapshot("clock_source_selected")
+        snapshot("everything_on")
 
-    def test_eq_switched_off(self, audio_midi_system: SystemFixture, snapshot):
-        """NAV-click the Equalizer row: badge flips to the outline [OFF], the
-        bands dim, and they drop out of the nav cycle (next step is Clock
-        Source, not Low)."""
-        from tests.v3.nav_helpers import nav_click, nav_step
+    def test_everything_off(self, audio_midi_system: SystemFixture, snapshot):
+        _shape_eq(audio_midi_system)
+        panel = _open_panel(audio_midi_system)
+        _select(audio_midi_system, panel._clock_row)
+        audio_midi_system.handler.poll_lcd_updates()
+        snapshot("everything_off")
 
+    @pytest.mark.parametrize("mode", [SyncMode.MIDI_CLOCK_SLAVE, SyncMode.LINK])
+    def test_longest_values(self, audio_midi_system: SystemFixture, snapshot, mode: SyncMode):
         handler = audio_midi_system.handler
-        panel = _open_panel(audio_midi_system)  # opens on the Equalizer row
+        _shape_eq(audio_midi_system, gain=-9.0)
+        handler.equalizer_plugin.set_bypass(False)
+        handler.equalizer._enabled = True
+        handler.metronome._enabled = True
+        handler.metronome.set_level(-30.0)
+        handler.sync_mode = mode
+        panel = _open_panel(audio_midi_system)
+        _select(audio_midi_system, panel._click_level_row)
+        handler.poll_lcd_updates()
+        snapshot(f"longest_{mode.wire}")
+
+
+# ---------------------------------------------------------------------------
+# Equalizer row and the full EQ behind it
+# ---------------------------------------------------------------------------
+
+
+class TestEqualizer:
+    @pytest.fixture
+    def client(self, audio_midi_system: SystemFixture):
+        """A running EQ program."""
+        client = MagicMock()
+        audio_midi_system.handler.equalizer._client = client
+        return client
+
+    def _open_eq(self, system: SystemFixture) -> GlobalEqPanel:
+        _open_panel(system)
+        nav_click(system.handler)
+        system.handler.poll_lcd_updates()
+        panel = system.handler.lcd.pstack.current
+        assert isinstance(panel, GlobalEqPanel)
+        return panel
+
+    def test_long_press_switches_it(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        settings = cast(MagicMock, handler.settings)
+        panel = _open_panel(audio_midi_system)
+        for on in (True, False):
+            nav_click(handler, long=True)
+            assert handler.equalizer.enabled is on
+            assert panel._eq_row._value == ("On" if on else "Off")
+            settings.set_setting.assert_called_with(Token.EQUALIZER_ENABLED, on)
+
+    def test_click_opens_the_full_eq_and_leaves_it_off(self, audio_midi_system: SystemFixture, snapshot):
+        self._open_eq(audio_midi_system)
+        assert not audio_midi_system.handler.equalizer.enabled
+        snapshot("full_eq")
+
+    def test_edits_reach_the_eq_live_and_never_mod_ui(self, audio_midi_system: SystemFixture, client: MagicMock):
+        handler = audio_midi_system.handler
+        self._open_eq(audio_midi_system)
+        nav_step(handler, 2)  # HP, LS, B1
+        _tweak(audio_midi_system, id=1, rotations=4)
+        gain = handler.equalizer_plugin.parameters[Symbol("gain1")].value
+        assert gain > 0
+        client.set_value.assert_called_with("gain1", gain)
+        assert cast(FakeWebSocketBridge, handler.ws_bridge).sent == []
+
+    def test_closing_saves_and_reset_returns_to_the_last_save(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        settings = cast(MagicMock, handler.settings)
+        gain = handler.equalizer_plugin.parameters[Symbol("gain1")]
+        panel = self._open_eq(audio_midi_system)
+        panel.set_param(Symbol("gain1"), 4.0)
+        assert not settings.set_setting.called
+        panel._on_dismiss()
+        settings.set_setting.assert_called_once_with(Token.EQUALIZER_VALUES, {"gain1": 4.0})
+
         nav_click(handler)
-        handler.poll_lcd_updates()
-        assert handler.eq_status is False
-        ac = cast(MagicMock, handler.audiocard)
-        ac.set_switch_parameter.assert_called_once_with("DAC EQ", False)
-        snapshot("eq_off")
+        panel = handler.lcd.pstack.current
+        assert isinstance(panel, GlobalEqPanel)
+        panel.set_param(Symbol("gain1"), -8.0)
+        panel._on_reset()
+        assert gain.value == 4.0
 
-        nav_step(handler, 1)
+    def test_the_codecs_own_eq_is_switched_off_once(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        stored: dict[str, object] = {}
+        settings = cast(MagicMock, handler.settings)
+        settings.get_setting.side_effect = stored.get
+        settings.set_setting.side_effect = stored.__setitem__
+        switch = cast(MagicMock, handler.audiocard).set_switch_parameter
+        switch.return_value = False  # amixer failed, so try again next time
+        handler._retire_codec_eq()
+        switch.return_value = True
+        for _ in range(2):
+            handler._retire_codec_eq()
+        assert switch.call_args_list == [call("DAC EQ", False)] * 2
+
+    def test_the_row_reads_off_when_the_program_dies(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        panel = _open_panel(audio_midi_system)
+        nav_click(handler, long=True)
+        handler.equalizer._enabled = False
         handler.poll_lcd_updates()
-        assert panel.sel_ref is panel._sync_row
+        assert panel._eq_row._value == "Off"
+
+
+# ---------------------------------------------------------------------------
+# Transport
+# ---------------------------------------------------------------------------
+
+
+class TestTransport:
+    def _sent(self, system: SystemFixture) -> list[str]:
+        return cast(FakeWebSocketBridge, system.handler.ws_bridge).sent
+
+    @pytest.mark.parametrize("mode", list(SyncMode))
+    def test_click_starts_and_stops_in_every_clock_mode(self, audio_midi_system: SystemFixture, mode: SyncMode):
+        handler = audio_midi_system.handler
+        handler.sync_mode = mode
+        panel = _open_panel(audio_midi_system)
+        _select(audio_midi_system, panel._transport_row)
+        nav_click(handler)
+        assert panel._transport_row._value == "Playing"  # mod-ui doesn't echo to us
+        nav_click(handler)
+        assert panel._transport_row._value == "Stopped"
+        assert self._sent(audio_midi_system) == ["transport-rolling 1", "transport-rolling 0"]
+
+    def test_stays_put_when_mod_ui_is_unreachable(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        cast(FakeWebSocketBridge, handler.ws_bridge).connected = False
+        handler.set_transport_rolling(True)
+        assert not handler.transport_rolling
+
+    def test_follows_mod_ui_and_other_clocks(self, audio_midi_system: SystemFixture):
+        handler = audio_midi_system.handler
+        panel = _open_panel(audio_midi_system)
+        cast(FakeWebSocketBridge, handler.ws_bridge).inject("transport 1 4.0 120.0 midi_clock_slave")
+        handler.poll_ws_messages()
+        handler.poll_lcd_updates()
+        assert panel._transport_row._value == "Playing"
+        assert panel._clock_row._value == "MIDI Clock"
+
+    @pytest.mark.parametrize("mode", list(SyncMode))
+    def test_metronome_starts_a_stopped_internal_clock(self, audio_midi_system: SystemFixture, mode: SyncMode):
+        handler = audio_midi_system.handler
+        handler.sync_mode = mode
+        toggle = handler.get_callback("toggle_metronome_enable")
+        with patch("pistomp.metronome.service.MetronomeClient"):
+            toggle()
+            assert handler.transport_rolling is (mode is SyncMode.INTERNAL)
+            toggle()
+        # Switching it off leaves the transport alone.
+        assert self._sent(audio_midi_system) == (["transport-rolling 1"] if mode is SyncMode.INTERNAL else [])
 
 
 # ---------------------------------------------------------------------------
@@ -135,52 +277,11 @@ class TestAudioMidiPanelSnapshot:
 
 
 class TestAudioMidiPanelBehaviour:
-    @pytest.mark.parametrize(
-        "rate",
-        [
-            96000,  # datasheet marks the EQ N/A at 88.2/96 kHz
-            RuntimeError("no PCM rate"),  # nothing holds the card open
-        ],
-        ids=["unsupported_rate", "rate_unreadable"],
-    )
-    def test_eq_disabled_when_rate_gives_no_band_table(self, audio_midi_system: SystemFixture, rate):
-        handler = audio_midi_system.handler
-        ac = cast(MagicMock, handler.audiocard)
-        if isinstance(rate, Exception):
-            ac.get_sample_rate.side_effect = rate
-        else:
-            ac.get_sample_rate.return_value = rate
-        handler.eq_status = True  # hardware bit on; the panel must still grey it
-
-        panel = _open_panel(audio_midi_system)
-
-        assert panel.eq_enabled is False
-        assert panel._eq_row is not None  # shown, not hidden
-        assert panel._eq_row not in panel.sel_list
-        assert not any(isinstance(w, _BandSelectable) for w in panel.sel_children())
-        # Display-only: opening the menu must not write the hardware.
-        ac.set_switch_parameter.assert_not_called()
-
-    def test_tweak1_edits_selected_eq_band(self, audio_midi_system: SystemFixture):
-        from tests.v3.nav_helpers import nav_step
-
-        handler = audio_midi_system.handler
-        _open_panel(audio_midi_system)
-        # Initial selection is the Equalizer row; one step forward lands on Low.
-        nav_step(handler, 1)
-        handler.poll_lcd_updates()
-        _tweak(audio_midi_system, id=1, rotations=4)
-        ac = cast(MagicMock, handler.audiocard)
-        calls = [c.args for c in ac.set_volume_parameter.call_args_list]
-        assert any(c[0] == "DAC EQ1" and c[1] > 0 for c in calls), calls
-
     def test_tweak2_edits_input_gain_under_open_dialog(self, audio_midi_system: SystemFixture):
         from pistomp.input.event import EncoderEvent
-        from tests.v3.nav_helpers import nav_click
-
         handler = audio_midi_system.handler
-        _open_panel(audio_midi_system)
-        nav_step(handler, 1)
+        panel = _open_panel(audio_midi_system)
+        _select(audio_midi_system, panel._click_level_row)
         nav_click(handler)
         handler.poll_lcd_updates()
         hw = audio_midi_system.hw
@@ -212,12 +313,13 @@ class TestAudioMidiPanelBehaviour:
 
     def test_sync_mode_echo_repaints_clock_row(self, audio_midi_system: SystemFixture):
         handler = audio_midi_system.handler
-        _open_panel(audio_midi_system)
+        panel = _open_panel(audio_midi_system)
         # Inject a transport echo switching to Link.
         cast(FakeWebSocketBridge, handler.ws_bridge).inject("transport 1 4.0 120.0 link")
         handler.poll_ws_messages()
         handler.poll_lcd_updates()
         assert handler.sync_mode is SyncMode.LINK
+        assert panel._clock_row._value == "Ableton Link"
 
     def test_set_sync_mode_posts_to_modui(self, audio_midi_system: SystemFixture):
         handler = audio_midi_system.handler
@@ -244,24 +346,14 @@ class TestAudioMidiPanelBehaviour:
         assert panel._btn_back is not None
 
 
-# ---------------------------------------------------------------------------
-# Non-IQaudIO cards (no DAC EQ): the EQ is perma-disabled, not a black hole
-# ---------------------------------------------------------------------------
-
 
 class TestAudioMidiPanelMetronome:
-    """Metronome row: click toggles; LONG_CLICK opens the level dialog
-    (see tests/v2); Tweak1 trims the level. The level is sent live and stored on dismiss."""
+    """Tweak1 trims Click Level, on or off. The level is sent live and stored on dismiss."""
 
     @staticmethod
-    def _select_metronome(system: SystemFixture) -> AudioMidiPanel:
-        handler = system.handler
+    def _select_level(system: SystemFixture) -> AudioMidiPanel:
         panel = _open_panel(system)
-        # Equalizer → 5 bands → Clock Source → Metronome.
-        for _ in range(7):
-            nav_step(handler, 1)
-            handler.poll_lcd_updates()
-        assert panel.sel_ref is panel._metronome_row
+        _select(system, panel._click_level_row)
         return panel
 
     @pytest.fixture
@@ -269,21 +361,16 @@ class TestAudioMidiPanelMetronome:
         with patch("pistomp.metronome.service.MetronomeClient") as client_class:
             yield client_class.return_value
 
-    def test_tweak1_trims_level_when_on(self, audio_midi_system: SystemFixture, client: MagicMock, snapshot):
-        from tests.v3.nav_helpers import nav_click
-
+    def test_tweak1_trims_level_when_on(self, audio_midi_system: SystemFixture, client: MagicMock):
         handler = audio_midi_system.handler
-        self._select_metronome(audio_midi_system)
-        nav_click(handler)
-        handler.poll_lcd_updates()
-        assert handler.metronome.enabled
+        handler.metronome.toggle()
+        self._select_level(audio_midi_system)
         _tweak(audio_midi_system, id=1, rotations=-4)
         assert handler.metronome.level_db == -4.0
         client.set_level.assert_called_with(-4.0)
-        snapshot("metronome_level")
 
     def test_tweak1_trims_level_when_off(self, audio_midi_system: SystemFixture, client: MagicMock):
-        self._select_metronome(audio_midi_system)
+        self._select_level(audio_midi_system)
         _tweak(audio_midi_system, id=1, rotations=-4)
         assert not audio_midi_system.handler.metronome.enabled
         assert audio_midi_system.handler.metronome.level_db == -4.0
@@ -297,163 +384,16 @@ class TestAudioMidiPanelMetronome:
         assert Metronome(settings, on_change=lambda: None).level_db == expected
 
     def test_level_stored_on_dismiss(self, audio_midi_system: SystemFixture, client: MagicMock):
-        from common import token as Token
-        from tests.v3.nav_helpers import nav_click
-
         handler = audio_midi_system.handler
         settings = cast(MagicMock, handler.settings)
-        panel = self._select_metronome(audio_midi_system)
-        nav_click(handler)
+        panel = self._select_level(audio_midi_system)
         _tweak(audio_midi_system, id=1, rotations=-4)
         assert call(Token.METRONOME_LEVEL, -4.0) not in settings.set_setting.call_args_list
         panel._on_dismiss()
         settings.set_setting.assert_any_call(Token.METRONOME_LEVEL, -4.0)
 
 
-class TestAudioMidiPanelNoEqHardware:
-    """Cards without ``DAC_EQ`` keep the Equalizer row and the bars visible
-    but inert — [N/A] badge, bars greyed, nothing EQ in the NAV cycle, and
-    no writes to the audiocard."""
-
-    @pytest.fixture
-    def no_eq_system(self, audio_midi_system: SystemFixture) -> SystemFixture:
-        handler = audio_midi_system.handler
-        ac = cast(MagicMock, handler.audiocard)
-        ac.DAC_EQ = None
-        handler.eq_status = True  # stale bit; the panel must still grey the EQ
-        return audio_midi_system
-
-    def test_eq_visible_inert_with_na_badge(self, no_eq_system: SystemFixture):
-        from plugins.audio_midi.panel import _eq_badge
-        from uilib.misc import InputEvent
-
-        handler = no_eq_system.handler
-        panel = _open_panel(no_eq_system)
-
-        assert panel._eq_supported is False
-        assert panel.eq_enabled is False
-        # Shown, not hidden: row and bars exist.
-        assert panel._eq_row is not None
-        assert panel._bar_widget is not None
-        # [N/A] badge, not the toggleable [OFF].
-        assert _eq_badge(True, supported=False)._label == "N/A"
-        # Nothing EQ participates in the nav cycle.
-        assert panel._eq_row not in panel.sel_list
-        assert not any(isinstance(w, _BandSelectable) for w in panel.sel_children())
-        # Bars render greyed-out at their fallback 0 dB.
-        st = panel.snapshot_state().eq
-        assert [b.name for b in BAND_SPECS] == list(st.bands)
-        assert all(p.gain_db == 0.0 for p in st.bands.values())
-        assert panel._bar_widget._enabled is False
-        # Row click is a no-op — no toggle, no hardware write.
-        assert panel._on_eq_row(InputEvent.CLICK) is False
-        ac = cast(MagicMock, handler.audiocard)
-        ac.set_switch_parameter.assert_not_called()
-
-    def test_eq_row_skipped_in_nav_cycle(self, no_eq_system: SystemFixture):
-        panel = _open_panel(no_eq_system)
-        # Initial selection falls through the EQ column to the Input arc.
-        assert panel.sel_ref is panel._in_arc
-
-
-# ---------------------------------------------------------------------------
-# Sagas — AudioCard writes flow through the synthetic source
-#
-# Drives the menu via real handler.handle(EncoderEvent) so the declared-bindings
-# table resolves and fires edit_symbol. With the IQaudIO fixture's
-# audiocard.get_volume_parameter returning 0.0, every synthetic Parameter starts at
-# its quantized-0 step; from there each detent moves one slot along the linear
-# 128-step grid. Targets:
-#   Input gain    (Aux,        -19.75..+12.0 dB): -36 detents → ≈ -9.0 dB
-#   Output volume (Headphone,  -25.75..+6.0  dB): -12 detents → ≈ -3.0 dB
-#   EQ bands      (DAC EQ1..5, -10.5..+12.0  dB) V shape:
-#       EQ1 (Low):    +34 → ≈ +6 dB ;  Mids: -34 → ≈ -6 dB ;
-#       Mid-slopes:   -17 → ≈ -3 dB   ; Shoulder: +34 → ≈ +6 dB
-# ---------------------------------------------------------------------------
-
-
-# Target detent counts from the index that quantizes to 0; computed by hand:
-# steps[i] = min + (i / 127) * range.  The quantizer snaps a start value of 0 to:
-#   Aux       idx 79; Headphone idx 103; DAC EQ* idx 59.
-_TARGET_INPUT_DETENTS = -36
-_TARGET_OUTPUT_DETENTS = -12
-_V_DETENTS = {  # band-name → detents from 0
-    "Low": +34,  # ≈ +5.96 dB
-    "L-Mid": -17,  # ≈ -3.06 dB
-    "Mid": -34,  # ≈ -6.07 dB
-    "H-Mid": -17,  # ≈ -3.06 dB
-    "High": +34,  # ≈ +5.96 dB
-}
-_V_EXPECTED_DB = {  # coarse tolerance used by the assertion (see `assert_also`)
-    "Low": pytest.approx(+6.0, abs=0.5),
-    "L-Mid": pytest.approx(-3.0, abs=0.5),
-    "Mid": pytest.approx(-6.0, abs=0.5),
-    "H-Mid": pytest.approx(-3.0, abs=0.5),
-    "High": pytest.approx(+6.0, abs=0.5),
-}
-_BAND_ALSA_INDEX = {  # name → DAC EQ* symbol string
-    "Low": "DAC EQ1",
-    "L-Mid": "DAC EQ2",
-    "Mid": "DAC EQ3",
-    "H-Mid": "DAC EQ4",
-    "High": "DAC EQ5",
-}
-
-
-def _final_value_for(calls: list[tuple], symbol: str) -> float | None:
-    """Last ``set_volume_parameter`` payload for a given ALSA symbol."""
-    last = None
-    for args in calls:
-        if args and args[0] == symbol:
-            last = args[1]
-    return last
-
-
-class TestAudioMidiPanelSaga:
-    def test_levels_and_v_eq_drives_alsa_writes(self, audio_midi_system: SystemFixture, snapshot):
-        handler = audio_midi_system.handler
-        _open_panel(audio_midi_system)
-        snapshot("opened")
-
-        # Input gain down to ≈ -9 dB. Tweak2 edits in_gain regardless of the
-        # current nav selection (the declared-bindings row names it directly).
-        _tweak(audio_midi_system, id=2, rotations=_TARGET_INPUT_DETENTS)
-        snapshot("gain_set")
-
-        # Output volume down to ≈ -3 dB. Tweak3 (and Vol) edit out_vol.
-        _tweak(audio_midi_system, id=3, rotations=_TARGET_OUTPUT_DETENTS)
-        snapshot("output_set")
-
-        # Shape the 5-band EQ to a V. Tweak1 acts on the *currently selected*
-        # widget's symbol. Initial selection is Input arc, so nav forward 2
-        # step to land on the Low band before tweaking.
-        nav_step(handler, +1)  # Low band
-        handler.poll_lcd_updates()
-        for band in BAND_SPECS:
-            _tweak(audio_midi_system, id=1, rotations=_V_DETENTS[band.name])
-            if band is not BAND_SPECS[-1]:
-                nav_step(handler, +1)
-                handler.poll_lcd_updates()
-        snapshot("v_eq_shape")
-
-        # ── assert the audiocard (ALSA mixer front) got the right writes ──
-        ac = cast(MagicMock, handler.audiocard)
-        calls = [c.args for c in ac.set_volume_parameter.call_args_list]
-        assert _final_value_for(calls, "Aux") == pytest.approx(-9.0, abs=0.5), calls
-        assert _final_value_for(calls, "Headphone") == pytest.approx(-3.0, abs=0.5), calls
-        for name, sym in _BAND_ALSA_INDEX.items():
-            val = _final_value_for(calls, sym)
-            assert val == _V_EXPECTED_DB[name], f"{name} ({sym}) -> {val}"
-
-        # ── input-gain change must also drive VU recalibration ──────────────
-        # The synthetic source fires hardware.recalibrateVU_gain with the new
-        # in_gain (per source.set_param_value). Mic-style controls have their
-        # indicator gain re-cued.
-        recalc = audio_midi_system.hw.recalibrateVU_gain  # type: ignore[attr-defined]
-        recalc_calls = [c.args for c in recalc.call_args_list]  # type: ignore[union-attr]
-        assert recalc_calls, "input gain change should recalibrate VU"
-        assert any(c[0] == pytest.approx(-9.0, abs=0.5) for c in recalc_calls), recalc_calls
-
+class TestAudioMidiPanelMute:
     def test_mute_button_toggles_jack_mute(self, audio_midi_system: SystemFixture):
         """Footer Mute button toggles the shared JackMute via NAV-click.
 
@@ -469,15 +409,7 @@ class TestAudioMidiPanelSaga:
         assert mute_btn.text == "Mute"
         assert mute_btn.bkgnd_color != BUTTON_ON_COLOR  # not muted on open
 
-        # eq→5bands→sync→vu→in→out→Back→Mute = 11 steps
-        for _ in range(11):
-            nav_step(handler, +1)
-            handler.poll_lcd_updates()
-        assert panel.sel_ref is mute_btn
-
-        # Short-press toggles mute via the button action.
-        from tests.v3.nav_helpers import nav_click
-
+        _select(audio_midi_system, mute_btn)
         nav_click(handler)
         handler.poll_lcd_updates()
         assert handler.jack_mute.is_muted()

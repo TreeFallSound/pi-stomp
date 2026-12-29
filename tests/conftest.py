@@ -176,6 +176,12 @@ class FakeWebSocketBridge:
         self.sent.append("recording-stop")
         return True
 
+    def send_rolling(self, rolling: bool) -> bool:
+        if not self.connected:
+            return False
+        self.sent.append(f"transport-rolling {int(rolling)}")
+        return True
+
     def get_reconnects_since_last_call(self) -> int:
         count, self.reconnects = self.reconnects, 0
         return count

@@ -85,6 +85,12 @@ from pistomp.hardware import Hardware
 import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
 from modalapi.edit_actions import Action, EditActions
+from modalapi.equalizer_plugin import (
+    EQUALIZER_INSTANCE_ID,
+    EQUALIZER_URI,
+    build_equalizer_plugin,
+    remember_as_saved,
+)
 from modalapi.edited_state import EditedFlags
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
@@ -134,6 +140,7 @@ from pistomp.input.event import (
 )
 from pistomp.tuner import TunerBackend, TunerClient, TunerPanel
 from pistomp.inputmeter.client import InputMeterClient
+from pistomp.equalizer.service import Equalizer
 from pistomp.metronome.service import Metronome
 from rtmidi.midiconstants import CONTROL_CHANGE
 from pathlib import Path
@@ -181,7 +188,6 @@ class Modhandler(Handler):
 
         self.wifi_status: Wifi.WifiStatus = {}
         self.bluetooth_status: Bluetooth.BtStatus = {}
-        self.eq_status = {}
         self.SystemState = "unknown"
         self.throttled = "unknown"
         self.temperature = "unknown"
@@ -230,7 +236,6 @@ class Modhandler(Handler):
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
         self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
         self.ethernet_manager = EthernetManager()
-        self.jack_mute = JackMute()
 
         # WebSocket bridge for MOD-UI communication
         self.ws_bridge = AsyncWebSocketBridge(ws_url="ws://localhost:80/websocket")
@@ -246,6 +251,11 @@ class Modhandler(Handler):
         self._tuner_muted: bool = False
 
         self.metronome = Metronome(self.settings, on_change=self._on_metronome_change)
+        self.equalizer = Equalizer(self.settings)
+        self.equalizer_plugin: Plugin = build_equalizer_plugin(
+            self.equalizer.values, enabled=self.equalizer.enabled, customization=plugin_lookup(EQUALIZER_URI)
+        )
+        self.jack_mute = JackMute(self.equalizer, self.metronome)
         self._input_meter: InputMeterClient | None = None
 
         # Callback function map.  Key is the user specified name, value is function from this handler
@@ -287,6 +297,7 @@ class Modhandler(Handler):
             self._hardware.cleanup()
         self.external_midi.close()
         self.metronome.stop()
+        self.equalizer.stop()
         if self._input_meter is not None:
             self._input_meter.stop()
             self._input_meter = None
@@ -779,6 +790,8 @@ class Modhandler(Handler):
     def poll_lcd_updates(self):
         self._user_files.poll()
         self._report_failed_file_loads()
+        if self.equalizer_plugin.is_bypassed() == self.equalizer.enabled:  # its program died
+            self.equalizer_plugin.set_bypass(not self.equalizer.enabled)
         if self._lcd is not None:
             self._lcd.update_wifi(self.wifi_status)
             self._lcd.poll_updates()
@@ -983,11 +996,7 @@ class Modhandler(Handler):
             logging.warning("mod-ui refused recording command: %s", msg.reason)
 
         elif isinstance(msg, TransportMessage):
-            new_sync = SyncMode.parse(msg.sync_mode)
-            sync_changed = new_sync != self.sync_mode
-            rolling_changed = msg.rolling != self.transport_rolling
-            self.sync_mode = new_sync
-            self.transport_rolling = msg.rolling
+            self.sync_mode = SyncMode.parse(msg.sync_mode)
             # Reflect the three transport values onto the pseudo-plugin so the
             # labels track even when the change originates elsewhere (Link,
             # MIDI slave, another HMI). :rolling's enum flips Playing/Stopped.
@@ -996,7 +1005,6 @@ class Modhandler(Handler):
                 # set_param_value routes through reconcile, not commit, so :bpm's
                 # sink never fires back at the sender.
                 tp = self.current.pedalboard.transport_plugin
-                tp.set_param_value(ROLLING_SYMBOL, 1.0 if msg.rolling else 0.0)
                 tp.set_param_value(BPB_SYMBOL, msg.beats_per_bar)
                 tp.set_param_value(BPM_SYMBOL, msg.bpm)
             if self.hardware and self.hardware.taptempo:
@@ -1004,11 +1012,7 @@ class Modhandler(Handler):
                 if self.hardware.taptempo.is_enabled():
                     fs = next((f for f in self.hardware.footswitches if f.taptempo is self.hardware.taptempo), None)
                     self.update_lcd_fs(footswitch=fs)
-            if self._lcd is not None:
-                if sync_changed:
-                    self.lcd.update_sync_mode(new_sync)
-                if rolling_changed:
-                    self.lcd.update_audio_midi_tile()
+            self._adopt_rolling(msg.rolling)
 
         elif isinstance(msg, ParamSetMessage):
             # Mirror mod-ui's live value: refresh the cache (so a later edit opens
@@ -1373,6 +1377,8 @@ class Modhandler(Handler):
             return self._publish_bpm
         if param.instance_id is None:
             return self._publish_audio
+        if param.instance_id == EQUALIZER_INSTANCE_ID:
+            return self._publish_equalizer
         control = self._current.control_for(param) if self._current is not None else None
         if isinstance(control, EncoderController) and control.midi_CC is not None:
             if param.instance_id == ExternalMidi.EXTERNAL_INSTANCE_ID:
@@ -1391,13 +1397,20 @@ class Modhandler(Handler):
             return self._sink_for(param)
         if param.instance_id is None:
             return self._publish_audio
-        if param.instance_id == ExternalMidi.EXTERNAL_INSTANCE_ID:
+        if param.instance_id in (ExternalMidi.EXTERNAL_INSTANCE_ID, EQUALIZER_INSTANCE_ID):
             return self._sink_for(param)
         return self._publish_plugin_param
 
     def _publish_bpm(self, param: Parameter) -> bool:
         """Publish the BPM to the transport."""
         return self.set_mod_tap_tempo(param.value)
+
+    def _publish_equalizer(self, param: Parameter) -> bool:
+        if param.symbol == BYPASS_SYMBOL:
+            self.equalizer.set_enabled(not param.value)
+        else:
+            self.equalizer.set_value(param.symbol, param.value)
+        return True
 
     def _publish_audio(self, param: Parameter) -> bool:
         """A local ALSA write. No remote echo, so the send always lands."""
@@ -1694,7 +1707,7 @@ class Modhandler(Handler):
         except Exception:
             logging.error("Cannot read build file: %s" % self.build_file)
 
-        self.eq_status = self.audiocard.get_switch_parameter(self.audiocard.DAC_EQ)
+        self._retire_codec_eq()
         if self.hardware.relay is not None:
             enabled = not self.hardware.relay.get()
             self.lcd.update_bypass(enabled, enabled)
@@ -1972,12 +1985,27 @@ class Modhandler(Handler):
 
     def start_audio_services(self) -> None:
         """Start background audio subprocesses. Call once after full handler init."""
+        self.equalizer.start()
         self.metronome.start()
         if self.hardware.input_leds is not None:
             self._input_meter = InputMeterClient()
             self._input_meter.start()
 
+    def _retire_codec_eq(self) -> None:
+        """Switch off the sound card's own EQ, once. Nothing shows it any more, so left on it would color the sound unseen."""
+        if self.audiocard.DAC_EQ is None or self.settings.get_setting(Token.CODEC_EQ_RETIRED):
+            return
+        if self.audiocard.set_switch_parameter(self.audiocard.DAC_EQ, False):
+            self.settings.set_setting(Token.CODEC_EQ_RETIRED, True)
+
+    def save_equalizer(self) -> None:
+        self.equalizer.store_values()
+        remember_as_saved(self.equalizer_plugin)
+
     def _on_metronome_change(self) -> None:
+        # Without a rolling transport it would be on and silent. Another clock decides for itself.
+        if self.metronome.enabled and not self.transport_rolling and self.sync_mode is SyncMode.INTERNAL:
+            self.set_transport_rolling(True)
         if self._lcd is not None:
             self._lcd.update_audio_midi_tile()
 
@@ -2004,9 +2032,22 @@ class Modhandler(Handler):
         # Optimistic mirror so the UI updates immediately; if mod-ui rejects
         # the switch the next transport echo reverts this.
         self.sync_mode = mode
-        if self._lcd is not None:
-            self.lcd.update_sync_mode(mode)
         self._sync_setter.submit(mode)
+
+    def set_transport_rolling(self, rolling: bool) -> None:
+        """Start or stop the transport. Every clock source allows it; under MIDI Clock it holds until the next MIDI
+        Start or Stop."""
+        if self._is_pedalboard_loading or not self.ws_bridge.send_rolling(rolling):
+            return
+        self._adopt_rolling(rolling)  # mod-ui doesn't echo to the sender
+
+    def _adopt_rolling(self, rolling: bool) -> None:
+        changed = rolling != self.transport_rolling
+        self.transport_rolling = rolling
+        if self._current is not None:
+            self.current.pedalboard.transport_plugin.set_param_value(ROLLING_SYMBOL, 1.0 if rolling else 0.0)
+        if changed and self._lcd is not None:
+            self.lcd.update_audio_midi_tile()
 
     def get_bpm(self):
         url = self.root_uri + "get_bpm"

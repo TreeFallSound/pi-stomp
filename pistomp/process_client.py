@@ -122,6 +122,16 @@ class AudioProcessClient:
         self._release_shm()
         return rc
 
+    def _send(self, line: str) -> None:
+        proc = self._proc
+        if proc is None or proc.stdin is None:
+            return
+        try:
+            proc.stdin.write(f"{line}\n".encode())
+            proc.stdin.flush()
+        except OSError:
+            pass
+
     def _release_shm(self) -> None:
         self._frame = None
         if self._shm is not None:
