@@ -87,7 +87,7 @@ CLICK does the selection's main thing, and LONG_CLICK depends on what that was:
 
 The push to the LCD is **synchronous and blocking** (`lcd_ili9341.update` → `disp.image`), and its cost scales with the dirty-rect area: a selection highlight (~78×29px) is ~2ms — well inside the 10ms tick — while the EQ curve (up to 320×178px) overruns the tick on its own. Because the write blocks, *deferring* a too-large transfer to a later slot can't make it cheaper; it only moves when you pay it.
 
-So `PanelStack.propagate_dirty` always composes the change to its in-memory surface (cheap), then asks the LCD how long the push would take — `lcd.transfer_ms(clip)` — and gates on `PanelStack.INLINE_BUDGET_MS` (8ms, headroom under the tick):
+So `PanelStack.propagate_dirty` composes the change to its in-memory surface (about 3ms for a windowed panel on a Pi 3; `PanelStack.batch()` does it once for many changes), then asks the LCD how long the push would take — `lcd.transfer_ms(clip)` — and gates on `PanelStack.INLINE_BUDGET_MS` (8ms, headroom under the tick):
 
 - **`transfer_ms ≤ budget`** → push inline, right now. Each change is its own frame. Nav selection clips are small, so a fast spin scans visibly; param dialogs render their progress immediately.
 - **`transfer_ms > budget`** → coalesce into `_pending_lcd_clip` (union) and let the next `poll_updates` flush slot push it once. Intermediate states are skipped to the latest — the EQ curve "jumps to the end" instead of grinding through every interstitial.

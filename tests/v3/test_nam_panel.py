@@ -36,7 +36,7 @@ class _FakeEngine:
         self._progress = progress
         self.started: list[str] = []
         self.stopped = False
-        self.aborted_error: str | None = None
+        self.clip_dbfs: float | None = None
 
     @property
     def state(self) -> CaptureState:
@@ -44,13 +44,7 @@ class _FakeEngine:
 
     @property
     def error(self) -> str | None:
-        if self.aborted_error is not None:
-            return self.aborted_error
         return "Reduce amp output" if self._state == CaptureState.FAILED else None
-
-    def abort_with_error(self, msg: str) -> None:
-        self.aborted_error = msg
-        self._state = CaptureState.FAILED
 
     @property
     def output_path(self) -> Path | None:
@@ -71,7 +65,8 @@ class _FakeEngine:
     def progress(self) -> float:
         return self._progress
 
-    def start(self, name: str) -> None:
+    def start(self, name: str, clip_dbfs: float) -> None:
+        self.clip_dbfs = clip_dbfs
         self.started.append(name)
         self._state = CaptureState.CAPTURING
 
@@ -235,21 +230,12 @@ class TestNamPanelLifecycle:
         v3_system.handler.lcd.pstack.pop_panel(panel)  # auto_destroy → destroy()
         assert engine.stopped
 
-    def test_analog_clipping_aborts_engine(self, v3_system):
-        from pistomp.analogVU import VuState
-
-        engine = _FakeEngine(CaptureState.CAPTURING)
+    def test_recorder_gets_the_clip_level(self, v3_system):
+        engine = _FakeEngine(CaptureState.IDLE)
         panel = _make_panel(engine)
         panel._handler = v3_system.handler
-        vu = v3_system.handler.hardware.indicators[0]
-        vu.state = VuState.CLIP
-
-        for _ in range(4):
-            panel.tick()
-            assert engine._state == CaptureState.CAPTURING
-        panel.tick()
-        assert engine._state == CaptureState.FAILED
-        assert engine.aborted_error == "Analog clipping: lower amp output"
+        panel._on_start()
+        assert engine.clip_dbfs == -0.2
 
 
 class TestCaptureSessionSilence:
@@ -258,7 +244,7 @@ class TestCaptureSessionSilence:
         from pistomp.nam.capture_session import CaptureSession
 
         samples = np.ones(48000, dtype=np.float32)
-        session = CaptureSession(samples, "out", "in")
+        session = CaptureSession(samples, "out", "in", -0.2)
         # Verify initial state
         assert session._silent_frames == 0
         session._silent_frames = 24000
