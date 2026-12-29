@@ -675,6 +675,10 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         """Override when the output gain port isn't in dB."""
         return port_value
 
+    def _output_gain_port_value(self, db: float) -> float:
+        """The inverse of ``_output_gain_db``."""
+        return db
+
     # ── PluginPanel subclass contract ────────────────────────────────────────
 
     def snapshot_state(self) -> EqState:
@@ -855,7 +859,7 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
             self._readout.set_message("Close EQ")
             self._readout.set_badged(False)
         elif sel_w is self._btn_reset:
-            self._readout.set_message("Reset to pedalboard")
+            self._readout.set_message("Reset to pedalboard, hold to flatten")
             self._readout.set_badged(False)
         else:
             self._readout.set_message("")
@@ -867,6 +871,18 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         self._graph.set_selected(band_name)
         self._graph.set_gain_selected(isinstance(w, GainSelectable))
         self._update_readout()
+
+    def _on_reset_held(self) -> None:
+        """Flatten, but keep each band's frequency and width to shape it again."""
+        flat: dict[Symbol, float] = {}
+        for band in self.bands:
+            if band.gain_sym is not None:
+                flat[band.gain_sym] = self._port_value_for_band_param(band, "gain_db", 0.0)
+            elif band.enable_sym is not None:
+                flat[band.enable_sym] = 0.0
+        if self.gain_sym is not None:
+            flat[self.gain_sym] = self._output_gain_port_value(0.0)
+        self._set_unlocked(self.plugin, flat)
 
     # ── band-selectable callbacks ───────────────────────────────────────────
 
