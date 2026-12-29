@@ -117,7 +117,9 @@ class Dialog(RoundedPanel):
     must stay square (otherwise we'd clip the top of the first content widget).
     """
 
-    # nudge the whole dialog down if it's close to full height
+    # Short dialogs centre the body; tall ones centre body and title together.
+    # Easing between the two keeps a taller dialog from starting lower than a shorter one.
+    _BODY_CENTER_MAX_HEIGHT = 150
     _TRUE_CENTER_MIN_HEIGHT = 190
 
     def __init__(self, width, height, title, title_font=None, scheme=None, **kwargs):
@@ -134,12 +136,10 @@ class Dialog(RoundedPanel):
 
     def _adjust_box(self):
         super()._adjust_box()
-        if (
-            self.align & WidgetAlign.CENTRE_V
-            and self.box is not None
-            and self.box.height >= self._TRUE_CENTER_MIN_HEIGHT
-        ):
-            offset = self._title_centering_h / 2
+        if self.align & WidgetAlign.CENTRE_V and self.box is not None:
+            ease_h = self._TRUE_CENTER_MIN_HEIGHT - self._BODY_CENTER_MAX_HEIGHT
+            t = min(1.0, max(0.0, (self.box.height - self._BODY_CENTER_MAX_HEIGHT) / ease_h))
+            offset = round(t**2 * self._title_centering_h / 2)
             self.box.y0 += offset
             self.box.y1 += offset
 

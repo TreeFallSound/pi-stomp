@@ -198,7 +198,7 @@ def test_parameter_window_scrolls_when_content_overflows(v3_system: SystemFixtur
     handler.poll_lcd_updates()
     panel = lcd.pstack.current
     assert isinstance(panel, ParameterWindow)
-    assert (panel.box.width, panel.box.height) == (304, 189)
+    assert (panel.box.width, panel.box.height) == (304, 191)
     snapshot("initial")
 
     # 4 rings + 7 steps into the list reaches the last row.

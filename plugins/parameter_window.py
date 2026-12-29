@@ -68,7 +68,6 @@ from uilib.widget import Widget
 # ── layout constants ──────────────────────────────────────────────────────────
 
 _ARC_RADIUS = 28
-_MAX_H = 189
 _MAX_PINNED = 4
 # Below this the Back/Bypass/Reset labels start to clip; a window with fewer than
 # _MAX_PINNED rings narrows to its ring row but never past this floor.
@@ -78,6 +77,7 @@ _MIN_ROW_WINDOW_W = 256
 _BADGE_TWEAK1 = BadgeGlyph("1")
 
 _ROW_H = 24
+_MAX_ROWS_BELOW_DIALS = 3  # rows visible under one row of dials before the window scrolls
 _NAME_MARGIN = 4
 _NAME_BADGE_GAP = 2  # between the left-column badge and the name text
 _RIGHT_MARGIN = 4
@@ -679,7 +679,9 @@ class ParameterWindow(PluginWindow[None]):
         ring_wh, row_h = _slot_box_size()
         list_params = self._list_params()
         list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
-        content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + BTN_H + 2 * BTN_GAP
+        footer_h = BTN_H + 2 * BTN_GAP
+        content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + footer_h
+        max_h = row_h + _MAX_ROWS_BELOW_DIALS * _ROW_H + footer_h
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
@@ -698,7 +700,7 @@ class ParameterWindow(PluginWindow[None]):
                 PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn, s.allow_enum)
                 for s in self.slots
             ]
-        return (w, min(_MAX_H, content_h))
+        return (w, min(max_h, content_h))
 
     def snapshot_state(self) -> None:
         return None
