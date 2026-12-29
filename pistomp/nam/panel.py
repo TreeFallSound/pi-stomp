@@ -102,7 +102,16 @@ class NamCapturePanel(Panel):
         self._on_dismiss = on_dismiss
         self._handler = handler
         saved_out2: float | None = handler.settings.get_setting(Token.NAM_OUTPUT_VOL)
-        self._out2_db = min(OUT2_MAX_DB, DEFAULT_OUT2_DB if saved_out2 is None else saved_out2)
+        self._out2 = Parameter(
+            PortInfo(
+                name="Out2",
+                symbol="MASTER",
+                ranges={"minimum": OUT2_MIN_DB, "maximum": OUT2_MAX_DB},
+                units={"symbol": "dB"},
+            ),
+            min(OUT2_MAX_DB, DEFAULT_OUT2_DB if saved_out2 is None else saved_out2),
+            None,
+        )
         self._engine = self._create_engine(output_dir)
 
         self._shown: tuple[State, bool] | None = None
@@ -144,7 +153,7 @@ class NamCapturePanel(Panel):
         self._message = Label(0, _NAME_Y + 4, self._font, parent=self)
 
         self._dial = DriveDial(OUT2_MIN_DB, OUT2_MAX_DB, parent=self)
-        self._dial.set_value(self._out2_db)
+        self._dial.set_value(self._out2.value)
         self._send_arrow = Arrow.before_pedal(self)
         self._pedal = Pedal(parent=self)
         self._return_arrow = Arrow.after_pedal(self)
@@ -156,10 +165,10 @@ class NamCapturePanel(Panel):
         self._engine.open()
 
     def _create_engine(self, output_dir: str | Path) -> NamCaptureEngine:
-        return NamCaptureEngine(output_dir, self._handler.audiocard, self._out2_db)
+        return NamCaptureEngine(output_dir, self._handler.audiocard, self._out2.value)
 
     def destroy(self) -> None:
-        self._handler.settings.set_setting(Token.NAM_OUTPUT_VOL, self._out2_db)
+        self._handler.settings.set_setting(Token.NAM_OUTPUT_VOL, self._out2.value)
         self._engine.close()
         super().destroy()
 
@@ -213,22 +222,19 @@ class NamCapturePanel(Panel):
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
         if symbol != "MASTER":
             return False
-        self._set_out2(self._out2_db + round(rotations * multiplier) * _OUT2_STEP_DB)
+        self._set_out2(self._out2.value + round(rotations * multiplier) * _OUT2_STEP_DB)
         return True
 
     def _open_editor_for_selection(self) -> bool:
         if self.sel_ref is not self._dial or not self._out2_editable():
             return False
-        info = PortInfo(name="Out2", symbol="MASTER", ranges={"minimum": OUT2_MIN_DB, "maximum": OUT2_MAX_DB})
-        param = Parameter(info, self._out2_db, None)
-        param.unit_symbol = "dB"
-        self._handler.open_audio_parameter_dialog(param, lambda _symbol, value: self._set_out2(value))
+        self._handler.open_audio_parameter_dialog(self._out2, lambda _symbol, value: self._set_out2(value))
         return True
 
     def _set_out2(self, db: float) -> None:
-        self._out2_db = max(OUT2_MIN_DB, min(OUT2_MAX_DB, db))
-        self._dial.set_value(self._out2_db)
-        self._engine.set_out2(self._out2_db)
+        self._out2.commit(max(OUT2_MIN_DB, min(OUT2_MAX_DB, db)), None)
+        self._dial.set_value(self._out2.value)
+        self._engine.set_out2(self._out2.value)
 
     # ── polling ───────────────────────────────────────────────────────────────
 

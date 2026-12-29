@@ -12,6 +12,7 @@ from pistomp.nam.engine import State, Status
 from pistomp.nam.panel import NamCapturePanel
 from tests.v3.nav_helpers import nav_click, nav_step
 from uilib.dialog import MessageDialog
+from uilib.parameterdialog import Parameterdialog
 
 
 class FakeEngine:
@@ -172,6 +173,26 @@ def test_tweak_3_drives_out2_and_tweak_2_nothing(v3_system):
     assert engine.out2 == pytest.approx(-5.0 - 8 * 31.75 / 256)
     _turn(handler, encoders[3], 1000)
     assert engine.out2 == 0.0
+
+
+def test_out2_dialog_follows_tweak_3(v3_system):
+    handler = v3_system.handler
+    engine = FakeEngine()
+    panel = mount(v3_system, engine)
+    panel.sel_widget(panel._dial)
+    nav_click(handler)
+    dialog = handler.lcd.pstack.current
+    assert isinstance(dialog, Parameterdialog)
+
+    tweak_3 = next(e for e in handler.hardware.encoders if e.id == 3)
+    _turn(handler, tweak_3, -8)
+    turned = engine.out2
+    assert turned == pytest.approx(-5.0 - 8 * 31.75 / 256)
+    assert dialog.last_param_value == turned
+
+    nav_step(handler, 1)
+    assert engine.out2 is not None and turned is not None
+    assert 0 < engine.out2 - turned < 0.5
 
 
 def test_turning_out2_keeps_the_selection(v3_system):
