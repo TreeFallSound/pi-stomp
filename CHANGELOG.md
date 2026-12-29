@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Opening Recovery no longer blanks the screen while pi-Stomp closes.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
 - Turning a dial back no longer leaves a stray dot at its right edge.
+- Turning a MIDI-bound encoder quickly no longer loses movement to late MIDI feedback. An older echo no longer rewinds the parameter or hides a different MOD-UI edit that arrives in the same update batch.
 - A plugin window with one row of dials and three parameter rows no longer scrolls by a sliver, and tall windows and menus sit better centred on the screen.
 - The input LEDs no longer stay green in silence when Input Gain is near its maximum.
 - The tuner reads high, bright notes more accurately. Some around C6 could be over 20 cents off.
