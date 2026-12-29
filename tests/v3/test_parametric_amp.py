@@ -42,13 +42,13 @@ CENTAUR = (
 
 
 VTM = AMP_5153.replace('"Gain"', '"PRE"').replace('"Low"', '"LOW"').replace('"Mid"', '"MID"')
-CAPTURE = "{}"  # an ordinary NAM, with no controls of its own
+CAPTURE = '{"controls":[],"resizable":true}'  # an ordinary A2 NAM: two sizes, no controls of its own
 FILES = {
     AMP_5153: "5153 100W Blue",
     RIVERA: "Rivera KR7",
     CENTAUR: "Behringer Centaur",
     VTM: "Peavey VTM 60",
-    CAPTURE: "Tim R TS9 Driven",
+    CAPTURE: "Facebender",
 }
 
 
