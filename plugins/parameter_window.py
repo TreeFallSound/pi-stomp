@@ -245,6 +245,16 @@ class _ListRow(Widget):
         self._font = font
         self._value_font = value_font
         self._bypassed: bool = False
+        self._shown: float | None = None
+        self.take_change()
+
+    def take_change(self) -> bool:
+        """True once after its value moved."""
+        param = self._param()
+        shown = param.value if param is not None else None
+        changed = shown != self._shown
+        self._shown = shown
+        return changed
 
     def set_badge_char(self, badge_char: str | None) -> None:
         if badge_char == self._badge_char:
@@ -314,6 +324,7 @@ class _ListRow(Widget):
         if new_val == param.value:
             return False
         self._owner.set_param(self.symbol, new_val)
+        self.take_change()
         self.refresh()
         return True
 
@@ -420,10 +431,17 @@ class _FileRow(Widget):
         self._pending: UserFile | None = None
         self._pending_since = 0.0
         self._snapshot = owner.handler.current.preset_index
+        self._shown_path = self._loaded_path()
         super().__init__(box=box, parent=parent, action=lambda *_: self._browse())
 
     def _loaded_path(self) -> str:
         return self._owner.plugin.file_paths.get(self.prop.uri, "")
+
+    def take_change(self) -> bool:
+        """True once after the loaded file changed."""
+        path = self._loaded_path()
+        changed, self._shown_path = path != self._shown_path, path
+        return changed
 
     def _browse(self) -> None:
         self.load_pending()
@@ -552,6 +570,7 @@ class ParameterWindow(PluginWindow[None]):
     ) -> None:
         self._init_plugin_state(plugin, handler, on_dismiss)
         self._badge_fn = badge_fn
+        self._styled_bypassed: bool | None = None
 
         w, h = self._window_size()
         w = max(w, MIN_CHROME_WIDTH)
@@ -679,14 +698,22 @@ class ParameterWindow(PluginWindow[None]):
     def snapshot_state(self) -> None:
         return None
 
+    def _sync_rows(self) -> None:
+        """Repaint what changed, once: composing the window takes several ticks on a Pi 3."""
+        stale = [row for row in self._list_rows if row.take_change()]
+        if len(stale) == 1:
+            stale[0].refresh()
+        elif stale:
+            self._content.refresh()
+
     def apply_state(self, state: None) -> None:
+        self._sync_rows()
         for w in self._slot_widgets:
             w.sync()
-        for w in self._list_rows:
+        changed_files = [row for row in self._file_rows if row.take_change()]
+        for w in changed_files:
             w.refresh()
-        for w in self._file_rows:
-            w.refresh()
-        if self._file_rows:
+        if changed_files:
             # A plugin can be named after the file it has loaded.
             self._dialog_decorator().title.set_text(self._title_text())
 
@@ -780,6 +807,7 @@ class ParameterWindow(PluginWindow[None]):
         if is_empty:
             _EmptyRow(box=Box.xywh(0, list_y, cb.width, _ROW_H), font=row_font, parent=content_container)
 
+        self._content = content_container
         content_container.refresh()
         self.add_sel_widget(content_container)
 
@@ -853,8 +881,11 @@ class ParameterWindow(PluginWindow[None]):
             row.set_badge_char(self._badge_for(row.symbol))
 
     def _refresh_bypass_style(self) -> None:
-        super()._refresh_bypass_style()
         bypassed = self.plugin.is_bypassed()
+        if bypassed == self._styled_bypassed:
+            return
+        self._styled_bypassed = bypassed
+        super()._refresh_bypass_style()
         for w in self._slot_widgets:
             w.set_bypassed(bypassed)
         for w in self._list_rows:
