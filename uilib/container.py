@@ -119,7 +119,7 @@ class ContainerWidget(Widget):
         else:
             # Pin 32-bit XRGB, no alpha. A bare Surface inherits the display
             # format (ARGB under emulator/cocoa); a stray alpha channel breaks
-            # SRCALPHA paste compositing. See CLAUDE.md "Surface formats".
+            # SRCALPHA paste compositing. See uilib/README.md "Surface formats".
             self.surface = pygame.Surface((int(w), int(h)), depth=32,
                                           masks=(0xFF0000, 0xFF00, 0xFF, 0))
         self._dirty_region = Box(0, 0, int(w), int(h))
@@ -133,11 +133,6 @@ class ContainerWidget(Widget):
         """Full backing surface bounds — used as clip ceiling for children."""
         assert self.surface is not None
         return Box(0, 0, self.surface.get_width(), self.surface.get_height())
-
-    def _visible_box(self, box):
-        if box is None:
-            return False
-        return box.intersects(self.box.norm())
 
     def refresh(self, box=None):
         """Redraw the container's backing surface and notify the parent of the change."""

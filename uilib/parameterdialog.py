@@ -39,6 +39,9 @@ from uilib.single_value_body import BAR_UNFILLED, WHITE, YELLOW, SingleValueBody
 from uilib.text import TextWidget
 from uilib.widget import Widget
 
+_MAX_LABEL_X = 220
+_LABEL_RIGHT_MARGIN = 6
+
 
 class _DialogBody(SingleValueBody):
     def refresh(self, box: Box | None = None):
@@ -57,7 +60,7 @@ class _LegacyNumericBody(_DialogBody):
         return 10, 80
 
     def _draw_numeric(self, ctx: PaintContext) -> None:
-        self._center_text(ctx, self.parameter.format(self.parameter.value), 23, YELLOW)
+        self._center_text(ctx, self.edit_context.display(self.parameter.value), 23, YELLOW)
         log = self.parameter.is_logarithmic and 0 < self.minimum < self.maximum
         ratio = self.maximum / self.minimum if log else None
         count = self._bar_count(ctx.width)
@@ -71,11 +74,12 @@ class _LegacyNumericBody(_DialogBody):
                 area = pygame.Rect(start * BAR_WIDTH, 0, (end - start) * BAR_WIDTH, count + 1)
                 ctx.surface.blit(image, (frame.x0 + left + area.x, frame.y0 + bottom - count), area)
         font = Config().get_font("default")
-        for x, value in ((0, self.minimum), (220, self.maximum)):
-            text = self.parameter.format(value)
+        for x, value in ((0, self.minimum), (_MAX_LABEL_X, self.maximum)):
+            text = self.edit_context.display(value)
             width, _ = get_text_size(text, font)
             offset = int((int(width * 1.2) - width) / 2)
-            ctx.draw_text((x + offset, bottom), text, fill=WHITE, font=font)
+            left = max(0, min(x + offset, ctx.width - _LABEL_RIGHT_MARGIN - width))
+            ctx.draw_text((left, bottom), text, fill=WHITE, font=font)
 
 
 class Parameterdialog(Dialog):
@@ -184,6 +188,9 @@ class Parameterdialog(Dialog):
             decl = resolve_local(rows, ControlRef(cls=cls, id=control_id), EventKind.ROTATE)
             if decl is not None:
                 return fire(decl, self, event)
+        if self.pass_to_panel_below(event):
+            self.reset_timeout()
+            return True
         return False
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:

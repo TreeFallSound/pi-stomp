@@ -88,7 +88,7 @@ class SingleValueBody(Widget):
             old_text = self.choices[self._choice_index(old)][1]
             new_text = self.choices[self._choice_index(parameter.value)][1]
         else:
-            old_text, new_text = self.parameter.format(old), self.parameter.format(parameter.value)
+            old_text, new_text = self.edit_context.display(old), self.edit_context.display(parameter.value)
         if old_text != new_text:
             old_w, old_h = get_text_size(old_text, font)
             new_w, new_h = get_text_size(new_text, font)
@@ -156,6 +156,8 @@ class SingleValueBody(Widget):
     def step(self, direction: int, count: int = 1, multiplier: float = 1.0) -> None:
         """Apply a batch of detents using the host's edit bounds."""
         delta = round(effective_multiplier(multiplier, self.parameter, self.minimum, self.maximum) * direction * count)
+        if self.edit_context.inverted:
+            delta = -delta
         if not delta:
             return
         if self.kind == "toggle":
@@ -240,7 +242,7 @@ class SingleValueBody(Widget):
     def _draw_numeric(self, ctx: PaintContext) -> None:
         color = YELLOW if self.focused else WHITE
         index = self._choice_index() if self.kind == "enum_graph" else None
-        text = self.choices[index][1] if index is not None else self.parameter.format(self.parameter.value)
+        text = self.choices[index][1] if index is not None else self.edit_context.display(self.parameter.value)
         self._center_text(ctx, text, 27, color)
         log = index is None and self.parameter.is_logarithmic and 0 < self.minimum < self.maximum
         ratio = self.maximum / self.minimum if log else None
@@ -257,4 +259,4 @@ class SingleValueBody(Widget):
         if index is not None:
             self._end_labels(ctx, self.choices[0][1], self.choices[-1][1], bottom)
         else:
-            self._end_labels(ctx, self.parameter.format(self.minimum), self.parameter.format(self.maximum), bottom)
+            self._end_labels(ctx, self.edit_context.display(self.minimum), self.edit_context.display(self.maximum), bottom)

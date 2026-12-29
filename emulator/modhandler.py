@@ -50,10 +50,7 @@ class EmulatorModhandler(Modhandler):
         os.makedirs(emu_data_dir, exist_ok=True)
         self.data_dir = emu_data_dir
         self.banks_file = os.path.join(emu_data_dir, "banks.json")
-        self.pedalboard_modification_file = os.path.join(emu_data_dir, "last.json")
         self.last_json_monitor = FileChangeMonitor(os.path.join(emu_data_dir, "last.json"))
-        self.pedalboard_change_timestamp = 0
-        self.banks_file_timestamp = 0
 
         # Repoint Settings at the emulator's config dir so changes persist across restarts.
         emu_cfg_dir = os.path.join(emu_data_dir, "config")
@@ -96,7 +93,6 @@ class EmulatorModhandler(Modhandler):
 
     def system_info_load(self):
         self.eq_status = self.audiocard.get_switch_parameter(self.audiocard.DAC_EQ)
-        self.lcd.update_eq(self.eq_status)
         self.bypass_left = self.audiocard.get_bypass_left()
         self.bypass_right = self.audiocard.get_bypass_right()
         self.lcd.update_bypass(self.bypass_left, self.bypass_right)

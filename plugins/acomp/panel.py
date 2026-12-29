@@ -17,9 +17,38 @@
 
 from __future__ import annotations
 
-from plugins.compressor_base import CompressorPanel, CompressorSpec
 from common.parameter import Symbol
+from plugins.compressor_base import CompressorPanel
+from plugins.layouts.compressor_spec import CompressorSpec, db_format, ms_format, ratio_format
+from plugins.layouts.compressor_laws import DecibelKneeLaw
+
+_SYMS = {
+    "thr": Symbol("thr"),
+    "rat": Symbol("rat"),
+    "kn": Symbol("kn"),
+    "mak": Symbol("mak"),
+    "att": Symbol("att"),
+    "rel": Symbol("rel"),
+    "sidech": Symbol("sidech"),
+}
 
 
 class AcompPanel(CompressorPanel):
-    SPEC = CompressorSpec(thr_sym=Symbol("thr"), rat_sym=Symbol("rat"), mak_sym=Symbol("mak"), kn_sym=Symbol("kn"))
+    SPEC = CompressorSpec(
+        thr_sym=_SYMS["thr"],
+        rat_sym=_SYMS["rat"],
+        mak_sym=_SYMS["mak"],
+        kn_sym=_SYMS["kn"],
+        att_sym=_SYMS["att"],
+        rel_sym=_SYMS["rel"],
+        law=DecibelKneeLaw(_SYMS["thr"], _SYMS["rat"], _SYMS["mak"], _SYMS["kn"]),
+        extras=(_SYMS["sidech"],),
+        formatters=(
+            (_SYMS["thr"], db_format()),
+            (_SYMS["kn"], db_format()),
+            (_SYMS["rat"], ratio_format()),
+            (_SYMS["mak"], db_format(plus_strip=True)),
+            (_SYMS["att"], ms_format()),
+            (_SYMS["rel"], ms_format()),
+        ),
+    )

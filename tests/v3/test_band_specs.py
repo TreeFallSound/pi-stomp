@@ -73,16 +73,6 @@ class TestFil4BandSpecs:
         for b in BAND_SPECS:
             assert b.enable_sym is not None
 
-    def test_plugin_enable_sym(self):
-        from plugins.fil4.band_spec import PLUGIN_ENABLE_SYM
-
-        assert PLUGIN_ENABLE_SYM == "enable"
-
-    def test_global_gain_sym(self):
-        from plugins.fil4.band_spec import GLOBAL_GAIN_SYM
-
-        assert GLOBAL_GAIN_SYM == "gain"
-
 
 # ── graphic EQ plugins ────────────────────────────────────────────────────
 

@@ -37,14 +37,33 @@ mkdir -p plugins/<name>/
 
 ## Step 2A: Compressor (`CompressorPanel`)
 
-Covers any plugin with Threshold/Ratio/Makeup(/Knee). Gets the arc column, gain-reduction reticule graph, and live GR meter for free.
+Covers any plugin with Threshold/Ratio/Makeup(/Knee), plus Attack and Release. Gets the transfer graph, scrolling parameter rows, shared readout bar, and live GR meter for free.
 
 `plugins/<name>/panel.py`:
 ```python
-from plugins.compressor_base import CompressorPanel, CompressorSpec
+from common.parameter import Symbol
+from plugins.compressor_base import CompressorPanel
+from plugins.layouts.compressor_laws import DecibelKneeLaw
+from plugins.layouts.compressor_spec import CompressorSpec, db_format, ms_format, ratio_format
 
 class MyCompPanel(CompressorPanel):
-    SPEC = CompressorSpec(thr_sym="thresh", rat_sym="ratio", mak_sym="makeup", kn_sym="knee")
+    SPEC = CompressorSpec(
+        thr_sym=Symbol("thresh"),
+        rat_sym=Symbol("ratio"),
+        mak_sym=Symbol("makeup"),
+        kn_sym=Symbol("knee"),
+        att_sym=Symbol("attack"),
+        rel_sym=Symbol("release"),
+        law=DecibelKneeLaw(Symbol("thresh"), Symbol("ratio"), Symbol("makeup"), Symbol("knee")),
+        formatters=(
+            (Symbol("thresh"), db_format()),
+            (Symbol("knee"), db_format()),
+            (Symbol("ratio"), ratio_format()),
+            (Symbol("makeup"), db_format(plus_strip=True)),
+            (Symbol("attack"), ms_format()),
+            (Symbol("release"), ms_format()),
+        ),
+    )
 ```
 
 `plugins/<name>/__init__.py`:
@@ -58,7 +77,7 @@ register(
 )
 ```
 
-Omit `kn_sym` if the plugin has no knee control. If the audio ports aren't named `lv2_audio_in_1`/`lv2_audio_out_1`, pass `in_audio_sym`/`out_audio_sym`.
+Omit `kn_sym` if the plugin has no knee control. If the audio ports aren't named `lv2_audio_in_1`/`lv2_audio_out_1`, pass `in_audio_sym`/`out_audio_sym`. Any further parameters are appended as scrollable rows via `extras=(...)`, in authored order. Supply a per-plugin `law` when ports are not plain dB (Calf, CAPS and MDA carry their own gain laws/formatters). The top readout reuses the shared `ReadoutBar` (`plugins/layouts/readout_bar.py`); do not add a separate compressor readout.
 
 ---
 

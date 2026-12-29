@@ -3,10 +3,13 @@ from unittest.mock import patch
 
 import pytest
 
+from common.parameter_editing import EditContext
 from common.parameter import Parameter, PortInfo, Ranges, ScalePoint, Symbol, TTL_ENUMERATION
 from pistomp.encoder_controller import EncoderController
 from pistomp.input.event import EncoderEvent
+from plugins.capseq10.band_spec import BAND_SPECS
 from tests.types import SystemFixture
+from tests.v3.test_graphic_eq_panel import open_eq
 from uilib.misc import InputEvent
 from uilib.value_menu import ValueMenu
 
@@ -73,3 +76,24 @@ def test_clicking_the_current_value_sends_nothing(v3_system, reverb_type):
     _menu(v3_system).input_event(InputEvent.CLICK)
     assert (param.value, sent) == (1, [])
     assert param._observers == []
+
+
+def test_unclaimed_tweak_goes_to_the_panel_below(v3_system: SystemFixture):
+    plugin = open_eq(v3_system)
+    info = PortInfo(
+        symbol=Symbol("mode"),
+        name="Mode",
+        ranges=Ranges(minimum=0, maximum=1),
+        properties=[TTL_ENUMERATION],
+        scalePoints=[ScalePoint(label="A", value=0), ScalePoint(label="B", value=1)],
+    )
+    param = Parameter(info, 0, None, "eq10")
+    v3_system.handler.lcd.open_parameter_editor(EditContext(param, lambda _p, _v: None))
+    _menu(v3_system)
+    v3_system.hw.midiout.send_message.reset_mock()
+
+    enc = next(e for e in v3_system.hw.encoders if e.id == 1 and e.midi_CC is not None)
+    _turn(v3_system, enc, 3)
+
+    assert plugin.parameters[BAND_SPECS[0].gain_sym].value > 0
+    v3_system.hw.midiout.send_message.assert_not_called()

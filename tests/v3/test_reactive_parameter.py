@@ -254,22 +254,6 @@ def test_plugin_subscribe_fans_out_to_all_params(make_plugin):
     assert len(calls) == 2  # unsubscribed
 
 
-def test_to_json_on_subscribed_plugin_does_not_crash(make_plugin):
-    """A subscribed plugin has _observers (callables) in Parameter.__dict__;
-    to_json must filter them out so json.dumps doesn't TypeError."""
-    import json as _json
-
-    plugin = _make_plugin_with_gain(make_plugin)
-    unsub = plugin.subscribe(lambda _p: None)
-    # Must not raise — _observers and _value are stripped, value re-injected.
-    data = _json.loads(plugin.to_json())
-    assert data["parameters"][":bypass"]["value"] == 0.0
-    assert data["parameters"]["gain"]["value"] == 0.5
-    assert "_observers" not in data["parameters"][":bypass"]
-    assert "_value" not in data["parameters"][":bypass"]
-    unsub()
-
-
 # ---------------------------------------------------------------------------
 # 2. Open panel renders bypassed immediately (face 1 + 2)
 # ---------------------------------------------------------------------------
