@@ -28,6 +28,15 @@ from common.color import REC_COLOR, ColorRGB
 class LedFrame:
     lit: bool
     color: ColorRGB | None = None
+    led_brightness: float = 1.0
+
+
+def scale_color(color: ColorRGB, brightness: float) -> ColorRGB:
+    return (
+        min(255, round(color[0] * brightness)),
+        min(255, round(color[1] * brightness)),
+        min(255, round(color[2] * brightness)),
+    )
 
 
 class RecordingOverlay:

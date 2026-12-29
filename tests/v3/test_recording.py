@@ -159,8 +159,6 @@ def test_shared_recording_longpress_is_a_chord_and_both_own_the_overlay(v3_syste
 
 
 def test_recording_overlay_flashes_dot_but_leaves_label_style_alone():
-    from unittest.mock import patch
-
     import pygame
     from uilib.box import Box
     from uilib.footswitch import FootswitchWidget
@@ -179,6 +177,8 @@ def test_recording_overlay_flashes_dot_but_leaves_label_style_alone():
             return LedFrame(True, REC_COLOR) if self._on else base
 
     def render(on: bool) -> pygame.Surface:
+        overlay = PhaseOverlay(on)
+        base = LedFrame(False, (220, 40, 40))
         panel = Panel(box=Box.xywh(0, 0, 80, 36))
         FootswitchWidget(
             Box.xywh(0, 0, 80, 36),
@@ -186,15 +186,14 @@ def test_recording_overlay_flashes_dot_but_leaves_label_style_alone():
             (220, 40, 40),
             True,  # bypassed/off binding
             parent=panel,
-            recording=PhaseOverlay(on),
+            led_frame_fn=lambda now: overlay.frame(base, now),
         )
         panel.refresh()
         assert panel.surface is not None
         return panel.surface
 
-    with patch("uilib.footswitch.time.monotonic", return_value=0.0):
-        off = render(False)
-        on = render(True)
+    off = render(False)
+    on = render(True)
 
     label_y0, label_y1 = 20, 36
     label_off = pygame.image.tobytes(off.subsurface((0, label_y0, 80, label_y1 - label_y0)), "RGB")

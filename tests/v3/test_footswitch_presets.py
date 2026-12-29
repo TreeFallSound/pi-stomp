@@ -130,6 +130,7 @@ class TestPresetFootswitchIndicator:
 
         fs0.pixel.set_enable.assert_called_once_with(False)
         fs1.pixel.set_enable.assert_called_once_with(True)
+        fs1.pixel.set_color.assert_called_with((80, 80, 80))  # strip keeps accent-default gray
         assert fs0.toggled is False
         assert fs1.toggled is True
 
