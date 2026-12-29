@@ -266,7 +266,8 @@ static void on_signal(int signal)
     (void)signal;
 }
 
-/* One of: set SYMBOL=VALUE, mute, unmute, stop. False on EOF or a signal. The signals are blocked except while this waits, so none is missed. */
+/* One of: set SYMBOL=VALUE, mute, unmute, stop. False on EOF or a signal. The signals are blocked
+ * except while this waits, so none is missed. */
 static bool read_command(char *line, int size, const sigset_t *waiting)
 {
     fd_set input;

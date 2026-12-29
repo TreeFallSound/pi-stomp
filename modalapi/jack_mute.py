@@ -14,10 +14,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
-"""
-Local-monitor mute: disconnects the pedalboard and the metronome from system:playback so the pi's audio out goes
-silent. Other JACK clients (e.g. mod-peakmeter, netJACK2) still receive the signal.
-"""
 
 from typing import Protocol
 
