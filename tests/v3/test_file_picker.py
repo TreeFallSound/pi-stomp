@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from unittest.mock import MagicMock, patch
 
+import pygame
 import pytest
 
 from common.parameter import BYPASS_SYMBOL, Parameter, Ranges, Symbol
@@ -365,6 +366,21 @@ def test_row_steps_through_the_folder(v3_system, listing, clock, snapshot) -> No
     window.sel_widget(window._btn_back)
     nav_click(v3_system.handler)  # does not wait for the knob
     assert _sent(v3_system)[-1] == T[7]
+
+
+def test_a_settled_row_does_not_flash_the_old_name(v3_system, listing, clock, fake_lcd) -> None:
+    window = _open_window(v3_system, _plugin(T[6]))
+    row = window._file_rows[0]
+    window.sel_widget(row)
+    _turn(v3_system, 1, 1)
+    _wait_for(v3_system.handler, lambda: row._pending is not None)
+    shown = len(fake_lcd.frames)
+    _settle(v3_system, clock)
+    v3_system.handler.poll_lcd_updates()
+    assert row.box is not None
+    area = (window.box.x0, window.box.y0 + window.content_box.y0 + row.box.y0, row.box.width, row.box.height)
+    rows = [pygame.image.tobytes(f.subsurface(area), "RGB") for f in fake_lcd.frames[shown:]]
+    assert rows and set(rows) == {rows[-1]}
 
 
 def test_row_turn_on_an_empty_slot_and_across_a_snapshot(v3_system, listing, clock) -> None:
