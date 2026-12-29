@@ -20,7 +20,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pygame
 
 from common.parameter import Symbol
 from plugins.layouts.compressor_laws import TransferCurve
@@ -28,6 +27,7 @@ from plugins.layouts.compressor_spec import MAKEUP_COLOR, RATIO_COLOR, THRESH_CO
 from uilib.box import Box
 from uilib.glyphs.circle import CircleGlyph
 from uilib.glyphs.circle_handle import HALO_R, paint_circle_handle
+from uilib.glyphs.curve import paint_curve
 from uilib.glyphs.tint import tint_mask
 from uilib.misc import INACTIVE_SHADE, get_text_size, shade_color
 from uilib.widget import Widget
@@ -48,7 +48,6 @@ _THRESH_GUIDE = (120, 90, 45)
 _CURVE = (225, 225, 225)
 _GR = (240, 95, 70)
 _DOT = (255, 255, 255)
-_CURVE_THICKNESS = 1.4
 
 _GRID_6 = tuple(range(-54, 0, 6))
 _GRID_12 = tuple(range(-48, 0, 12))
@@ -85,8 +84,6 @@ class TransferGraphWidget(Widget):
         self._kn_sym = kn_sym
         self._curve: TransferCurve | None = None
         self._y_f: np.ndarray | None = None
-        self._y_lo: np.ndarray | None = None
-        self._y_hi: np.ndarray | None = None
         self._handles: dict[Symbol, tuple[int, int]] = {}
         self._bracket: tuple[int, int] | None = None
         self._selected: Symbol | None = None
@@ -108,15 +105,6 @@ class TransferGraphWidget(Widget):
         outs = np.asarray(curve.out_db(xs_db), dtype=float)
         outs = np.clip(outs, _A_MIN, _A_MAX)
         self._y_f = (_A_MAX - outs) / _SPAN * _S
-        mids = (self._y_f[:-1] + self._y_f[1:]) * 0.5
-        y_left = np.empty_like(self._y_f)
-        y_right = np.empty_like(self._y_f)
-        y_left[0] = self._y_f[0]
-        y_left[1:] = mids
-        y_right[:-1] = mids
-        y_right[-1] = self._y_f[-1]
-        self._y_lo = np.minimum(y_left, y_right)
-        self._y_hi = np.maximum(y_left, y_right)
 
         self._handles = {}
         # Makeup at the curve's left end (x = 7).
@@ -281,14 +269,12 @@ class TransferGraphWidget(Widget):
 
     def _draw(self, ctx) -> None:
         shade = INACTIVE_SHADE if self._bypassed else 1.0
-        db = ctx.dirty_bounds
-        rx0, rx1 = db.x0, db.x1
-        ry0, ry1 = db.y0, db.y1
         self._draw_grid(ctx, shade)
         self._draw_unity(ctx, shade)
         self._draw_threshold_guide(ctx, shade)
         self._draw_bracket(ctx, shade)
-        self._draw_curve(ctx, rx0, ry0, rx1, ry1, shade)
+        if self._y_f is not None:
+            paint_curve(ctx, self._y_f, shade_color(_CURVE, shade))
         self._draw_gr(ctx, shade)
         self._draw_handles(ctx, shade)
         self._draw_frame(ctx, shade)
@@ -355,42 +341,6 @@ class TransferGraphWidget(Widget):
         ctx.draw_line([(xlo, _BRACKET_TOP), (xlo, _BRACKET_BOTTOM)], fill=col, width=1)
         ctx.draw_line([(xhi, _BRACKET_TOP), (xhi, _BRACKET_BOTTOM)], fill=col, width=1)
         ctx.draw_line([(xlo, _BRACKET_BOTTOM), (xhi, _BRACKET_BOTTOM)], fill=col, width=1)
-
-    def _draw_curve(self, ctx, rx0: int, ry0: int, rx1: int, ry1: int, shade: float) -> None:
-        if self._y_f is None or self._y_lo is None or self._y_hi is None:
-            return
-        cx0 = max(0, rx0)
-        cx1 = min(GRAPH_SIDE, rx1)
-        cy0 = max(0, ry0)
-        cy1 = min(GRAPH_SIDE, ry1)
-        if cx1 <= cx0 or cy1 <= cy0:
-            return
-        ox, oy = ctx._f().topleft
-        surf = ctx.surface
-        px = None
-        sub = None
-        try:
-            px = pygame.surfarray.pixels3d(surf)
-            sub = px[ox + cx0 : ox + cx1, oy + cy0 : oy + cy1, :]
-            bg = sub.astype(np.float32)
-            yl = self._y_lo[cx0:cx1].astype(np.float32)
-            yh = self._y_hi[cx0:cx1].astype(np.float32)
-            mid = (yl + yh) * 0.5
-            half_extent = np.sqrt(1.0 + (yh - yl) ** 2) * (_CURVE_THICKNESS * 0.5)
-            lo = mid - half_extent
-            hi = mid + half_extent
-            rows = np.arange(cy0, cy1, dtype=np.float32)
-            overlap = np.minimum(rows[None, :] + 1.0, hi[:, None]) - np.maximum(rows[None, :], lo[:, None])
-            alpha = np.clip(overlap, 0.0, 1.0)
-            cc = np.array(shade_color(_CURVE, shade), dtype=np.float32)
-            blended = bg + (cc - bg) * alpha[:, :, None]
-            mask = alpha > 0.0
-            result = np.where(mask[:, :, None], blended, bg)
-            np.clip(result, 0, 255, out=result)
-            sub[:] = result.astype(np.uint8)
-        finally:
-            del sub
-            del px
 
     def _draw_gr(self, ctx, shade: float) -> None:
         if self._dot_x is None or self._dot_y is None:
