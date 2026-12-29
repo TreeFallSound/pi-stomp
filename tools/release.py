@@ -20,7 +20,7 @@ debian/changelog follow it.
 
     uv run --no-project tools/release.py cut 3.4.3            # release
     uv run --no-project tools/release.py cut --pre 3.4.3      # pre-release (trixie-testing)
-    uv run --no-project tools/release.py revision "Message."  # packaging-only Debian revision
+    uv run --no-project tools/release.py revision "Message."  # packaging change or hotfix
     uv run --no-project tools/release.py sync                 # after editing released notes
     uv run --no-project tools/release.py port <ref>           # bring a hotfix branch's entries to main
     uv run --no-project tools/release.py check                # CI: everything agrees
@@ -29,8 +29,8 @@ debian/changelog follow it.
 `cut` turns [Unreleased] into [vX.Y.Z] and writes a debian/changelog entry X.Y.Z-0
 carrying every bullet of that section. `cut --pre` writes X.Y.Z-0~preN from
 [Unreleased] and leaves CHANGELOG.md and the version alone. `revision` bumps the
-Debian revision (X.Y.Z-1, -2, ...) for a change with no user-visible notes, such
-as a Depends bump. `sync` rewrites the newest release's X.Y.Z-0 entry from its
+Debian revision (X.Y.Z-1, -2, ...) for a packaging change, such as a Depends bump,
+or a hotfix. `sync` rewrites the newest release's X.Y.Z-0 entry from its
 CHANGELOG.md section, in place. `port` copies the entries only <ref> has, in version
 order; pi-gen-pistomp/docs/HOTFIX.md says when.
 
@@ -473,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cut = sub.add_parser("cut", help="release [Unreleased] as X.Y.Z")
     p_cut.add_argument("version")
     p_cut.add_argument("--pre", action="store_true", help="write X.Y.Z-0~preN; leave CHANGELOG.md alone")
-    p_rev = sub.add_parser("revision", help="packaging-only Debian revision")
+    p_rev = sub.add_parser("revision", help="Debian revision, for a packaging change or a hotfix")
     p_rev.add_argument("message")
     sub.add_parser("sync", help="rewrite the newest release's Debian entry from CHANGELOG.md")
     p_port = sub.add_parser("port", help="copy a published hotfix's changelog entries from its branch")
