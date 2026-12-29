@@ -9,6 +9,7 @@ import pytest
 from uilib.box import Box
 from uilib.config import Config
 from uilib.coverage import ink_alpha
+from uilib.footer import footer_box
 from uilib.glyphs import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.arc_ring import ArcRingGlyph
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
@@ -207,3 +208,10 @@ def test_centred_text_has_equal_gaps(text, outline):
     light = (pygame.surfarray.array3d(screen)[:, :, 0].max(axis=1) / 255.0) ** 2
     lit = np.flatnonzero(light > 0.1)
     assert abs(lit[0] - (73 - lit[-1])) <= 1
+
+
+@pytest.mark.parametrize("width, columns", [(240, 3), (256, 3), (320, 3), (240, 2)])
+def test_footer_buttons_line_up_with_the_columns_above(width, columns):
+    for i in range(columns):
+        button, column = footer_box(width, 0, i, columns), Box(0, 0, width, 10).column(i, columns)
+        assert button.x0 + button.x1 == column.x0 + column.x1

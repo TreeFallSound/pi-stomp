@@ -24,7 +24,7 @@ from common.color import BUTTON_ON_COLOR
 from common.fonts import font_path
 from uilib.box import Box
 from uilib.config import Config
-from uilib.misc import get_text_bbox, get_text_size
+from uilib.misc import centred_x, get_text_bbox, get_text_size
 from uilib.pygame_init import font as make_font
 from uilib.label import Label
 from uilib.text import Button
@@ -33,7 +33,7 @@ from uilib.widget import Widget
 from uilib.panel import Panel
 
 from pistomp.tuner.reading import TunerBackend, TunerReading
-from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H
+from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H, footer_box
 
 _W = 320  # display width
 
@@ -89,18 +89,13 @@ class TunerHeaderWidget(Widget):
 
     # ── tick ──────────────────────────────────────────────────────────────────
 
-    def _centered_x(self, text: str) -> int:
-        bb = get_text_bbox(text, self._note_font)
-        return (_W - (bb[2] - bb[0])) // 2 - bb[0]
-
     def tick(self, reading: TunerReading | None) -> None:
         note = reading.note if reading else "--"
         color = self.fgnd_color if reading else self.MUTED_COLOR
-        self._note_label.set_text(note, color, x=self._centered_x(note))
+        self._note_label.set_text(note, color, x=centred_x(note, self._note_font, _W))
 
 
 _BTN_Y = 240 - _BTN_H - _BTN_GAP  # 2 px below
-_BTN_W = (_W - 4 * _BTN_GAP) // 3  # 104 px each, leaves 2 px between/outside
 
 
 # ── TunerOffsetBar ───────────────────────────────────────────────────────────
@@ -378,7 +373,7 @@ class TunerPanel(Panel):
         self._strobe = StrobeWidget(box=Box.xywh(0, 81, _W, _BTN_Y - _BTN_GAP - 81), parent=self)
 
         self._btn_close = Button(
-            box=Box.xywh(_BTN_GAP, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 0, 3),
             text="Close",
             font=btn_font,
             v_margin=btn_v_margin,
@@ -387,7 +382,7 @@ class TunerPanel(Panel):
             action=lambda *_: on_dismiss(),
         )
         self._btn_mute = Button(
-            box=Box.xywh(_BTN_GAP * 2 + _BTN_W, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 1, 3),
             text="Mute",
             font=btn_font,
             v_margin=btn_v_margin,
@@ -396,7 +391,7 @@ class TunerPanel(Panel):
             action=lambda *_: on_mute_toggle(),
         )
         self._btn_input = Button(
-            box=Box.xywh(_BTN_GAP * 3 + _BTN_W * 2, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 2, 3),
             text=f"Input {input_port}",
             font=btn_font,
             v_margin=btn_v_margin,

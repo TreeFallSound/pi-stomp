@@ -79,11 +79,10 @@ from plugins.eq.graphic import (
 )
 from plugins.layouts.arc_knob import ArcKnobWidget
 from plugins.modal_dialog import ModalDialog
-from plugins.chrome import BTN_GAP, BTN_H
 from uilib.arc_dial import DialVariant
 from uilib.box import Box
 from uilib.config import Config
-from uilib.footer import FooterRule
+from uilib.footer import FooterRule, footer_box
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import FILL_ACTIVE, FILL_INACTIVE, TRACK_COLOR, paint_bar
 from uilib.glyphs.circle_handle import paint_circle_handle
@@ -350,12 +349,11 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
 
     def footer_buttons(self, btn_y: int, btn_v_margin: int) -> tuple[Button, ...]:
         w = self._win_w
-        btn_w = (w - 3 * BTN_GAP) // 2
         FooterRule(width=w, btn_y=btn_y, parent=self)
 
-        def _btn(text: str, x: int, action: Callable[..., None]) -> Button:
+        def _btn(text: str, column: int, action: Callable[..., None]) -> Button:
             return Button(
-                box=Box.xywh(x, btn_y, btn_w, BTN_H),
+                box=footer_box(w, btn_y, column, 2),
                 text=text,
                 font=self._btn_font,
                 v_margin=btn_v_margin,
@@ -364,11 +362,11 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
                 action=action,
             )
 
-        mute_btn = _btn("Mute", BTN_GAP * 2 + btn_w, lambda *_: self._on_toggle_mute())
+        mute_btn = _btn("Mute", 1, lambda *_: self._on_toggle_mute())
         self._mute_btn = mute_btn
         self._apply_mute_style()
         return (
-            _btn("Back", BTN_GAP, lambda *_: self._on_dismiss()),
+            _btn("Back", 0, lambda *_: self._on_dismiss()),
             mute_btn,
         )
 
