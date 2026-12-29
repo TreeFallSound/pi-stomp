@@ -16,11 +16,6 @@
  * along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* Equalizes what the pedalboard plays: runs x42-eq (the LV2 plugin fil4) between mod-monitor and
- * system:playback. It replaces their direct connection, and puts that back on stop, EOF or SIGTERM.
- *
- * stdin takes one command per line: set SYMBOL=VALUE, mute, unmute, stop. */
-
 #include "client.h"
 
 #include <lilv/lilv.h>
@@ -271,7 +266,8 @@ static void on_signal(int signal)
     (void)signal;
 }
 
-/* False on EOF or a signal. The signals are blocked except while this waits, so none is missed. */
+/* One of: set SYMBOL=VALUE, mute, unmute, stop. False on EOF or a signal. The signals are blocked
+ * except while this waits, so none is missed. */
 static bool read_command(char *line, int size, const sigset_t *waiting)
 {
     fd_set input;

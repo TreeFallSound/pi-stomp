@@ -14,7 +14,6 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
-"""Equalizer: the EQ after the pedalboard, and the connection to the speakers that it replaces."""
 
 from __future__ import annotations
 
