@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased]
 ### Added
 - Session recording can be toggled by giving a footswitch `longpress: toggle_recording` (opt-in). Its LED blinks while recording; a short press still runs the switch's normal action. Switching to a pedalboard that removes that footswitch stops the recording.
+- An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
 - Compressor panels now include Attack and Release plus plugin-specific controls such as Mix, Limiter, Gate, Slew, Sidechain, RMS and Stereo Link. The panel shows a live gain-reduction dot and bar on the transfer graph and a pinned GR readout with peak hold.
 - Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
@@ -36,6 +37,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
+- Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.
 - pi-Stomp no longer sometimes crashes into Recovery with "GPIO busy" as it starts. The boot splash was still using the screen.
 - A control added by a plugin update, such as Neural Amp Modeler's Quality, now shows on boards saved before the update.
