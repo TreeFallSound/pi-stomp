@@ -92,7 +92,6 @@ class EmulatorModhandler(Modhandler):
         pass
 
     def system_info_load(self):
-        self.eq_status = self.audiocard.get_switch_parameter(self.audiocard.DAC_EQ)
         self.bypass_left = self.audiocard.get_bypass_left()
         self.bypass_right = self.audiocard.get_bypass_right()
         self.lcd.update_bypass(self.bypass_left, self.bypass_right)

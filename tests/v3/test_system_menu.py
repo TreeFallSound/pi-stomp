@@ -54,7 +54,6 @@ def test_system_info_load(v3_system: SystemFixture):
         handler.system_info_load()
 
     assert handler.software_version == "v1.0.0-abc"
-    assert handler.eq_status is True
     assert handler.bypass_left is False
     assert handler.bypass_right is True
 

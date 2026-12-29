@@ -43,6 +43,7 @@ def build_bottom_row(
     bottom_y: int,
     font,
     v_margin: int,
+    back_label: str = "Back",
     on_back: Callable[..., None],
     on_bypass: Callable[..., None],
     on_reset: Callable[..., None],
@@ -66,7 +67,7 @@ def build_bottom_row(
         )
 
     return (
-        _btn("Back", BTN_GAP, on_back),
+        _btn(back_label, BTN_GAP, on_back),
         _btn("Bypass", BTN_GAP * 2 + btn_w, on_bypass),
         _btn("Reset", BTN_GAP * 3 + btn_w * 2, on_reset),
     )
