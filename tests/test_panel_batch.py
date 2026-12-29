@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from uilib.box import Box
 from uilib.panel import LcdBase, Panel, PanelStack
+from uilib.spi_timing import PUSH_PROFILE
 from uilib.text import TextWidget
 
 
@@ -45,6 +46,18 @@ def test_selecting_inside_a_batch_does_not_end_it():
     assert box is not None and all(w.box is not None and box.contains(w.box) for w in (first, second, last))
 
 
+def test_a_batch_composes_once(monkeypatch):
+    _, stack, widgets = _mount()
+    composed: list[Box] = []
+    compose = stack._compose
+    monkeypatch.setattr(stack, "_compose", lambda clip: (composed.append(clip), compose(clip)))
+    with stack.batch():
+        for widget in widgets:
+            widget.refresh()
+        assert composed == []
+    assert len(composed) == 1
+
+
 def test_updates_go_straight_out_after_a_batch():
     lcd, stack, (first, *_) = _mount()
     with stack.batch(), stack.batch():
@@ -52,3 +65,26 @@ def test_updates_go_straight_out_after_a_batch():
     assert lcd.updates == []
     first.refresh()
     assert lcd.updates
+
+
+class _Pi3Lcd(_CountingLcd):
+    def transfer_ms(self, box: Box | None = None) -> float:
+        profile = PUSH_PROFILE["brcm,bcm2837"]
+        pixels = 320 * 240 if box is None else box.width * box.height
+        return profile.fixed_ms + pixels * (profile.pipeline_ms_per_px + profile.bits_per_pixel / 66_666)
+
+
+def test_a_batch_leaves_out_what_lies_between_distant_changes():
+    lcd = _Pi3Lcd()
+    stack = PanelStack(lcd, use_dimming=False)
+    panel = Panel(box=Box.xywh(0, 0, 320, 240))
+    stack.push_panel(panel)
+    top, below, bottom = (
+        TextWidget(box=Box.xywh(0, y, 100, 30), text="x", parent=panel) for y in (0, 30, 210)
+    )
+    for pair, pushes in (((top, bottom), 2), ((top, below), 1)):
+        lcd.updates.clear()
+        with stack.batch():
+            for widget in pair:
+                widget.refresh()
+        assert len(lcd.updates) == pushes
