@@ -49,7 +49,7 @@ def _badge_surface(char: str, radius: int) -> pygame.Surface:
         return surf
     d = 2 * radius + 1
     nudge = _X_NUDGE_HALF.get(char, 0) / 2
-    surf.blit(centred_letter(char, font, (d, d), _TEXT, _FILL, nudge), (0, 0))
+    surf.blit(centred_letter(char, font, (d, d), _TEXT, nudge), (0, 0))
     return surf
 
 

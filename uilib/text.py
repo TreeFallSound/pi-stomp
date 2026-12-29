@@ -423,8 +423,7 @@ class TextWidget(Widget):
         if not text:
             return
         ink = as_color(color)
-        ground = as_color(self.bkgnd_color)
-        run = text_surface(text, self.font, (ink.r, ink.g, ink.b, ink.a), (ground.r, ground.g, ground.b))
+        run = text_surface(text, self.font, (ink.r, ink.g, ink.b, ink.a))
         surf.blit(run, (pos[0] - TEXT_PAD, pos[1] - TEXT_PAD))
 
     def tick(self):

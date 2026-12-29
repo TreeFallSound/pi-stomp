@@ -22,10 +22,6 @@ import pygame
 
 from common.color import ColorRGB
 
-# Raw mixing made light shapes look this many px smaller at every soft edge, and dark ones larger.
-# Mixing by light takes that back, so a dark band drawn between light shapes has to add it on.
-EDGE_CREEP = 1 / 6
-
 _LUMA = np.array((0.299, 0.587, 0.114), dtype=np.float32) / 255.0
 
 

@@ -55,7 +55,7 @@ def _toggle_surface(
     font = Config().get_font(font_name)
     if font is None or not char:
         return surf
-    surf.blit(centred_letter(char, font, (width, height), text_color, fill), (0, 0))
+    surf.blit(centred_letter(char, font, (width, height), text_color), (0, 0))
     return surf
 
 

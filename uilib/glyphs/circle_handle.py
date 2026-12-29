@@ -28,7 +28,6 @@ module.
 from __future__ import annotations
 
 from common.color import SELECT_COLOR
-from uilib.coverage import EDGE_CREEP
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
 
@@ -48,20 +47,18 @@ def paint_circle_handle(
     *,
     radius: int = HANDLE_R,
     halo_radius: int = HALO_R,
-    halo_half: float = 0.75,
+    halo_half: float = 0.58,
 ) -> None:
     """Paint the handle (black eraser, coloured fill, optional halo).
 
-    ``radius`` is the filled disc radius; the eraser is ``radius + 2`` so the
-    1.5px annulus between them reads as a permanent black outline against the
-    underlying track/curve. The yellow selection halo sits at ``halo_radius``
-    with stroke half-width ``halo_half`` (1.5px visual at the default 0.75),
-    just outside the eraser.
+    The black annulus between the disc and the eraser reads as a permanent
+    outline against the underlying track/curve. The yellow selection halo sits
+    at ``halo_radius`` with stroke half-width ``halo_half``, just outside it.
     """
-    eraser = CircleGlyph(radius + 2 + EDGE_CREEP)
+    eraser = CircleGlyph(radius + 2.17)
     ctx.paste(tint_mask(eraser.render(), _ERASER_COLOR), (cx - eraser.half_size, cy - eraser.half_size))
-    fill = CircleGlyph(radius - EDGE_CREEP)
+    fill = CircleGlyph(radius - 0.17)
     ctx.paste(tint_mask(fill.render(), color), (cx - fill.half_size, cy - fill.half_size))
     if selected:
-        halo = RingGlyph(halo_radius, ring_half=halo_half - EDGE_CREEP)
+        halo = RingGlyph(halo_radius, ring_half=halo_half)
         ctx.paste(tint_mask(halo.render(), HALO_COLOR), (cx - halo.half_size, cy - halo.half_size))

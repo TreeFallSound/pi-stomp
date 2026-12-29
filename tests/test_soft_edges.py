@@ -107,21 +107,9 @@ def test_text_weighs_what_raw_mixing_made_it_weigh(font_name, ink, ground):
     font = Config().get_font(font_name)
     text = "Neural Amp Modeler"
     raw, _ = font.render(text, ink)
-    assert _light(text_surface(text, font, (*ink, 255), ground), ink, ground) == pytest.approx(
+    assert _light(text_surface(text, font, (*ink, 255)), ink, ground) == pytest.approx(
         _light(raw, ink, ground), rel=0.08
     )
-
-
-@pytest.mark.parametrize("ink, change", [(WHITE, -3 / 8), (BLACK, 3 / 8)])
-def test_strokes_change_by_the_same_amount_wherever_they_land(ink, change):
-    font = Config().get_font("default")
-    ground = BLACK if ink == WHITE else WHITE
-    stem = text_extent("l", font).right - text_extent("l", font).left
-    # Each leading space moves the stem to a different fraction of a pixel.
-    for spaces in range(4):
-        area = _light(text_surface(" " * spaces + "l", font, (*ink, 255), ground), ink, ground)
-        height = text_extent("l", font).top
-        assert area / height == pytest.approx(stem + change, abs=1 / 8)
 
 
 def test_letters_are_spaced_to_a_fraction_of_a_pixel():

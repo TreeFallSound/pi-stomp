@@ -75,7 +75,7 @@ class PillGlyph:
         extent = text_extent(self._label, self._font)
         ink_x = bx + (bw - self._text_w) // 2
         ink_y = by + (bh - self._text_h) // 2
-        text = text_surface(self._label, self._font, (*label_color, 255), None if self._outline else color)
+        text = text_surface(self._label, self._font, (*label_color, 255))
         ascender = int(self._font.get_sized_ascender())
         surf.blit(text, (ink_x - math.floor(extent.left) - TEXT_PAD, ink_y - (ascender - extent.top) - TEXT_PAD))
         return surf

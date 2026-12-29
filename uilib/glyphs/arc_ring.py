@@ -40,7 +40,7 @@ import numpy as np
 import pygame
 
 from common.color import ColorRGB
-from uilib.coverage import EDGE_CREEP, ink_alpha
+from uilib.coverage import ink_alpha
 
 _START_DEG = 210.0  # arc start — 7-o'clock
 _SWEEP_DEG = 300.0  # total arc travel
@@ -51,8 +51,8 @@ _AA_DEG = 1.5       # angular AA falloff (≈1 px at r=35)
 # every other value marker. From the fill inward it stacks black then yellow at
 # the value handle's own weights — the arc's edge becomes a distance field:
 # original colour, black rim, yellow rim.
-_SEL_BLACK = 2.0    # black band width, matching the handle's eraser annulus
-_SEL_YELLOW = 1.5   # yellow band width, matching the handle's halo stroke
+_SEL_BLACK = 2.33   # black band width, matching the handle's eraser annulus
+_SEL_YELLOW = 1.33  # yellow band width, matching the handle's halo stroke
 
 __all__ = ["ArcRingGlyph", "ColorRGB"]
 
@@ -209,8 +209,8 @@ class ArcRingGlyph:
         angular = np.radians(np.clip(cap_gap, 0.0, None)) * self._d
         depth = np.minimum(radial, angular)
 
-        y_edge = _SEL_YELLOW - EDGE_CREEP
-        b_edge = _SEL_YELLOW + _SEL_BLACK + EDGE_CREEP
+        y_edge = _SEL_YELLOW
+        b_edge = _SEL_YELLOW + _SEL_BLACK
         w_yellow = np.clip(y_edge - depth + 0.5, 0.0, 1.0)
         w_black = np.clip(depth - y_edge + 0.5, 0.0, 1.0) * np.clip(b_edge - depth + 0.5, 0.0, 1.0)
         band = np.clip(w_yellow + w_black, 0.0, 1.0)
