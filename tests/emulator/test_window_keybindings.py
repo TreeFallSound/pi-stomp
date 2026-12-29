@@ -6,7 +6,7 @@ process_events() and asserts the right control method was invoked. Catches
 keybinding-map drift without booting the full handler stack."""
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pygame
 import pytest
@@ -178,3 +178,14 @@ def test_escape_raises_keyboard_interrupt():
     window, _ = _make_window()
     with pytest.raises(KeyboardInterrupt):
         _send_key(window, pygame.K_ESCAPE)
+
+
+def test_window_asks_for_focus_once_events_are_polled():
+    with patch("pygame.Window") as window_type:
+        window, _ = _make_window()
+        window_type.from_display_module.assert_not_called()
+
+        window.process_events()
+        window.process_events()
+
+    window_type.from_display_module.return_value.focus.assert_called_once_with()

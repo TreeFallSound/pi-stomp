@@ -21,8 +21,7 @@ levels, clock source, and metronome.
 Composes the reactive ``PluginPanel`` core (via ``ModalDialog``) with a
 synthetic ``AudioMidiParamSource`` (no backing ``Plugin``) so the EQ bands
 and gain/volume reuse the same param/subscribe/step machinery as every
-plugin panel. See ``docs/audio-midi-menu.md`` §5-6 for layout and the
-declared-bindings table.
+plugin panel.
 
 Layout (``DIMMED_WINDOW`` 304×208 body + title strip + Back footer):
 - Left column: the Equalizer on/off row, the 5-band EQ bar curve (compact,
@@ -36,10 +35,10 @@ the arcs and the EQ bars carry their own value readouts inline.
 
 NAV reticule scans: Equalizer → Low → L-Mid → Mid → H-Mid → High → Clock
 Source → Metronome → Input → Output → Back. Tweak1 edits the selection;
-Tweak2 = Input Gain; Tweak3/Vol = Output Volume (per §6). Clock Source
+Tweak2 = Input Gain; Tweak3/Vol = Output Volume. Clock Source
 opens a radio submenu (Internal / Ableton Link / MIDI Clock Slave);
-Metronome toggles the click on/off; while on, Tweak1 trims its level and
-LONG_CLICK resets it. Switching the Equalizer off drops
+Metronome toggles the click on/off; LONG_CLICK opens its level dialog and
+Tweak1 trims the level, on or off. Switching the Equalizer off drops
 the bands out of the NAV cycle and dims them.
 
 Cards without the DAC EQ hardware (and rates where the DA7213 EQ is N/A)
@@ -323,16 +322,10 @@ class _DiscreteRow(RichTextWidget):
 
 
 class _MetronomeRow(_DiscreteRow):
-    """Tweak1 trims the click level, but only while the click is on."""
-
-    def __init__(self, *, handler: "Modhandler", **kwargs) -> None:
-        super().__init__(**kwargs)
-        self._handler = handler
+    """Tweak1 trims the click level, on or off."""
 
     def symbol_for(self, role: ParamRole) -> Symbol | None:
-        if role is ParamRole.GENERIC and self._handler.metronome.enabled:
-            return METRONOME_LEVEL
-        return None
+        return METRONOME_LEVEL if role is ParamRole.GENERIC else None
 
 
 class _BandSelectable(GraphicBandSelectable):
@@ -350,14 +343,14 @@ class _BandSelectable(GraphicBandSelectable):
 
 
 class AudioMidiPanel(ModalDialog[AudioMidiState]):
-    """The Audio & MIDI menu surface (§5-7 of audio-midi-menu.md)."""
+    """The Audio & MIDI menu surface."""
 
     WIN_W = _W  # narrower than the 304 plugin window — menu-idiom, not full-bleed
     WIN_H = 208
 
     def footer_buttons(self, btn_y: int, btn_v_margin: int) -> tuple[Button, ...]:
         w = self._win_w
-        btn_w = (w - 4 * BTN_GAP) // 3
+        btn_w = (w - 3 * BTN_GAP) // 2
         FooterRule(width=w, btn_y=btn_y, parent=self)
 
         def _btn(text: str, x: int, action: Callable[..., None]) -> Button:
@@ -377,7 +370,6 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         return (
             _btn("Back", BTN_GAP, lambda *_: self._on_dismiss()),
             mute_btn,
-            _btn("Adjust VU", BTN_GAP * 3 + btn_w * 2, lambda *_: self._on_vu_cal()),
         )
 
     def title_text(self) -> str:
@@ -533,7 +525,6 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         )
         y += _ROW_H
         self._metronome_row = _MetronomeRow(
-            handler=self._handler,
             box=Box.xywh(cb.x0 + _ROWS_X, y, _ROWS_W, _ROW_H),
             segments=self._metronome_row_segments(),
             action=self._on_metronome_row,
@@ -588,7 +579,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         if first is not None:
             self.sel_widget(first)
 
-    # ── declared bindings (§6) ──────────────────────────────────────────────
+    # ── declared bindings ───────────────────────────────────────────────────
 
     def declare_bindings(self) -> tuple[BindingDecl, ...]:
         ctx = ContextRef(kind=ContextKind.PANEL, name="audio_midi")
@@ -664,9 +655,8 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         return True
 
     def _on_metronome_row(self, event: InputEvent) -> bool:
-        if event == InputEvent.LONG_CLICK and self._handler.metronome.enabled:
-            self._reset_to_default(METRONOME_LEVEL)
-            return True
+        if event == InputEvent.LONG_CLICK:
+            return self.open_selection_dialog(self.plugin.parameters[METRONOME_LEVEL])
         if event != InputEvent.CLICK:
             return False
         self._handler.metronome.toggle()
@@ -685,7 +675,7 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
     def _set_sync(self, mode: SyncMode) -> None:
         self._handler.set_sync_mode(mode)
 
-    # ── NAV-click on a band opens its gain dialog ─────────────────────────────
+    # ── parameter dialogs opened from NAV ─────────────────────────────────────
 
     def open_selection_dialog(self, parameter: Parameter) -> bool:
         def _commit(symbol: str, value: float) -> None:
@@ -742,12 +732,6 @@ class AudioMidiPanel(ModalDialog[AudioMidiState]):
         # Keep the home-screen tile in sync — the panel covers the tile while
         # open, but the next dismiss must show the post-toggle state.
         self._handler.lcd.update_audio_midi_tile()
-
-    def _on_vu_cal(self) -> None:
-        self._handler.system_menu_vu_calibration(None)
-
-    def wants_fast_tick(self) -> bool:
-        return True
 
     def destroy(self) -> None:
         self._handler.metronome.store_level()

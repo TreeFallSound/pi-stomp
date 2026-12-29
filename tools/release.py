@@ -20,17 +20,19 @@ debian/changelog follow it.
 
     uv run --no-project tools/release.py cut 3.4.3            # release
     uv run --no-project tools/release.py cut --pre 3.4.3      # pre-release (trixie-testing)
-    uv run --no-project tools/release.py revision "Message."  # packaging-only Debian revision
+    uv run --no-project tools/release.py revision "Message."  # packaging change or hotfix
     uv run --no-project tools/release.py sync                 # after editing released notes
+    uv run --no-project tools/release.py port <ref>           # bring a hotfix branch's entries to main
     uv run --no-project tools/release.py check                # CI: everything agrees
     uv run --no-project tools/release.py tag                  # CI on main: tag the new version
 
 `cut` turns [Unreleased] into [vX.Y.Z] and writes a debian/changelog entry X.Y.Z-0
 carrying every bullet of that section. `cut --pre` writes X.Y.Z-0~preN from
 [Unreleased] and leaves CHANGELOG.md and the version alone. `revision` bumps the
-Debian revision (X.Y.Z-1, -2, ...) for a change with no user-visible notes, such
-as a Depends bump. `sync` rewrites the newest release's X.Y.Z-0 entry from its
-CHANGELOG.md section, in place.
+Debian revision (X.Y.Z-1, -2, ...) for a packaging change, such as a Depends bump,
+or a hotfix. `sync` rewrites the newest release's X.Y.Z-0 entry from its
+CHANGELOG.md section, in place. `port` copies the entries only <ref> has, in version
+order; pi-gen-pistomp/docs/HOTFIX.md says when.
 
 Merging a new version to main releases it: CI there has pi-gen-pistomp build and
 publish the main commit that added the version. CI also tags that commit vX.Y.Z,
@@ -43,12 +45,14 @@ from __future__ import annotations
 import argparse
 import datetime
 import email.utils
+import math
 import os
 import re
 import subprocess
 import sys
 import textwrap
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -67,8 +71,11 @@ _GROUP = re.compile(r"^### (?P<name>.+?)\s*$")
 _RELEASED = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)$")
 _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 _DEB_VERSION = re.compile(r"^(?P<upstream>\d+\.\d+\.\d+)-(?P<revision>\d+)(?:~pre(?P<pre>\d+))?$")
+_DEB_ORDER = re.compile(r"^(?P<upstream>\d+(?:\.\d+)*)-(?P<revision>\d+)(?:~pre(?P<pre>\d+))?$")
 _DEB_HEADER = re.compile(rf"^{re.escape(PACKAGE)} \((?P<version>[^)]+)\) (?P<dist>[^;]+); urgency=\S+$")
 _DEB_TRAILER = re.compile(r"^ -- .+$")
+_DEB_START = re.compile(rf"^(?={re.escape(PACKAGE)} \()", re.MULTILINE)
+_MD_START = re.compile(r"^(?=## \[v\d+\.\d+\.\d+\])", re.MULTILINE)
 _PYPROJECT_VERSION = re.compile(r'^version = "(?P<version>[^"]+)"$', re.MULTILINE)
 _LOCK_VERSION = re.compile(rf'^(name = "{re.escape(PACKAGE)}"\nversion = )"(?P<version>[^"]+)"$', re.MULTILINE)
 
@@ -79,6 +86,10 @@ class ReleaseError(Exception):
 
 def _key(version: str) -> tuple[int, ...]:
     return tuple(int(p) for p in version.split("."))
+
+
+def _git(*argv: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(ROOT), *argv], capture_output=True, text=True, check=False)
 
 
 @dataclass(frozen=True)
@@ -199,6 +210,17 @@ class DebVersion:
         return f"v{self.upstream}" if self.pre is None else f"v{self.upstream}-pre.{self.pre}"
 
 
+DebOrder = tuple[tuple[int, ...], int, float]
+
+
+def _deb_order(version: str) -> DebOrder:
+    # Looser than DebVersion: the oldest entries are X.Y-N.
+    m = _DEB_ORDER.match(version)
+    if not m:
+        raise ReleaseError(f"debian/changelog version {version!r} is not X.Y.Z-N[~preN]")
+    return _key(m["upstream"]), int(m["revision"]), int(m["pre"]) if m["pre"] else math.inf
+
+
 @dataclass(frozen=True)
 class DebEntry:
     version: str
@@ -274,6 +296,10 @@ def check() -> list[str]:
     if locked != project:
         errors.append(f"uv.lock records {PACKAGE} {locked}; pyproject.toml is {project}")
 
+    for newer, older in zip(entries, entries[1:]):
+        if _deb_order(newer.version) <= _deb_order(older.version):
+            errors.append(f"debian/changelog lists {newer.version} above {older.version}; newest goes first")
+
     top = DebVersion.parse(entries[0].version)
     if top.pre is None and top.upstream != released:
         errors.append(f"debian/changelog's top entry is {top}; CHANGELOG.md's newest release is {released}")
@@ -290,6 +316,15 @@ def check() -> list[str]:
             "edit CHANGELOG.md and run `tools/release.py sync`, never the Debian entry"
         )
     return errors
+
+
+def _write_app_version(version: str) -> None:
+    pyproject, n_py = _PYPROJECT_VERSION.subn(f'version = "{version}"', PYPROJECT.read_text(), count=1)
+    lock, n_lock = _LOCK_VERSION.subn(rf'\g<1>"{version}"', UV_LOCK.read_text(), count=1)
+    if n_py != 1 or n_lock != 1:
+        raise ReleaseError("could not find the version in pyproject.toml or uv.lock")
+    PYPROJECT.write_text(pyproject)
+    UV_LOCK.write_text(lock)
 
 
 def cut(version: str, pre: bool) -> str:
@@ -320,17 +355,10 @@ def cut(version: str, pre: bool) -> str:
     today = datetime.date.today().isoformat()
     md = md.replace(heading, f"{heading}\n\n## [v{version}] - {today}", 1)
 
-    pyproject = PYPROJECT.read_text()
-    pyproject, n_py = _PYPROJECT_VERSION.subn(f'version = "{version}"', pyproject, count=1)
-    lock, n_lock = _LOCK_VERSION.subn(rf'\g<1>"{version}"', UV_LOCK.read_text(), count=1)
-    if n_py != 1 or n_lock != 1:
-        raise ReleaseError("could not find the version in pyproject.toml or uv.lock")
-
     new = DebVersion(version, 0, None)
     entry = render_entry(new, top_entry.dist, render_body(groups))
+    _write_app_version(version)
     CHANGELOG_MD.write_text(md)
-    PYPROJECT.write_text(pyproject)
-    UV_LOCK.write_text(lock)
     DEBIAN_CHANGELOG.write_text(entry + deb)
     return str(new)
 
@@ -362,31 +390,73 @@ def revision(message: str) -> str:
     return str(new)
 
 
+def _show(ref: str, path: Path) -> str:
+    shown = _git("show", f"{ref}:{path.relative_to(ROOT)}")
+    if shown.returncode != 0:
+        raise ReleaseError(shown.stderr.strip())
+    return shown.stdout
+
+
+def _deb_block_order(block: str) -> DebOrder:
+    return _deb_order(parse_debian_changelog(block)[0].version)
+
+
+def _md_block_order(block: str) -> DebOrder:
+    return _deb_order(f"{newest_release(parse_changelog_md(block)).version}-0")
+
+
+def _merge(ours: str, theirs: str, start: re.Pattern[str], order: Callable[[str], DebOrder]) -> tuple[str, list[str]]:
+    head, *blocks = start.split(ours)
+    have = {order(b) for b in blocks}
+    added = [b for b in start.split(theirs)[1:] if order(b) not in have]
+    for block in added:
+        at = next((i for i, b in enumerate(blocks) if order(b) < order(block)), len(blocks))
+        blocks.insert(at, block)
+    return head + "".join(blocks), added
+
+
+def port(ref: str) -> tuple[list[str], bool]:
+    """The versions copied from ref, newest first, and whether one is now the top entry."""
+    deb, deb_added = _merge(DEBIAN_CHANGELOG.read_text(), _show(ref, DEBIAN_CHANGELOG), _DEB_START, _deb_block_order)
+    versions = [parse_debian_changelog(b)[0].version for b in deb_added]
+    for v in versions:
+        name = DebVersion.parse(v).tag
+        # CI tags the top version on main, which is not the commit a hotfix was built from.
+        if name is not None and _git("rev-parse", "-q", "--verify", f"refs/tags/{name}").returncode != 0:
+            raise ReleaseError(f"no tag {name}; fetch tags, or run `tools/release.py tag` on {ref} and push it")
+
+    md, md_added = _merge(CHANGELOG_MD.read_text(), _show(ref, CHANGELOG_MD), _MD_START, _md_block_order)
+    if md_added:
+        released = newest_release(parse_changelog_md(md)).version
+        assert released is not None
+        _write_app_version(released)
+        CHANGELOG_MD.write_text(md)
+    DEBIAN_CHANGELOG.write_text(deb)
+    return versions, parse_debian_changelog(deb)[0].version in versions
+
+
 def tag() -> str | None:
     top_entry = parse_debian_changelog(DEBIAN_CHANGELOG.read_text())[0]
     name = DebVersion.parse(top_entry.version).tag
     if name is None:
         return None
 
-    def git(*argv: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(["git", "-C", str(ROOT), *argv], capture_output=True, text=True, check=False)
-
-    if git("rev-parse", "-q", "--verify", f"refs/tags/{name}").returncode == 0:
+    if _git("rev-parse", "-q", "--verify", f"refs/tags/{name}").returncode == 0:
         return None
     # A shallow clone's root commit appears to add every line.
-    if git("rev-parse", "--is-shallow-repository").stdout.strip() != "false":
+    if _git("rev-parse", "--is-shallow-repository").stdout.strip() != "false":
         raise ReleaseError("tag needs full history; fetch with fetch-depth: 0")
     # The first main commit carrying the header, not HEAD: a run that comes late
     # (failed tests, a cancelled run) must not tag commits merged after the cut.
     header = f"{PACKAGE} ({top_entry.version}) {top_entry.dist};"
-    found = git(
+    found = _git(
         "log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--format=%H",
         "-S", header, "HEAD", "--", str(DEBIAN_CHANGELOG.relative_to(ROOT)),
     )  # fmt: skip
     commits = found.stdout.split()
     if found.returncode != 0 or not commits:
         raise ReleaseError(f"no commit on HEAD's first-parent history adds {header!r}")
-    made = git("tag", "-a", name, commits[0], "-m", f"{PACKAGE} {top_entry.version}\n\n{top_entry.body}")
+    made = _git("tag", "-a", name, commits[0], "-m", f"{PACKAGE} {top_entry.version}\n\n{top_entry.body}")
     if made.returncode != 0:
         raise ReleaseError(f"git tag {name}: {made.stderr.strip()}")
     return name
@@ -403,9 +473,11 @@ def main(argv: list[str] | None = None) -> int:
     p_cut = sub.add_parser("cut", help="release [Unreleased] as X.Y.Z")
     p_cut.add_argument("version")
     p_cut.add_argument("--pre", action="store_true", help="write X.Y.Z-0~preN; leave CHANGELOG.md alone")
-    p_rev = sub.add_parser("revision", help="packaging-only Debian revision")
+    p_rev = sub.add_parser("revision", help="Debian revision, for a packaging change or a hotfix")
     p_rev.add_argument("message")
     sub.add_parser("sync", help="rewrite the newest release's Debian entry from CHANGELOG.md")
+    p_port = sub.add_parser("port", help="copy a published hotfix's changelog entries from its branch")
+    p_port.add_argument("ref")
     sub.add_parser("check", help="fail unless every version source agrees")
     sub.add_parser("tag", help="CI on main: tag the commit that added the new version; prints the tag")
     args = parser.parse_args(argv)
@@ -425,6 +497,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"debian/changelog: {version}\n{_next_steps(version)}")
         elif args.command == "sync":
             print(f"debian/changelog: {sync()}")
+        elif args.command == "port":
+            versions, on_top = port(args.ref)
+            print(f"ported: {', '.join(versions) or 'nothing'}")
+            if on_top:
+                print(f"{versions[0]} is now the top entry. Merge only once it is published, or main ships as {versions[0]}.")
         else:
             version = revision(args.message)
             print(f"debian/changelog: {version}\n{_next_steps(version)}")

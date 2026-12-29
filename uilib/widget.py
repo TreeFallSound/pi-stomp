@@ -107,7 +107,6 @@ class Widget:
     visible: bool
 
     # Non-inherited attributes (set from kwargs in __init__)
-    label: str | None
     subtitle: str | None
     outline: int
     outline_radius: int | None
@@ -166,7 +165,6 @@ class Widget:
         self._badge: BadgeGlyph | None = None
 
         # Non-inherited attributes
-        self.label = self._get_arg(kwargs, "label", None)
         self.subtitle = self._get_arg(kwargs, "subtitle", None)
         self.outline = self._get_arg(kwargs, "outline", 0)
         self.outline_radius = self._get_arg(kwargs, "outline_radius", None)
@@ -383,13 +381,6 @@ class Widget:
         if refresh and old_visible and self.parent:
             self.parent.refresh()
 
-    def get_box(self, box):
-        """Return a widget boundary box"""
-        return self.box
-
-    def get_object(self):
-        return self.object
-
     def describe(self) -> str | None:
         """Human-readable description of this widget when selected.
         Default returns the static `subtitle`; subclasses may compute it."""
@@ -577,8 +568,7 @@ class Widget:
     #
     # `do_draw` always calls `_draw_badge` once, right after `_draw`/outline/
     # selection — this is the *only* badge call site in the framework. Any
-    # widget can host a fixed encoder-binding marker (docs/r4-badge-
-    # surfaces.md §5) without knowing about panels or the binding table —
+    # widget can host a fixed encoder-binding marker without knowing about panels or the binding table —
     # the panel just calls set_badge() on whichever widget the binding is
     # permanently attached to. Default placement is centred on the left edge;
     # widgets with more specific geometry (e.g. ArcDialWidget, which knows
@@ -626,19 +616,3 @@ class Widget:
         if self.parent is None:
             return None
         return self.parent._get_stack()
-
-    def _get_panel(self):
-        """Helper to return the top-level panel. Used mostly by the UI builder"""
-        if self.parent is None:
-            return None
-        return self.parent._get_panel()
-
-    def find(self, label):
-        """Search the widget hierarchy (including this one) for a labelled widget"""
-        if self.label == label:
-            return self
-        for c in self.children:
-            w = c.find(label)
-            if w is not None:
-                return w
-        return None

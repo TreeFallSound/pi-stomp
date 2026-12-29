@@ -15,10 +15,10 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Combined parameter window: arc rings pinned up top, scrollable list below.
+"""Combined parameter window: scrollable arc rings and rows above a fixed footer.
 
 The one window for any plugin without a bespoke panel. Pinned params render as
-arc rings, the rest as a scrollable text list. Pinning is declared, not coded —
+arc rings, the rest as text rows. Pinning is declared, not coded —
 ``PluginCustomization.pinned_params``; with none declared a heuristic pins the
 first few continuous params.
 
@@ -67,15 +67,16 @@ from uilib.widget import Widget
 # ── layout constants ──────────────────────────────────────────────────────────
 
 _ARC_RADIUS = 28
-_MAX_H = 189
 _MAX_PINNED = 4
 # Below this the Back/Bypass/Reset labels start to clip; a window with fewer than
 # _MAX_PINNED rings narrows to its ring row but never past this floor.
 _MIN_WINDOW_W = 240
+_MIN_ROW_WINDOW_W = 256
 
 _BADGE_TWEAK1 = BadgeGlyph("1")
 
 _ROW_H = 24
+_MAX_ROWS_BELOW_DIALS = 3  # rows visible under one row of dials before the window scrolls
 _NAME_MARGIN = 4
 _NAME_BADGE_GAP = 2  # between the left-column badge and the name text
 _RIGHT_MARGIN = 4
@@ -92,9 +93,11 @@ _EMPTY_LABEL = "No editable parameters"
 def _fit_text(text: str, font, max_w: int) -> str:
     """Trim from the end until *text* fits in *max_w* px — enum labels can be
     wider than the fixed value column; a clip keeps the bar edge put."""
-    while text and get_text_size(text, font)[0] > max_w:
+    if get_text_size(text, font)[0] <= max_w:
+        return text
+    while text and get_text_size(text + "…", font)[0] > max_w:
         text = text[:-1]
-    return text
+    return text + "…" if text else ""
 
 
 def _slot_box_size() -> tuple[int, int]:
@@ -159,13 +162,21 @@ class ParamSlotWidget(ArcDialWidget):
     def _param(self) -> Parameter | None:
         return self._owner.plugin.parameters.get(self.slot.symbol)
 
+    def _t(self) -> float:
+        param = self._param()
+        if param is not None and param.type == Type.TOGGLED:
+            lo, hi = param.declared_extents
+            return float(self.value >= (lo + hi) / 2)
+        return super()._t()
+
     def _format(self, value: float) -> tuple[str, str]:
         param = self._param()
         if param is None:
             return ("--", "")
         if self.slot.display_fn is not None:
             return self.slot.display_fn(value)
-        return (param.format_value(value), param.unit_symbol or "")
+        unit = "°" if param.unit_symbol == "deg" else param.unit_symbol or ""
+        return (param.format_value(value), unit)
 
     def sync(self) -> None:
         param = self._param()
@@ -234,6 +245,15 @@ class _ListRow(Widget):
         self._font = font
         self._value_font = value_font
         self._bypassed: bool = False
+        param = self._param()
+        self._value = param.value if param is not None else None
+
+    def sync(self) -> None:
+        param = self._param()
+        value = param.value if param is not None else None
+        if value != self._value:
+            self._value = value
+            self.refresh()
 
     def set_badge_char(self, badge_char: str | None) -> None:
         if badge_char == self._badge_char:
@@ -303,7 +323,7 @@ class _ListRow(Widget):
         if new_val == param.value:
             return False
         self._owner.set_param(self.symbol, new_val)
-        self.refresh()
+        self.sync()
         return True
 
     def _draw_erase(self, ctx) -> None:
@@ -318,23 +338,30 @@ class _ListRow(Widget):
         param = self._param()
 
         # Right block: bar+value for level params, a picked label for enum/toggle.
-        if param is not None and param.value is not None:
+        if param is not None and self._value is not None:
             if self._is_discrete(param):
-                self._draw_label(ctx, param, float(param.value), shade)
+                self._draw_label(ctx, param, float(self._value), shade)
             else:
-                self._draw_bar(ctx, param, float(param.value), shade)
+                self._draw_bar(ctx, param, float(self._value), shade)
 
         # Left column: the name, then its badge (nudged 1px low) just to its right.
-        ctx.draw_text((_NAME_MARGIN, vy), self._label, font=self._font, fill=fg)
+        right_start = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
+        badge_w = BadgeGlyph(self._badge_char).width + _NAME_BADGE_GAP if self._badge_char else 0
+        label = _fit_text(self._label, self._font, max(0, right_start - _NAME_MARGIN - 9 - badge_w))
+        ctx.draw_text((_NAME_MARGIN, vy), label, font=self._font, fill=fg)
         if self._badge_char is not None:
             badge = BadgeGlyph(self._badge_char)
-            tw, _ = get_text_size(self._label, self._font)
+            tw, _ = get_text_size(label, self._font)
             bx = _NAME_MARGIN + tw + _NAME_BADGE_GAP
             ctx.paste(badge.render(), (bx, (ctx.height - badge.height) // 2))
 
     def _draw_label(self, ctx, param: Parameter, value: float, shade: float) -> None:
         """Enum/toggle: right-aligned picked label, no bar."""
-        label = _fit_text(self._discrete_label(param, value), self._value_font, _BAR_LEN + _VALUE_GAP + _VALUE_W)
+        label = self._discrete_label(param, value)
+        choice_fn = self._owner.plugin.customization.param_choice_fns.get(self.symbol)
+        if choice_fn is not None:
+            label = choice_fn(label)
+        label = _fit_text(label, self._value_font, _BAR_LEN + _VALUE_GAP + _VALUE_W)
         _, val_h = get_text_size("", self._value_font)
         val_vy = (ctx.height - val_h) // 2
         lw, _ = get_text_size(label, self._value_font)
@@ -351,6 +378,13 @@ class _ListRow(Widget):
         spills left over the bar (drawn last, on top); the fill takes the same
         colour the param would get as a pinned arc ring."""
         value_str, frac = self._continuous_readout(param, value)
+        display_fn = self._owner.plugin.customization.param_display_fns.get(self.symbol)
+        if display_fn is not None:
+            number, unit = display_fn(value)
+            value_str = number + unit
+        elif param.unit_symbol == "deg":
+            value_str = f"{value:.0f}°"
+        value_str = _fit_text(value_str, self._value_font, _VALUE_W)
         bar_x0 = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
 
         ring_color = color_for_param(param)
@@ -395,10 +429,23 @@ class _FileRow(Widget):
         self._pending: UserFile | None = None
         self._pending_since = 0.0
         self._snapshot = owner.handler.current.preset_index
+        self._path = self._loaded_path()
+        self._bypassed = owner.plugin.is_bypassed()
         super().__init__(box=box, parent=parent, action=lambda *_: self._browse())
 
     def _loaded_path(self) -> str:
         return self._owner.plugin.file_paths.get(self.prop.uri, "")
+
+    def sync(self) -> None:
+        path = self._loaded_path()
+        if path != self._path:
+            self._path = path
+            self.refresh()
+
+    def set_bypassed(self, bypassed: bool) -> None:
+        if bypassed != self._bypassed:
+            self._bypassed = bypassed
+            self.refresh()
 
     def _browse(self) -> None:
         self.load_pending()
@@ -447,6 +494,7 @@ class _FileRow(Widget):
             return
         if not same_file(file.path, self._loaded_path()):
             self._owner.handler.load_plugin_file(self._owner.plugin, self.prop.uri, file.path)
+        self._path = self._loaded_path()
         self.refresh()
 
     def abandon_pending(self) -> None:
@@ -459,7 +507,7 @@ class _FileRow(Widget):
         ctx.draw_rectangle(ctx.bounds, fill=self.bkgnd_color)
 
     def _draw(self, ctx) -> None:
-        shade = INACTIVE_SHADE if self._owner.plugin.is_bypassed() else 1.0
+        shade = INACTIVE_SHADE if self._bypassed else 1.0
         label_w, label_h = get_text_size(self.prop.label, self._font)
         ctx.draw_text(
             (_NAME_MARGIN, (ctx.height - label_h) // 2),
@@ -470,7 +518,7 @@ class _FileRow(Widget):
         if self._pending is not None:
             name, color = self._pending.name, PENDING_COLOR
         else:
-            name, color = os.path.splitext(os.path.basename(self._loaded_path()))[0] or "None", READOUT_COLOR
+            name, color = os.path.splitext(os.path.basename(self._path))[0] or "None", READOUT_COLOR
         room = ctx.width - _NAME_MARGIN - label_w - _FILE_NAME_GAP - _RIGHT_MARGIN
         name = truncate_middle(name, self._value_font, room)
         name_w, _ = get_text_size(name, self._value_font)
@@ -511,9 +559,8 @@ class ParameterWindow(PluginWindow[None]):
     """Windowed arc-ring + scrollable-list UI for any plugin.
 
     Pinned params (from ``build_slots()`` or ``pinned_params`` customization)
-    render as arc rings at the top. Remaining params render as a scrollable
-    text list below. The Back/Bypass/Reset chrome is inherited from
-    ``PluginWindow``.
+    render as arc rings before the text rows. Both scroll above the fixed
+    Back/Bypass/Reset footer inherited from ``PluginWindow``.
     """
 
     plugin: Plugin  # narrowing: ParameterWindow is always a Plugin panel
@@ -549,9 +596,25 @@ class ParameterWindow(PluginWindow[None]):
             scheme=scheme,
         )
 
-        pad = 2
-        self.content_box = Box.xywh(0, pad, w, h - pad)
+        self.content_box = Box.xywh(0, BTN_GAP, w, h - BTN_H - 2 * BTN_GAP)
         self.build_widgets()
+
+        footer = ContainerWidget(box=Box.xywh(0, self.content_box.y1 + BTN_GAP, w, BTN_H), parent=self)
+        _, btn_text_h = get_text_size("Bypass", self._btn_font)
+        self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
+            parent=footer,
+            width=w,
+            bottom_y=0,
+            font=self._btn_font,
+            v_margin=max(0, (BTN_H - btn_text_h) // 2),
+            on_back=lambda *_: self._on_back(),
+            on_bypass=lambda *_: self._on_toggle_bypass(),
+            on_reset=lambda *_: self._on_reset(),
+        )
+        for btn in (self._btn_back, self._btn_bypass, self._btn_reset):
+            footer.add_sel_widget(btn)
+        self.add_sel_widget(footer)
+
         self._badge_bypass()
         self._refresh_bypass_style()
         self._start_observing()
@@ -564,24 +627,25 @@ class ParameterWindow(PluginWindow[None]):
         Default: read ``pinned_params`` from customization, or heuristic
         (first up-to-4 continuous params in sorted order).
         """
-        pinned = self.plugin.customization.pinned_params
-        if pinned is not None:
-            return pinned
-        return self._heuristic_slots()
-
-    @staticmethod
-    def _is_dial_enum(param: Parameter) -> bool:
-        """An ordered enum whose scale-point labels are short enough for an arc
-        ring.  Categorical names like "Mega Wookie 800" (25 cabinet models) are
-        not — they belong in the list rows where ``_fit_text`` can trim them."""
-        if not param.is_ordered_enum():
-            return False
-        labels = [v["label"] for v in param.enum_values]
-        return all(len(label) <= 8 for label in labels)
+        customization = self.plugin.customization
+        pinned = customization.pinned_params
+        if pinned is None:
+            return self._heuristic_slots()
+        result = []
+        for slot in pinned:
+            param = self.plugin.visible_parameters.get(slot.symbol)
+            if param is None or param.is_trigger:
+                continue
+            if param.type == Type.ENUMERATION and not slot.allow_enum:
+                continue
+            formatter = (
+                slot.display_fn or customization.param_display_fns.get(slot.symbol) or _discrete_formatter(param)
+            )
+            result.append(PinnedParam(slot.symbol, slot.label, formatter, slot.allow_enum))
+        return result
 
     def _heuristic_slots(self) -> list[PinnedParam]:
-        """First up-to-4 params that read as a dial: continuous, a toggle
-        (On/Off), or a short-label ordered integer enum (Filter Order 1/2/3).
+        """First up-to-4 numeric or on/off parameters.
 
         Iterates in LV2 port-index order (dict insertion order) — the plugin
         author's intended priority — rather than alphabetically by symbol."""
@@ -589,11 +653,12 @@ class ParameterWindow(PluginWindow[None]):
         for name, param in self.plugin.visible_parameters.items():
             if name == BYPASS_SYMBOL:
                 continue
-            if param.type == Type.ENUMERATION and not self._is_dial_enum(param):
+            if param.is_trigger or param.type == Type.ENUMERATION:
                 continue
             if len(slots) >= _MAX_PINNED:
                 break
-            slots.append(PinnedParam(symbol=name, label=param.name, display_fn=_discrete_formatter(param)))
+            label = self.plugin.customization.param_labels.get(name, param.name)
+            slots.append(PinnedParam(symbol=name, label=label, display_fn=_discrete_formatter(param)))
         return slots
 
     # ── PluginWindow contract ───────────────────────────────────────────────
@@ -608,32 +673,45 @@ class ParameterWindow(PluginWindow[None]):
     def _window_size(self) -> tuple[int, int]:
         self.slots = self.build_slots()
         n = len(self.slots)
-        cols = 4 if n > 4 else n
-        rows = (n + cols - 1) // cols if n else 0
+        cols = min(_MAX_PINNED, n)
+        rows = (n + cols - 1) // cols if cols else 0
         ring_wh, row_h = _slot_box_size()
-        ring_h = rows * row_h if rows else 0
-        list_h = _ROW_H if self._is_empty() else len(self._list_params()) * _ROW_H
-        btn_h = BTN_H + BTN_GAP * 2
-        content_h = ring_h + len(self._file_properties()) * _ROW_H + list_h + btn_h
+        list_params = self._list_params()
+        list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
+        footer_h = BTN_H + 2 * BTN_GAP
+        content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + footer_h
+        max_h = row_h + _MAX_ROWS_BELOW_DIALS * _ROW_H + footer_h
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
             w = max(_MIN_WINDOW_W, min(self.WIN_W, cols * ring_wh))
-        return (w, min(_MAX_H, content_h))
+        if list_params:
+            font = Config().get_font("default")
+            widest = max(
+                get_text_size(self.plugin.customization.param_labels.get(symbol, p.name), font)[0]
+                for symbol, p in list_params
+            )
+            w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
+        if n:
+            label_font = Config().get_font("arc_label")
+            limit = w // cols - 4
+            self.slots = [
+                PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn, s.allow_enum)
+                for s in self.slots
+            ]
+        return (w, min(max_h, content_h))
 
     def snapshot_state(self) -> None:
         return None
 
     def apply_state(self, state: None) -> None:
-        for w in self._slot_widgets:
+        for w in (*self._slot_widgets, *self._list_rows, *self._file_rows):
             w.sync()
-        for w in self._list_rows:
-            w.refresh()
-        for w in self._file_rows:
-            w.refresh()
         if self._file_rows:
             # A plugin can be named after the file it has loaded.
-            self._dialog_decorator().title.set_text(self._title_text())
+            title, text = self._dialog_decorator().title, self._title_text()
+            if title.text != text:
+                title.set_text(text)
 
     def _list_params(self) -> list[tuple[Symbol, Parameter]]:
         """Params not pinned, in LV2 port-index order, excluding :bypass and
@@ -659,34 +737,32 @@ class ParameterWindow(PluginWindow[None]):
 
         cb = self.content_box
         n = len(self.slots)
-        cols = 4 if n > 4 else n
-        rows = (n + cols - 1) // cols if n else 0
+        cols = min(_MAX_PINNED, n)
+        rows = (n + cols - 1) // cols if cols else 0
         cell_w = cb.width // cols if cols else cb.width
         ring_wh, box_h = _slot_box_size()
-        ring_area_h = rows * box_h if rows else 0
+        ring_area_h = rows * box_h
         file_props = self._file_properties()
         list_y = ring_area_h + len(file_props) * _ROW_H
         list_params = self._list_params()
         is_empty = self._is_empty()
         list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
-        btn_area_h = BTN_H + BTN_GAP * 2
-        total_content_h = list_y + list_area_h + btn_area_h
-        needs_scroll = total_content_h > cb.height
+        content_h = list_y + list_area_h
+        needs_scroll = content_h > cb.height
 
         content_container = _ScrollContainer(
-            box=Box.xywh(cb.x0, cb.y0, cb.width, cb.height),
+            box=cb,
             virtual=needs_scroll,
-            content_height=total_content_h if needs_scroll else None,
+            content_height=content_h if needs_scroll else None,
             parent=self,
         )
-        self._content_container = content_container
 
         for i, slot in enumerate(self.slots):
             col = i % cols
             row = i // cols
             cx = col * cell_w + cell_w // 2
             cy = row * box_h + box_h // 2
-            box = Box.xywh(cx - ring_wh // 2, cy - box_h // 2, ring_wh, box_h)
+            box = Box.xywh(cx - cell_w // 2, cy - box_h // 2, cell_w, box_h)
             w = ParamSlotWidget(
                 box=box,
                 slot=slot,
@@ -714,7 +790,7 @@ class ParameterWindow(PluginWindow[None]):
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
-                label=param.name,
+                label=self.plugin.customization.param_labels.get(name, param.name),
                 badge_char=self._badge_for(name),
                 owner=self,
                 font=row_font,
@@ -726,24 +802,6 @@ class ParameterWindow(PluginWindow[None]):
 
         if is_empty:
             _EmptyRow(box=Box.xywh(0, list_y, cb.width, _ROW_H), font=row_font, parent=content_container)
-
-        # The button row is the last thing in the scrolling body, not fixed
-        # chrome — same as a Menu's trailing back arrow.
-        btn_y = list_y + list_area_h + BTN_GAP
-        _, btn_text_h = get_text_size("Bypass", self._btn_font)
-        btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
-        self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
-            parent=content_container,
-            width=cb.width,
-            bottom_y=btn_y,
-            font=self._btn_font,
-            v_margin=btn_v_margin,
-            on_back=lambda *_: self._on_back(),
-            on_bypass=lambda *_: self._on_toggle_bypass(),
-            on_reset=lambda *_: self._on_reset(),
-        )
-        for btn in (self._btn_back, self._btn_bypass, self._btn_reset):
-            content_container.add_sel_widget(btn)
 
         content_container.refresh()
         self.add_sel_widget(content_container)
@@ -765,7 +823,8 @@ class ParameterWindow(PluginWindow[None]):
         self._on_dismiss()
 
     def tick(self) -> None:
-        super().tick()
+        with self._batch():
+            super().tick()
         for row in self._file_rows:
             row.tick()
 
@@ -820,9 +879,5 @@ class ParameterWindow(PluginWindow[None]):
     def _refresh_bypass_style(self) -> None:
         super()._refresh_bypass_style()
         bypassed = self.plugin.is_bypassed()
-        for w in self._slot_widgets:
+        for w in (*self._slot_widgets, *self._list_rows, *self._file_rows):
             w.set_bypassed(bypassed)
-        for w in self._list_rows:
-            w.set_bypassed(bypassed)
-        for w in self._file_rows:
-            w.refresh()

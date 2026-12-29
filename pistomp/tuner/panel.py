@@ -31,7 +31,7 @@ from uilib.widget import Widget
 
 from uilib.panel import Panel
 
-from pistomp.tuner.engine import TunerBackend, TunerReading
+from pistomp.tuner.reading import TunerBackend, TunerReading
 from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H
 
 _W = 320  # display width
@@ -418,9 +418,6 @@ class TunerPanel(Panel):
         super().destroy()
 
     def should_persist_on_board_change(self) -> bool:
-        return True
-
-    def wants_fast_tick(self) -> bool:
         return True
 
     def switch_input_port(self, new_port: int) -> None:

@@ -74,12 +74,20 @@ Tweak encoders are a fast accelerator, never the only path: every panel must be 
 * `Panel.input_event`'s `CLICK` branch (`uilib/panel.py`) calls `self._open_editor_for_selection()` — base no-op, since plain menus/system screens have nothing to edit.
 * `PluginPanel._open_editor_for_selection` (`plugins/base.py`) implements it: a `MultiSelectable` selection (e.g. an EQ band — gain/freq/Q are three live symbols at once) opens a `Menu` submenu over `menu_rows()`; a plain `Selectable` opens a single `Parameterdialog` for `symbol_for(ParamRole.GENERIC)`. Both go through ``Handler.open_parameter_dialog``/``open_parameter_submenu`` (``pistomp/handler.py`` → ``Lcd320x240.open_parameter_editor``/ ``draw_symbol_menu``).
 * Neither needs a callback to the panel. The dialog writes `parameter.value`, which fires the panel's parameter subscription; `tick` then drains the dirty model into `apply_state`.
+* The panel's tweak bindings still apply while the editor is open. `LCD.handle` asks only the top panel, so `Parameterdialog` and `ValueMenu` pass a turn they don't claim to the panel below them; without that it would reach the pedalboard.
+
+### CLICK and LONG_CLICK
+
+CLICK does the selection's main thing, and LONG_CLICK depends on what that was:
+
+* **CLICK opens the value's editor** (arc dials, graphic EQ bands): LONG_CLICK resets it.
+* **CLICK toggles** (parametric EQ bands, mixer S/M/A, the Metronome row): LONG_CLICK opens the editor. NAV-only hardware has no other way to reach the value.
 
 ## LCD push: the adaptive size gate
 
 The push to the LCD is **synchronous and blocking** (`lcd_ili9341.update` → `disp.image`), and its cost scales with the dirty-rect area: a selection highlight (~78×29px) is ~2ms — well inside the 10ms tick — while the EQ curve (up to 320×178px) overruns the tick on its own. Because the write blocks, *deferring* a too-large transfer to a later slot can't make it cheaper; it only moves when you pay it.
 
-So `PanelStack.propagate_dirty` always composes the change to its in-memory surface (cheap), then asks the LCD how long the push would take — `lcd.transfer_ms(clip)` — and gates on `PanelStack.INLINE_BUDGET_MS` (8ms, headroom under the tick):
+So `PanelStack.propagate_dirty` composes the change to its in-memory surface (about 3ms for a windowed panel on a Pi 3; `PanelStack.batch()` does it once for many changes), then asks the LCD how long the push would take — `lcd.transfer_ms(clip)` — and gates on `PanelStack.INLINE_BUDGET_MS` (8ms, headroom under the tick):
 
 - **`transfer_ms ≤ budget`** → push inline, right now. Each change is its own frame. Nav selection clips are small, so a fast spin scans visibly; param dialogs render their progress immediately.
 - **`transfer_ms > budget`** → coalesce into `_pending_lcd_clip` (union) and let the next `poll_updates` flush slot push it once. Intermediate states are skipped to the latest — the EQ curve "jumps to the end" instead of grinding through every interstitial.

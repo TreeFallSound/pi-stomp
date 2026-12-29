@@ -7,9 +7,17 @@ from uilib.spi_timing import (
     SPI_SOURCE_HZ,
     actual_spi_hz,
     push_profile,
+    soc_key,
     spi_source_hz,
     transfer_ms,
 )
+
+@pytest.fixture(autouse=True)
+def _uncached_soc():
+    soc_key.cache_clear()
+    yield
+    soc_key.cache_clear()
+
 
 PI3 = 400_000_000  # v2 — BCM2837 VPU core clock
 PI5 = 200_000_000  # v3 — RP1 CLK_SYS
@@ -114,6 +122,7 @@ def test_pi3_push_costs_more_than_pi5(tmp_path, monkeypatch):
     pi3 = push_profile()
 
     dt.write_bytes(b"brcm,bcm2712\0")
+    soc_key.cache_clear()
     pi5 = push_profile()
 
     assert pi3.pipeline_ms_per_px > 5 * pi5.pipeline_ms_per_px
