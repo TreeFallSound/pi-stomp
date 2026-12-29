@@ -1,5 +1,3 @@
-"""The output gain of the parametric EQs: a line across the graph that carries the curve."""
-
 import pytest
 
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
