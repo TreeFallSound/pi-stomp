@@ -57,7 +57,7 @@ def paint_circle_handle(
     """
     eraser = CircleGlyph(radius + 2.17)
     ctx.paste(tint_mask(eraser.render(), _ERASER_COLOR), (cx - eraser.half_size, cy - eraser.half_size))
-    fill = CircleGlyph(radius - 0.17)
+    fill = CircleGlyph(radius - 0.3)
     ctx.paste(tint_mask(fill.render(), color), (cx - fill.half_size, cy - fill.half_size))
     if selected:
         halo = RingGlyph(halo_radius, ring_half=halo_half)

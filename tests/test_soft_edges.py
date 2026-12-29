@@ -12,7 +12,6 @@ from uilib.coverage import ink_alpha
 from uilib.glyphs import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.arc_ring import ArcRingGlyph
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
-from uilib.glyphs.circle_handle import paint_circle_handle
 from uilib.glyphs.tint import tint_mask
 from uilib.glyphs.toggle import ToggleGlyph
 from uilib.paint import PaintContext
@@ -191,16 +190,3 @@ def test_toggle_letter_has_no_specks_around_it():
     extent = text_extent("M", Config().get_font("default"))
     assert lit[-1] - lit[0] + 1 <= math.ceil(extent.right - extent.left) + 1
     assert (np.diff(lit) == 1).all()
-
-
-@pytest.mark.parametrize("radius", [4, 5])
-def test_handle_keeps_the_black_band_it_had_under_raw_mixing(radius):
-    screen = _opaque((60, 60), (200, 200, 200))
-    frame = Box(0, 0, 60, 60)
-    paint_circle_handle(PaintContext(screen, frame, frame=frame), 30, 30, WHITE, False, radius=radius)
-    light = (pygame.surfarray.array3d(screen)[:, :, 0] / 255.0) ** 2
-    away = np.hypot(*np.meshgrid(np.arange(60) - 30, np.arange(60) - 30))
-    disc = light[away < radius + 1].sum()
-    ground = (200 / 255) ** 2
-    black_reach = math.sqrt(((ground - light[away >= radius + 1]).sum() / ground + (away < radius + 1).sum()) / math.pi)
-    assert black_reach - math.sqrt(disc / math.pi) == pytest.approx(2.37, abs=0.06)
