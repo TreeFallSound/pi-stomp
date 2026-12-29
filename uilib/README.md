@@ -19,7 +19,7 @@ The context manager `PaintContext.painting(frame)` builds a "sub-context" for dr
 
 SDL, FreeType and Pillow all mix raw pixel values, but the eye adds up light. Blitted as is, a half-covered white pixel on black gives off about a fifth of full light instead of half, so text looks thin and curves look jagged.
 
-The maths assumes a panel gamma of 2.0. The panels differ, so each board loads its own `LCD_GAMMA` (`pistomp/pistompcore.py`, `pistomp/pistomptre.py`) to bring its LCD there. LCD screenshots and snapshots do not show it.
+The maths assumes a panel gamma of 2.0. The panels differ, so each board loads its own `LCD_GAMMA` (`pistomp/pistompcore.py`, `pistomp/pistomptre.py`) to bring its LCD there. `lcd-splash` and pistomp-recovery send the same bytes, so change all three together. LCD screenshots and snapshots do not show it.
 
 - Work out how much of each pixel a shape covers, then turn that **coverage** into **alpha** once, where the surface is built and cached, with `uilib/coverage.py`. Blits stay plain SDL blits.
 - White glyph masks hold coverage. `tint_mask` converts them, because the right alpha depends on the colour.
