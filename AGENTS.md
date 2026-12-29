@@ -74,6 +74,8 @@ Match the file you're editing — its naming, its purpose. Ask: is this an API o
 
 **Comments and docstrings must be earned, terse, and evergreen.** Write one only to state a constraint the code cannot show: a hardware quirk, a protocol asymmetry, a why-not-the-obvious-thing. Never narrate what the next line does, never explain a course correction or justify your change to the reviewer, never leave observability cruft. If a comment explains *what*, delete it and fix the name instead.
 
+**Top-of-file docstrings are banned**, in production code and tests alike. Do not add one to any file.
+
 Same for prose: answer the question, skip the preamble. In Markdown, never wrap lines by hand: one paragraph or bullet per line.
 
 ## Tests
