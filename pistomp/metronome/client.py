@@ -19,38 +19,28 @@
 from __future__ import annotations
 
 from common.util import TEARDOWN_JOIN_S
+from pistomp.native import program
 from pistomp.process_client import AudioProcessClient
 
 
 class MetronomeClient(AudioProcessClient):
-    """Subprocess-backed click. Control is via stdin, one command per line::
+    """The click. It sounds from start() to stop()."""
 
-        enable   — start clicking
-        disable  — silence (stay connected, write zeros)
-        level DB — set the click level in dB
-        stop     — deactivate and exit
-    """
+    def _command(self) -> list[str]:
+        return [program("metronome")]
 
-    _module = "pistomp.metronome"
-
-    def start(self, *, enabled: bool, level_db: float) -> None:
-        self._spawn("enabled" if enabled else "disabled", repr(float(level_db)))
+    def start(self, level_db: float) -> None:
+        self._spawn(repr(float(level_db)))
 
     def stop(self) -> None:
         self._terminate(timeout=TEARDOWN_JOIN_S)
 
-    def set_enabled(self, enabled: bool) -> None:
-        self._send(b"enable\n" if enabled else b"disable\n")
-
     def set_level(self, level_db: float) -> None:
-        self._send(f"level {float(level_db)!r}\n".encode())
-
-    def _send(self, line: bytes) -> None:
         proc = self._proc
         if proc is None or proc.stdin is None:
             return
         try:
-            proc.stdin.write(line)
+            proc.stdin.write(f"level {float(level_db)!r}\n".encode())
             proc.stdin.flush()
         except OSError:
             pass

@@ -89,6 +89,35 @@ def test_eq_edits_leave_no_stale_pixels():
         np.testing.assert_array_equal(partial, pygame.surfarray.array3d(parent.surface), err_msg=f"step {step}")
 
 
+@pytest.mark.parametrize("knob", ["freq", "q", "gain_db"])
+def test_eq_sweep_stays_close_to_the_exact_curve(knob: str):
+    def graph_on_black() -> tuple[ContainerWidget, GraphWidget]:
+        parent = ContainerWidget(box=Box(0, 0, 320, 240))
+        return parent, GraphWidget(Box.xywh(0, GRAPH_Y0, _W, GRAPH_H), BAND_SPECS, parent=parent)
+
+    band = next(b.name for b in BAND_SPECS if b.kind == "peak")
+    swept_parent, swept = graph_on_black()
+    for step in range(120):
+        t = np.sin(step / 20)
+        params = BandParams(
+            enabled=True,
+            freq=1000.0 * 2 ** (2 * t) if knob == "freq" else 1000.0,
+            q=2 ** (1.5 * t) if knob == "q" else 1.0,
+            gain_db=6.0 + 6.0 * t if knob == "gain_db" else 6.0,
+        )
+        state = EqState(True, 0.0, {band: params})
+        swept.set_state(state)
+        if step == 0:
+            swept.refresh()
+        exact_parent, exact = graph_on_black()
+        exact.set_state(state)
+        exact.refresh()
+        assert swept_parent.surface is not None and exact_parent.surface is not None
+        shown = pygame.surfarray.array3d(swept_parent.surface).astype(int)
+        error = np.abs(shown - pygame.surfarray.array3d(exact_parent.surface)).max()
+        assert error <= 35, f"step {step}"
+
+
 def test_flat_eq_sits_on_the_zero_db_line():
     parent = ContainerWidget(box=Box(0, 0, 320, 240))
     graph = GraphWidget(Box.xywh(0, GRAPH_Y0, _W, GRAPH_H), BAND_SPECS, parent=parent)

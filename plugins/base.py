@@ -131,6 +131,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
         self._param_queue = {}
         self._badge_fn = None
         self._model_dirty = False
+        self._styled_bypassed: bool | None = None
         self._seen_binding_revision = handler.binding_revision
         self._unsub_model = None
         self._unsub_files = None
@@ -329,9 +330,11 @@ class PluginPanel(Panel, Generic[TState], ABC):
         if not isinstance(source, Plugin) or self._btn_bypass is None:
             return
         self.handler.toggle_plugin_bypass(source)
-        # The flip already marked us dirty, so tick would repaint within 10ms
-        # anyway. Painting here keeps the button instant.
-        self._refresh_bypass_style()
+        # Outside the batch: the click must show on the button before the slower
+        # repaint of everything else.
+        self._style_bypass_button()
+        with self._batch():
+            self._refresh_bypass_style()
 
     def _on_reset(self) -> None:
         """Restore all symbols from the parse-time snapshot, skipping locked ones and :bypass."""
@@ -347,17 +350,24 @@ class PluginPanel(Panel, Generic[TState], ABC):
                 continue
             self.set_param(symbol, value)
         self._flush_param_queue()
-        self.apply_state(self.snapshot_state())
-        self._refresh_bypass_style()
+        with self._batch():
+            self.apply_state(self.snapshot_state())
+            self._refresh_bypass_style()
 
     def _is_symbol_locked(self, instance_id: str, symbol: Symbol) -> bool:
         return self.handler.is_symbol_locked(instance_id, symbol)
 
     def _refresh_bypass_style(self) -> None:
+        self._style_bypass_button()
+
+    def _style_bypass_button(self) -> None:
         if self._btn_bypass is None:
             return
         source = self.plugin
         bypassed = source.is_bypassed() if isinstance(source, Plugin) else False
+        if bypassed == self._styled_bypassed:
+            return
+        self._styled_bypassed = bypassed
         self._btn_bypass.set_background(BUTTON_ON_COLOR if bypassed else (0, 0, 0))
         self._btn_bypass.refresh()
 

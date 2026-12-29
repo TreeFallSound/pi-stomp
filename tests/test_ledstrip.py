@@ -1,11 +1,11 @@
-"""The clip LEDs' colors, as they reach the strip."""
+"""The input LEDs' colors, as they reach the strip."""
 
 from typing import Any
 
 import pytest
 
 from common.color import ColorRGB
-from pistomp.analogVU import AnalogVU, VuState
+from pistomp.inputled import InputLed, InputState
 from pistomp.ledstrip import LED_COUNT, Pixel
 
 
@@ -18,17 +18,17 @@ class FakeLedstrip:
 
 
 @pytest.mark.parametrize(
-    "state, rgb",
+    "peak, state, rgb",
     [
-        (VuState.OFF, (0, 0, 0)),
-        (VuState.SIG, (34, 139, 34)),
-        (VuState.WARN, (255, 165, 0)),
-        (VuState.CLIP, (255, 0, 0)),
+        (0.0, InputState.OFF, (0, 0, 0)),
+        (0.1, InputState.SIGNAL, (34, 139, 34)),
+        (0.7, InputState.HOT, (255, 165, 0)),
+        (1.0, InputState.CLIPPED, (255, 0, 0)),
     ],
 )
-def test_vu_state_lights_its_led(state: VuState, rgb: ColorRGB) -> None:
+def test_input_state_lights_its_led(peak: float, state: InputState, rgb: ColorRGB) -> None:
     ledstrip = FakeLedstrip()
-    vu = AnalogVU(None, 0, 4, ledstrip, 5, input_gain=0, adc_baseline=512)
-    vu.state = state
-    vu.change_color(state)
+    led = InputLed(ledstrip, 5, clip_dbfs=-0.2)
+    led.update(peak, 0.0)
+    assert led.state is state
     assert ledstrip.strip[5] == rgb
