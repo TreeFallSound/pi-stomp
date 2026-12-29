@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 - x42-eq, DISTRHO, ZamEQ2, Calf 5-band and rkr Parametric EQ panels have an output Gain step after the last band. It is the line across the graph, and moves the whole curve with it: Tweak1 turns it, or click it for its dialog. Turn it down if a boost clips.
+- Hold Reset in an EQ panel to flatten it: every gain goes to 0 dB, and x42-eq's high-pass and low-pass switch off. Frequencies and widths stay. A click still resets to the pedalboard.
 
 ### Changed
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.

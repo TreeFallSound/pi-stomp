@@ -539,7 +539,7 @@ class GraphicEqPanel(FullscreenPluginPanel[GraphicEqState]):
             self._readout.set_message("Close EQ")
             self._readout.set_badge(None)
         elif sel_w is self._btn_reset:
-            self._readout.set_message("Reset to pedalboard")
+            self._readout.set_message("Reset to pedalboard, hold to flatten")
             self._readout.set_badge(None)
         else:
             self._readout.set_message("")
@@ -560,6 +560,9 @@ class GraphicEqPanel(FullscreenPluginPanel[GraphicEqState]):
         else:
             self._bar_widget.set_selected(None)
         self._update_readout()
+
+    def _on_reset_held(self) -> None:
+        self._set_unlocked(self.plugin, {band.gain_sym: 0.0 for band in self.bands})
 
     # ── band-selectable callbacks ───────────────────────────────────────────
 

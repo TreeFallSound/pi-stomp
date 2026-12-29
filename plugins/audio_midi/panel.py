@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
 
 import numpy as np
+import pygame
 
 from common.contexts import (
     BindingDecl,
@@ -92,7 +93,7 @@ _GRID_ROWS = tuple(range(0, _CURVE_H, 7))  # every 6 dB
 _GRID_COLS = tuple(round(i * (_CURVE_W - 1) / 8) for i in range(9))
 _GRID_COLOR = (30, 30, 30)
 _CURVE_COLOR = (119, 200, 230)
-_CURVE_FILL = (33, 56, 64)
+_FILL_ALPHA = 71  # of 255; the grid shows through
 
 _BADGE_TWEAK2 = BadgeGlyph("2")
 _BADGE_TWEAK3 = BadgeGlyph("3")
@@ -190,16 +191,17 @@ class _EqualizerRow(_Row):
         with ctx.painting(_CURVE_BOX.offset(ctx.frame.topleft)) as graph:
             if graph.clip.is_empty():
                 return
-            fill = shade_color(_CURVE_FILL, self._shade)
-            for x, y in enumerate(np.rint(self._ys).astype(int)):
-                if y != self._base_y:
-                    graph.draw_rectangle(Box(x, min(y, self._base_y), x + 1, max(y, self._base_y)), fill=fill)
+            color = shade_color(_CURVE_COLOR, self._shade)
             if self._on:
                 for y in _GRID_ROWS:
                     graph.draw_line([(0, y), (_CURVE_W - 1, y)], fill=_GRID_COLOR, width=1)
                 for x in _GRID_COLS:
                     graph.draw_line([(x, 0), (x, _CURVE_H - 1)], fill=_GRID_COLOR, width=1)
-            paint_curve(graph, self._ys, shade_color(_CURVE_COLOR, self._shade))
+            tint = pygame.Surface(_CURVE_BOX.size, pygame.SRCALPHA)
+            for x, y in enumerate(np.rint(self._ys).astype(int)):
+                tint.fill((*color, _FILL_ALPHA), (x, min(y, self._base_y), 1, abs(y - self._base_y)))
+            graph.paste(tint, (0, 0))
+            paint_curve(graph, self._ys, color)
 
 
 class _ClickLevelRow(_Row):
