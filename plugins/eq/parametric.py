@@ -57,7 +57,8 @@ from uilib.box import Box
 from uilib.config import Config
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.circle_handle import HALO_R, paint_circle_handle
-from uilib.misc import INACTIVE_SHADE, InputEvent, get_text_size
+from uilib.glyphs.curve import CURVE_BLEED, paint_curve, paint_curve_smear, smear_end
+from uilib.misc import INACTIVE_SHADE, InputEvent, get_text_size, shade_color
 from uilib.widget import Widget
 from modalapi.plugin import Plugin
 
@@ -86,7 +87,6 @@ BG_BLACK = (0, 0, 0)
 GRID_DIM = (45, 45, 45)
 GRID_0DB = (140, 140, 140)
 CURVE_COLOR = (220, 220, 220)
-CURVE_THICKNESS = 1.3
 READOUT_COLOR = (200, 200, 200)
 
 
@@ -138,31 +138,21 @@ def _db_to_y_scalar(db: float) -> int:
 
 
 _ZERO_DB_Y: int = _db_to_y_scalar(0.0)
-_DB_GRID_Y: frozenset[int] = frozenset(_db_to_y_scalar(db) for db in _DB_GRID)
 
 
-def bg_color(x: int, y: int) -> tuple[int, int, int]:
-    if y == _ZERO_DB_Y:
-        return GRID_0DB
-    if y in _DB_GRID_Y:
-        return GRID_DIM
-    if x in _FREQ_GRID_X:
-        return GRID_DIM
-    return BG_BLACK
+def _render_grid() -> pygame.Surface:
+    # Masks spelled out: see "Surface formats" in uilib/README.md.
+    surf = pygame.Surface((GRAPH_W, GRAPH_H), depth=32, masks=(0xFF0000, 0xFF00, 0xFF, 0))
+    surf.fill(BG_BLACK)
+    for db in _DB_GRID:
+        surf.fill(GRID_DIM, (0, _db_to_y_scalar(db) - GRAPH_Y0, GRAPH_W, 1))
+    for x in _FREQ_GRID_X:
+        surf.fill(GRID_DIM, (x, 0, 1, GRAPH_H))
+    surf.fill(GRID_0DB, (0, _ZERO_DB_Y - GRAPH_Y0, GRAPH_W, 1))
+    return surf
 
 
-_BG_ZERO_Y = _ZERO_DB_Y - GRAPH_Y0
-_BG_DB_GRID_Y = frozenset(y - GRAPH_Y0 for y in _DB_GRID_Y)
-_BG_ARRAY: np.ndarray = np.zeros((GRAPH_W, GRAPH_H, 3), dtype=np.uint8)
-_BG_ARRAY[:] = BG_BLACK
-for _y in _BG_DB_GRID_Y:
-    if 0 <= _y < GRAPH_H:
-        _BG_ARRAY[:, _y, :] = GRID_DIM
-for _x in _FREQ_GRID_X:
-    if 0 <= _x < GRAPH_W:
-        _BG_ARRAY[_x, :, :] = GRID_DIM
-if 0 <= _BG_ZERO_Y < GRAPH_H:
-    _BG_ARRAY[:, _BG_ZERO_Y, :] = GRID_0DB
+_GRID = _render_grid()
 
 
 # ── smear (comet-tail) helpers ──────────────────────────────────────────────
@@ -209,10 +199,8 @@ def _smear_intensity_from_db(curve_db: np.ndarray) -> np.ndarray:
 class GraphWidget(Widget):
     """Owns the curve, grid and band nodes.
 
-    State-change setters (`set_state`, `set_selected`, `set_bypassed`) compute
-    the dirty x-extent against cached previous state and call `self.refresh`
-    with only that sub-box; `_draw` paints from-scratch but clips work to the
-    requested `real_box` so only changed columns are touched.
+    State-change setters (`set_state`, `set_selected`, `set_bypassed`) refresh
+    only the box that changed; `_draw` paints from scratch, clipped to it.
 
     Assumes the widget spans the full panel width with image x == local x.
     """
@@ -229,9 +217,6 @@ class GraphWidget(Widget):
         self._state: Optional[EqState] = None
         self._selected_band: Optional[str] = None
         self._curve_y: Optional[np.ndarray] = None
-        self._curve_y_float: Optional[np.ndarray] = None
-        self._curve_y_lo: Optional[np.ndarray] = None
-        self._curve_y_hi: Optional[np.ndarray] = None
         self._node_positions: dict[str, _NodePos] = {}
         self._bypassed: bool = False
         self._smear_colors: Optional[np.ndarray] = None
@@ -241,62 +226,39 @@ class GraphWidget(Widget):
 
     def set_state(self, state: EqState) -> None:
         new_curve_db = self._cache.compute(self._bands, state)
-        new_curve_y_float = db_to_y_float(new_curve_db, GRAPH_Y0, GRAPH_Y1, DB_MAX)
-        new_curve_y = np.round(new_curve_y_float).astype(int)
-        new_y_lo, new_y_hi = self._neighbor_extents(new_curve_y_float)
+        # The last visible row, so a curve that runs off the bottom still shows.
+        new_curve_y = np.minimum(db_to_y_float(new_curve_db, 0, GRAPH_H, DB_MAX), GRAPH_H - 1)
         new_nodes = self._compute_nodes(state)
         new_smear_colors = _smear_colors_for_state(state, self._bands)
         new_smear_intensity = _smear_intensity_from_db(new_curve_db)
 
         old_curve = self._curve_y
         old_nodes = self._node_positions
-        old_smear_colors = self._smear_colors
-        old_smear_intensity = self._smear_intensity
 
         self._state = state
-
-        if old_curve is None:
-            self._curve_y = new_curve_y
-            self._curve_y_float = new_curve_y_float
-            self._curve_y_lo = new_y_lo
-            self._curve_y_hi = new_y_hi
-            self._node_positions = new_nodes
-            self._smear_colors = new_smear_colors
-            self._smear_intensity = new_smear_intensity
-            return
-
-        x_min, x_max = self._dirty_extent_for_curve(old_curve, new_curve_y, self._curve_y_float, new_curve_y_float)
-        x_min, x_max = self._extend_extent_for_smear(
-            x_min,
-            x_max,
-            old_smear_colors,
-            new_smear_colors,
-            old_smear_intensity,
-            new_smear_intensity,
-        )
-        x_min, x_max = self._extend_extent_for_nodes(x_min, x_max, old_nodes, new_nodes)
-
-        if x_min is None or x_max is None:
-            return
-
-        assert self._curve_y is not None
-        assert self._curve_y_float is not None
-        assert self._curve_y_lo is not None
-        assert self._curve_y_hi is not None
-        self._curve_y[x_min:x_max] = new_curve_y[x_min:x_max]
-        self._curve_y_float[x_min:x_max] = new_curve_y_float[x_min:x_max]
-        self._curve_y_lo[x_min:x_max] = new_y_lo[x_min:x_max]
-        self._curve_y_hi[x_min:x_max] = new_y_hi[x_min:x_max]
-        if new_smear_colors is not None and self._smear_colors is not None:
-            self._smear_colors[x_min:x_max] = new_smear_colors[x_min:x_max]
-        else:
-            self._smear_colors = new_smear_colors
-        if new_smear_intensity is not None and self._smear_intensity is not None:
-            self._smear_intensity[x_min:x_max] = new_smear_intensity[x_min:x_max]
-        else:
-            self._smear_intensity = new_smear_intensity
         self._node_positions = new_nodes
-        self._refresh_x_range(x_min, x_max)
+
+        if old_curve is None or self._smear_intensity is None:
+            self._curve_y = new_curve_y
+            self._smear_colors = new_smear_colors
+            self._smear_intensity = new_smear_intensity
+            return
+
+        dirty = self._changed_nodes_box(old_nodes, new_nodes)
+        changed = self._changed_columns(new_curve_y, new_smear_colors, new_smear_intensity)
+        if changed is not None:
+            x0, x1 = changed
+            dirty = dirty.union(self._curve_box(x0, x1))
+            old_curve[x0:x1] = new_curve_y[x0:x1]
+            self._smear_intensity[x0:x1] = new_smear_intensity[x0:x1]
+            if new_smear_colors is not None and self._smear_colors is not None:
+                self._smear_colors[x0:x1] = new_smear_colors[x0:x1]
+            else:
+                self._smear_colors = new_smear_colors
+            dirty = dirty.union(self._curve_box(x0, x1))
+
+        if not dirty.is_empty() and self.box is not None:
+            self.refresh(dirty.offset(self.box))
 
     def set_selected(self, band_name: Optional[str]) -> None:  # type: ignore[override]
         if band_name == self._selected_band:
@@ -312,17 +274,8 @@ class GraphWidget(Widget):
         pos = self._node_positions.get(name)
         if pos is None:
             return
-        cx, cy, _, _ = pos
-        r = HALO_R + 1
-        bx = self.box
-        if bx is None:
-            return
-        x0 = max(bx.x0, cx - r)
-        x1 = min(bx.x1, cx + r + 1)
-        y0 = max(bx.y0, cy - r)
-        y1 = min(bx.y1, cy + r + 1)
-        if x0 < x1 and y0 < y1:
-            self.refresh(Box(x0, y0, x1, y1))
+        if self.box is not None:
+            self.refresh(self._node_box(pos).offset(self.box))
 
     def set_bypassed(self, bypassed: bool) -> None:
         if self._bypassed == bypassed:
@@ -330,106 +283,51 @@ class GraphWidget(Widget):
         self._bypassed = bypassed
         self.refresh()
 
-    # ── dirty-extent helpers ────────────────────────────────────────────────
+    # ── dirty-extent helpers (widget-relative) ──────────────────────────────
 
-    @staticmethod
-    def _dirty_extent_for_curve(
-        old_int: np.ndarray,
-        new_int: np.ndarray,
-        old_f: Optional[np.ndarray] = None,
-        new_f: Optional[np.ndarray] = None,
-    ) -> tuple[Optional[int], Optional[int]]:
-        diff = np.flatnonzero(old_int != new_int)
-        if old_f is not None and new_f is not None:
-            f_eps = 0.1
-            float_diff = np.flatnonzero(np.abs(old_f - new_f) > f_eps)
-            diff = np.union1d(diff, float_diff)
-        if diff.size == 0:
-            return None, None
-        return int(diff[0]), int(diff[-1]) + 1
+    def _changed_columns(
+        self, curve_y: np.ndarray, smear_colors: Optional[np.ndarray], smear_intensity: np.ndarray
+    ) -> Optional[tuple[int, int]]:
+        """Columns that differ visibly from what is on screen."""
+        assert self._curve_y is not None and self._smear_intensity is not None
+        old_colors = self._smear_colors
+        if (old_colors is None) != (smear_colors is None):
+            return 0, GRAPH_W
+        # Mixing in squares, a line edge that moves 0.02 px over black changes by up to 31/255.
+        changed = np.abs(self._curve_y - curve_y) > 0.02
+        changed |= np.abs(self._smear_intensity - smear_intensity) > 1.0 / 255.0
+        if old_colors is not None and smear_colors is not None:
+            changed |= np.any(np.abs(old_colors - smear_colors) > 2.0, axis=1)
+        xs = np.flatnonzero(changed)
+        return (int(xs[0]), int(xs[-1]) + 1) if xs.size else None
 
-    @staticmethod
-    def _extend_extent_for_smear(
-        x_min: Optional[int],
-        x_max: Optional[int],
-        old_colors: Optional[np.ndarray],
-        new_colors: Optional[np.ndarray],
-        old_intensity: Optional[np.ndarray],
-        new_intensity: Optional[np.ndarray],
-    ) -> tuple[Optional[int], Optional[int]]:
-        I_EPS = 1.0 / 255.0
-        C_EPS = 2.0
-        diffs: list[np.ndarray] = []
-        if (old_colors is None) != (new_colors is None):
-            diffs.append(np.arange(GRAPH_W))
-        elif old_colors is not None and new_colors is not None:
-            diffs.append(np.flatnonzero(np.any(np.abs(old_colors - new_colors) > C_EPS, axis=1)))
-        if (old_intensity is None) != (new_intensity is None):
-            diffs.append(np.arange(GRAPH_W))
-        elif old_intensity is not None and new_intensity is not None:
-            diffs.append(np.flatnonzero(np.abs(old_intensity - new_intensity) > I_EPS))
-        combined = np.concatenate(diffs) if diffs else np.array([], dtype=int)
-        if combined.size == 0:
-            return x_min, x_max
-        cmin = int(combined.min())
-        cmax = int(combined.max()) + 1
-        x_min = cmin if x_min is None else min(x_min, cmin)
-        x_max = cmax if x_max is None else max(x_max, cmax)
-        return x_min, x_max
+    def _curve_box(self, x0: int, x1: int) -> Box:
+        """Everything the line and smear paint because of columns x0..x1."""
+        assert self._curve_y is not None
+        # One more sample each way: the segments leading to it move too.
+        ys = self._curve_y[max(0, x0 - 1) : x1 + 1]
+        ends = smear_end(ys, _ZERO_DB_Y - GRAPH_Y0, SMEAR_LENGTH_MAX)
+        y0 = int(min(ys.min(), ends.min())) - CURVE_BLEED
+        y1 = int(max(ys.max(), ends.max())) + CURVE_BLEED + 2
+        return Box(x0 - CURVE_BLEED, y0, x1 + CURVE_BLEED, y1).intersection(Box(0, 0, GRAPH_W, GRAPH_H))
 
-    def _extend_extent_for_nodes(
-        self,
-        x_min: Optional[int],
-        x_max: Optional[int],
-        old_nodes: dict[str, _NodePos],
-        new_nodes: dict[str, _NodePos],
-    ) -> tuple[Optional[int], Optional[int]]:
-        node_r = HALO_R + 1
-        names = set(old_nodes) | set(new_nodes)
-        for name in names:
-            if old_nodes.get(name) == new_nodes.get(name):
+    def _changed_nodes_box(self, old: dict[str, _NodePos], new: dict[str, _NodePos]) -> Box:
+        box = Box(0, 0, 0, 0)
+        for name in set(old) | set(new):
+            before, after = old.get(name), new.get(name)
+            if before == after:
                 continue
-            for n in (old_nodes.get(name), new_nodes.get(name)):
-                if n is None:
-                    continue
-                cx, _, _, _ = n
-                nx0, nx1 = cx - node_r, cx + node_r + 1
-                x_min = nx0 if x_min is None else min(x_min, nx0)
-                x_max = nx1 if x_max is None else max(x_max, nx1)
-        return x_min, x_max
-
-    def _node_x_extent(self, name: Optional[str]) -> Optional[tuple[int, int]]:
-        if name is None:
-            return None
-        pos = self._node_positions.get(name)
-        if pos is None:
-            return None
-        cx = pos[0]
-        node_r = HALO_R + 1
-        return cx - node_r, cx + node_r + 1
-
-    def _refresh_x_range(self, x_min: Optional[int], x_max: Optional[int]) -> None:
-        if x_min is None or x_max is None:
-            return
-        bx = self.box
-        if bx is None:
-            return
-        x_min = max(bx.x0, x_min)
-        x_max = min(bx.x1, x_max)
-        if x_min >= x_max:
-            return
-        self.refresh(Box(x_min, bx.y0, x_max, bx.y1))
+            for pos in (before, after):
+                if pos is not None:
+                    box = box.union(self._node_box(pos))
+        return box
 
     @staticmethod
-    def _neighbor_extents(ys_f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        mids = (ys_f[:-1] + ys_f[1:]) * 0.5
-        y_left = np.empty_like(ys_f)
-        y_right = np.empty_like(ys_f)
-        y_left[0] = ys_f[0]
-        y_left[1:] = mids
-        y_right[:-1] = mids
-        y_right[-1] = ys_f[-1]
-        return np.minimum(y_left, y_right), np.maximum(y_left, y_right)
+    def _node_box(pos: _NodePos) -> Box:
+        cx, cy, _, _ = pos
+        r = HALO_R + 1
+        cy -= GRAPH_Y0
+        return Box(cx - r, cy - r, cx + r + 1, cy + r + 1).intersection(Box(0, 0, GRAPH_W, GRAPH_H))
 
     def _compute_nodes(self, state: EqState) -> dict[str, _NodePos]:
         out: dict[str, _NodePos] = {}
@@ -450,105 +348,22 @@ class GraphWidget(Widget):
 
     def _draw(self, ctx) -> None:
         db = ctx.dirty_bounds
-        rx0, ry0 = db.x0, db.y0
-        rx1, ry1 = db.x1, db.y1
+        rx0, rx1 = db.x0, db.x1
 
-        ctx.draw_rectangle(db, fill=BG_BLACK)
-
-        for x in _FREQ_GRID_X:
-            if rx0 <= x < rx1:
-                ctx.draw_line([(x, max(ry0, 0)), (x, min(ry1, GRAPH_H) - 1)], fill=GRID_DIM, width=1)
-
-        hx0 = max(rx0, 0)
-        hx1 = min(rx1, _W)
-        hy0 = max(ry0, 0)
-        hy1 = min(ry1, GRAPH_H)
-        zero_y = _ZERO_DB_Y - GRAPH_Y0
-        if hx0 < hx1 and hy0 < hy1:
-            for db_val in _DB_GRID:
-                y = _db_to_y_scalar(db_val) - GRAPH_Y0
-                if hy0 <= y < hy1:
-                    ctx.draw_line([(hx0, y), (hx1 - 1, y)], fill=GRID_DIM, width=1)
-            if hy0 <= zero_y < hy1:
-                ctx.draw_line([(hx0, zero_y), (hx1 - 1, zero_y)], fill=GRID_0DB, width=1)
+        ctx.paste(_GRID, (0, 0))
 
         if self._curve_y is not None:
             shade = INACTIVE_SHADE if self._bypassed else 1.0
-            curve_color = tuple(int(c * shade) for c in CURVE_COLOR)
-            cx0 = max(rx0, 0)
-            cx1 = min(rx1, GRAPH_W)
-            cy0 = max(ry0, 0)
-            cy1 = min(ry1, GRAPH_H)
-            if cx1 > cx0 and cy1 > cy0:
-                ox, oy = ctx._f().topleft
-                surf = ctx.surface
-                px = None
-                sub = None
-                try:
-                    px = pygame.surfarray.pixels3d(surf)
-                    sub = px[ox + cx0 : ox + cx1, oy + cy0 : oy + cy1, :]
-                    bg = _BG_ARRAY[cx0:cx1, cy0:cy1].astype(np.float32)
-                    result = bg.copy()
-
-                    ys_f = self._curve_y_float
-                    smear_colors = self._smear_colors
-                    smear_intensity = self._smear_intensity
-                    if smear_colors is not None and smear_intensity is not None and ys_f is not None:
-                        yf = ys_f[cx0:cx1].astype(np.float32) - GRAPH_Y0
-                        yz_f = float(_ZERO_DB_Y - GRAPH_Y0)
-                        raw_len = np.abs(yz_f - yf)
-                        length = np.minimum(raw_len, float(SMEAR_LENGTH_MAX))
-                        intensity = smear_intensity[cx0:cx1].astype(np.float32)
-                        top_alpha = SMEAR_ALPHA * intensity
-                        valid = (length >= 0.5) & (intensity > 0.0)
-                        down = yf <= yz_f
-                        y_top = np.where(down, yf, yf - length)
-                        y_bot = np.where(down, yf + length, yf)
-                        inv_2len = 0.5 / np.where(length > 0, length, 1.0)
-                        rows = np.arange(cy0, cy1, dtype=np.float32)
-                        a = np.maximum(rows[None, :], y_top[:, None])
-                        b = np.minimum(rows[None, :] + 1.0, y_bot[:, None])
-                        pix_valid = (b > a) & valid[:, None]
-                        u_a = np.where(down[:, None], a - yf[:, None], yf[:, None] - b)
-                        u_b = np.where(down[:, None], b - yf[:, None], yf[:, None] - a)
-                        smear_alpha = top_alpha[:, None] * ((u_b - u_a) - (u_b * u_b - u_a * u_a) * inv_2len[:, None])
-                        smear_alpha = np.where(pix_valid & (smear_alpha > 0.0), smear_alpha, 0.0)
-                        sc = smear_colors[cx0:cx1].astype(np.float32) * shade
-                        smear_blend = bg + (sc[:, None, :] - bg) * smear_alpha[:, :, None]
-                        smear_mask = smear_alpha > 0.0
-                        result[smear_mask] = smear_blend[smear_mask]
-
-                    y_lo = self._curve_y_lo
-                    y_hi = self._curve_y_hi
-                    if y_lo is not None and y_hi is not None:
-                        yl = y_lo[cx0:cx1].astype(np.float32) - GRAPH_Y0
-                        yh = y_hi[cx0:cx1].astype(np.float32) - GRAPH_Y0
-                        mid = (yl + yh) * 0.5
-                        half_extent = np.sqrt(1.0 + (yh - yl) ** 2) * (CURVE_THICKNESS * 0.5)
-                        y_lo_ext = mid - half_extent
-                        y_hi_ext = mid + half_extent
-                        rows = np.arange(cy0, cy1, dtype=np.float32)
-                        overlap = np.minimum(rows[None, :] + 1.0, y_hi_ext[:, None]) - np.maximum(
-                            rows[None, :], y_lo_ext[:, None]
-                        )
-                        curve_alpha = np.clip(overlap, 0.0, 1.0)
-                        cc = np.array(curve_color, dtype=np.float32)
-                        curve_blend = bg + (cc - bg) * curve_alpha[:, :, None]
-                        curve_mask = curve_alpha > 0.0
-                        result[curve_mask] = curve_blend[curve_mask]
-                    else:
-                        ys = self._curve_y
-                        base_y = ys[cx0:cx1].astype(np.int32) - GRAPH_Y0
-                        in_range = (base_y >= cy0) & (base_y < cy1)
-                        xs_idx = np.where(in_range)[0]
-                        if xs_idx.size > 0:
-                            result[xs_idx, base_y[xs_idx] - cy0, :] = curve_color
-
-                    np.clip(result, 0, 255, out=result)
-                    sub[:] = result.astype(np.uint8)
-                finally:
-                    del sub
-                    del px
+            if self._smear_colors is not None and self._smear_intensity is not None:
+                paint_curve_smear(
+                    ctx,
+                    self._curve_y,
+                    _ZERO_DB_Y - GRAPH_Y0,
+                    SMEAR_LENGTH_MAX,
+                    self._smear_colors * shade,
+                    self._smear_intensity * SMEAR_ALPHA,
+                )
+            paint_curve(ctx, self._curve_y, shade_color(CURVE_COLOR, shade))
 
         if self._state is not None and self._node_positions:
             node_r = HALO_R + 1
@@ -828,6 +643,22 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         self._graph.set_state(state)
         self._update_readout()
 
+    def tick(self) -> None:
+        if not self.is_top_panel() and self.handler.hardware.version < 3:
+            self._flush_param_queue()
+            return
+        super().tick()
+
+    def _replace_band(self, band: BandSpec, **changes) -> None:
+        old = self._state.bands[band.name]
+        new = replace(old, **changes)
+        new_bands = dict(self._state.bands)
+        new_bands[band.name] = new
+        self._state = replace(self._state, bands=new_bands)
+        if self.is_top_panel() or self.handler.hardware.version >= 3:
+            self._graph.set_state(self._state)
+            self._update_readout()
+
     def build_widgets(self) -> None:
         self.bands = self.build_band_specs()
         self._state = self.snapshot_state()
@@ -927,15 +758,6 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
             return None
         w = self.sel_ref
         return w.band if isinstance(w, BandSelectable) else None
-
-    def _replace_band(self, band: BandSpec, **changes) -> None:
-        old = self._state.bands[band.name]
-        new = replace(old, **changes)
-        new_bands = dict(self._state.bands)
-        new_bands[band.name] = new
-        self._state = replace(self._state, bands=new_bands)
-        self._graph.set_state(self._state)
-        self._update_readout()
 
     def _update_readout(self) -> None:
         sel_w = self.sel_ref

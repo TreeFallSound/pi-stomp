@@ -27,15 +27,16 @@ class IQaudioCodec(audiocard.Audiocard):
         self.CAPTURE_VOLUME = "Aux"
         self.MASTER = "Headphone"  # Changed to headphone to allow digital control of output.
         self.DAC_EQ = "DAC EQ"
-        self.EQ_1 = "DAC EQ1"
-        self.EQ_2 = "DAC EQ2"
-        self.EQ_3 = "DAC EQ3"
-        self.EQ_4 = "DAC EQ4"
-        self.EQ_5 = "DAC EQ5"
 
         self.bypass_left = False
         self.bypass_right = False
         self._init_bypass()
+
+    def clip_dbfs(self, input_gain: float) -> float:
+        # From loopback measurements of 1% distortion, with the Mixin PGA at -1.5 dB and the ADC
+        # at -0.75 dB as shipped. The input stage overloads ahead of its gain control, so below
+        # -5 dB the signal clips short of full scale by however much more the gain takes off.
+        return min(-0.2, input_gain + 5.0)
 
     def _init_bypass(self):
         self.bypass_left = not self.get_switch_parameter("Mixout Left DAC Left")

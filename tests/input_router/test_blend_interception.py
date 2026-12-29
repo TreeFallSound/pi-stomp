@@ -8,7 +8,6 @@ from unittest.mock import MagicMock
 
 from blend.easing import EASING_FUNCTIONS
 from blend.input_controller import InputController
-from blend.manager import BlendMode
 from blend.parameter_setter import ParameterSetter
 from blend.stop import BlendStop
 from pistomp.input.event import AnalogEvent, EncoderEvent, SwitchEvent, SwitchEventKind
@@ -97,35 +96,6 @@ def test_handle_event_rejects_switch_event_even_if_same_id():
 # ---------------------------------------------------------------------------
 
 
-def test_blend_mode_intercept_delegates_to_input_controller():
-    enc = _make_encoder(id_=1)
-    ic, _ = _make_ic(enc)
-    bm = BlendMode(MagicMock(), {"name": "Test", "input_id": 1, "stops": {}})
-    bm.input_controller = ic
-
-    consumed = bm.intercept(EncoderEvent(controller=enc, rotations=1))
-
-    assert consumed is True
-
-
-def test_blend_mode_intercept_no_controller_returns_false():
-    bm = BlendMode(MagicMock(), {"name": "Test", "input_id": 1, "stops": {}})
-
-    assert bm.intercept(EncoderEvent(controller=_make_encoder(), rotations=1)) is False
-
-
 # ---------------------------------------------------------------------------
 # Handler-level integration
 # ---------------------------------------------------------------------------
-
-
-def test_blend_mode_intercept_blocks_switch_events_from_its_own_controller():
-    """SwitchEvents from the blend input controller must not trigger interpolation."""
-    enc = _make_encoder(id_=1)
-    ic, setter = _make_ic(enc)
-    bm = BlendMode(MagicMock(), {"name": "Test", "input_id": 1, "stops": {}})
-    bm.input_controller = ic
-
-    switch_event = SwitchEvent(controller=enc, kind=SwitchEventKind.PRESS)
-    assert bm.intercept(switch_event) is False
-    setter.send_parameter.assert_not_called()

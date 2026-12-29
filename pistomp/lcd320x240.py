@@ -27,7 +27,7 @@ import common.token as Token
 from pistomp.controller import ControlType
 import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
-from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
 from modalapi.user_files import FileProperty
 from ui.bluetooth_menu import BluetoothMenu
@@ -79,6 +79,9 @@ from pistomp.analogmidicontrol import AnalogMidiControl, as_midi_value
 from blend.manager import BlendMode
 
 if TYPE_CHECKING:
+    import board
+    import digitalio
+
     from modalapi.modhandler import Modhandler
 
 # Parameter dialog auto-dismiss timeout (seconds)
@@ -131,16 +134,22 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
-def _claim_panel_pin(pin):
-    """Claim an LCD pin, retrying while the boot splash holds it mid-frame."""
+def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
+    """Take an LCD pin as an output, retrying while another process draws with it.
+
+    The switch from input to output releases the pin for a moment, so it is part of the claim.
+    """
     import digitalio
 
     deadline = time.monotonic() + 2.0
     while True:
         try:
-            return digitalio.DigitalInOut(pin)
+            claimed = digitalio.DigitalInOut(pin)
+            claimed.switch_to_output(value)
+            return claimed
         except Exception as e:
-            if str(e) != "GPIO busy" or time.monotonic() > deadline:
+            # lgpio.error's str() has quotes around the message.
+            if "GPIO busy" not in str(e) or time.monotonic() > deadline:
                 raise
             time.sleep(0.02)
 
@@ -170,8 +179,8 @@ class Lcd:
             reset_pin = digitalio.DigitalInOut(board.D5) if reset else None
             display = LcdIli9341(
                 board.SPI(),
-                _claim_panel_pin(board.CE0),
-                _claim_panel_pin(board.D6),
+                _claim_panel_pin(board.CE0, True),
+                _claim_panel_pin(board.D6, False),
                 reset_pin,
                 spi_speed_hz,
                 flip,
@@ -190,8 +199,6 @@ class Lcd:
         self.title_split = self.title_split_orig
         self.display_width = 320
         self.display_height = 240
-        self.plugin_width = 78
-        self.plugin_height = 29
         self.plugin_label_length = 7
         self.footswitch_height = 36
         self.footswitch_width = 80
@@ -199,7 +206,6 @@ class Lcd:
         # space between footswitch icons where index is the footswitch count
         #                                0    1    2    3    4   5   6   7
         self.footswitch_pitch_options = [120, 120, 120, 128, 80, 65, 65, 65]
-        self.footswitch_pitch = None
 
         # widgets
         self.w_wifi = None
@@ -260,7 +266,7 @@ class Lcd:
         self.footswitches = footswitches
 
     def draw_main_panel(self):
-        self.draw_tools(None, None, None, None)
+        self.draw_tools()
         self.draw_title()
         if self._is_pedalboard_load:
             self._is_pedalboard_load = False
@@ -292,7 +298,6 @@ class Lcd:
             self.pstack.push_panel(self.footswitch_panel, refresh=False)
             self.main_panel_pushed = True
             self.pstack.refresh()
-        # self.main_panel.refresh()
 
     def handle(self, event: ControllerEvent) -> bool:
         # Ask the top input-accepting panel first. It returns True to stop the
@@ -426,10 +431,7 @@ class Lcd:
     #
     # Toolbar
     #
-
-    # Toolbar
-    #
-    def draw_tools(self, wifi_type=None, eq_type=None, bypass_type=None, system_type=None):
+    def draw_tools(self):
         if self.w_wifi is not None:
             return
         self.w_wifi = ImageWidget(
@@ -1156,24 +1158,6 @@ class Lcd:
         if panel is not None:
             self.pstack.pop_panel(panel)
 
-    def draw_vu_calibration_dialog(self, symbol, value, commit_callback):
-        if value is None:
-            value = 512  # 1024 / 2
-        name = "VU Calibration"
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": 0, "maximum": 1023})
-        param = Parameter(info, value, None)
-        context = EditContext(param, lambda _param, new_value: commit_callback(symbol, new_value))
-        d = Parameterdialog(
-            self.pstack,
-            context,
-            width=270,
-            height=130,
-            auto_destroy=False,
-            timeout=PARAMETER_DIALOG_TIMEOUT,
-        )
-        self.pstack.push_panel(d)
-        return d
-
     #
     # General
     #
@@ -1187,15 +1171,6 @@ class Lcd:
         if self.main_panel_pushed and self.main_panel in self.pstack.stack:
             self.pstack.pop_panel(self.main_panel)
         self.pstack.refresh()  # black screen; a no-op once frozen
-
-    def clear(self):
-        pass
-
-    def erase_all(self):
-        pass
-
-    def clear_select(self):
-        pass
 
     # Toolbar
     def update_wifi(self, wifi_status):
@@ -1219,9 +1194,6 @@ class Lcd:
         else:
             img = "wifi_gray.png"
         return os.path.join(self.imagedir, img)
-
-    def update_eq(self, eq_status):
-        pass
 
     def update_audio_midi_tile(self) -> None:
         # State-reflecting toolbar tile for the Audio & MIDI menu (mute /
@@ -1268,25 +1240,6 @@ class Lcd:
             img = "power_gray.png"
         image_path = os.path.join(self.imagedir, img)
         self.w_power.replace_img(image_path)
-
-    def draw_tool_select(self, tool_type):
-        pass
-
-    # Menu Screens (uses deep_edit image and draw objects)
-
-    def menu_show(self, page_title, menu_items):
-        pass
-
-    def menu_highlight(self, index):
-        pass
-
-    # Parameter Value Edit
-
-    def draw_value_edit(self, plugin_name, parameter, value):
-        pass
-
-    def draw_value_edit_graph(self, parameter, value):
-        pass
 
     # Analog Assignments (Tweak, Expression Pedal, etc.)
     def draw_analog_assignments(self, controllers):
@@ -1450,15 +1403,6 @@ class Lcd:
             self.w_info_msg.set_text(text)
 
     # Plugins
-
-    def draw_plugin_select(self, plugin=None):
-        pass
-
-    def draw_bound_plugins(self, plugins, footswitches):
-        pass
-
-    def refresh_zone(self, zone_idx):
-        pass
 
     def shorten_name(self, name, width):
         text = ""

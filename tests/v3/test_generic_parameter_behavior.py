@@ -2,6 +2,7 @@
 
 from common.parameter import Parameter, Type
 from plugins.parameter_window import ParameterWindow
+from uilib.container import ContainerWidget
 
 
 def parameter(symbol, properties=(), points=(), value=0.7):
@@ -45,6 +46,21 @@ def test_wider_minimum_only_applies_with_rows(v3_system, make_plugin):
     choice = parameter("choice", ("enumeration",), ({"label": "A", "value": 0}, {"label": "B", "value": 1}))
     window.plugin = make_plugin("plugin", parameters={"gain": parameter("gain"), "choice": choice})
     assert window._window_size()[0] == 256
+
+
+def test_dials_and_three_rows_fit_without_scrolling(v3_system, make_plugin):
+    def content(rows: int) -> ContainerWidget:
+        points = ({"label": "A", "value": 0}, {"label": "B", "value": 1})
+        dials = [parameter(f"dial{i}") for i in range(4)]
+        choices = [parameter(f"choice{i}", ("enumeration",), points) for i in range(rows)]
+        plugin = make_plugin("plugin", parameters={p.symbol: p for p in (*dials, *choices)})
+        window = ParameterWindow(plugin=plugin, handler=v3_system.handler, on_dismiss=lambda: None)
+        parent = window._list_rows[0].parent
+        assert isinstance(parent, ContainerWidget)
+        return parent
+
+    assert not content(3).virtual
+    assert content(4).virtual
 
 
 def test_string_machine_uses_registry_pins_and_names(make_plugin):

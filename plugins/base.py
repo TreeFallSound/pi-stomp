@@ -61,7 +61,7 @@ from common.contexts import ControlClass, ControlRef, EventKind
 from common.param_roles import ParamRole
 from common.param_source import ParamSource
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
-from common.parameter_editing import ParameterSteps, effective_multiplier
+from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
 from modalapi.plugin import Plugin
 from pistomp.controller import ControlType
 from pistomp.input.dispatch import MultiSelectable, Selectable, fire, resolve_local
@@ -91,7 +91,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
     (``common.param_source``) — a reactive bag of parameters — not on
     ``Plugin`` specifically. ``Plugin`` satisfies ``ParamSource``
     structurally; the Audio & MIDI menu supplies a synthetic bundle of the
-    audiocard + global-EQ params (see ``docs/audio-midi-menu.md`` §4.1).
+    audiocard + global-EQ params.
 
     Bypass/reset are gated on the source being a ``Plugin``; a bypass-free
     source (audiocard, global EQ) simply composes this core with a footer
@@ -134,6 +134,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
         self._param_queue = {}
         self._badge_fn = None
         self._model_dirty = False
+        self._styled_bypassed: bool | None = None
         self._seen_binding_revision = handler.binding_revision
         self._unsub_model = None
         self._unsub_files = None
@@ -269,8 +270,11 @@ class PluginPanel(Panel, Generic[TState], ABC):
         """Open a single-symbol editor for the current selection. Plugin panels
         use the generic parameter dialog; sources without a ``Plugin``
         (audiocard) override to route through their own commit callback."""
-        self.handler.open_parameter_dialog(parameter)
+        self.handler.open_parameter_dialog(self.selection_edit_context(parameter))
         return True
+
+    def selection_edit_context(self, parameter: Parameter) -> EditContext:
+        return EditContext(parameter, self.handler.parameter_ui_value_commit)
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
         """Step, clamp, and commit symbol's value; returns True iff changed."""
@@ -329,9 +333,11 @@ class PluginPanel(Panel, Generic[TState], ABC):
         if not isinstance(source, Plugin) or self._btn_bypass is None:
             return
         self.handler.toggle_plugin_bypass(source)
-        # The flip already marked us dirty, so tick would repaint within 10ms
-        # anyway. Painting here keeps the button instant.
-        self._refresh_bypass_style()
+        # Outside the batch: the click must show on the button before the slower
+        # repaint of everything else.
+        self._style_bypass_button()
+        with self._batch():
+            self._refresh_bypass_style()
 
     def _on_reset(self) -> None:
         """Restore all symbols from the parse-time snapshot, skipping locked ones and :bypass."""
@@ -347,17 +353,24 @@ class PluginPanel(Panel, Generic[TState], ABC):
                 continue
             self.set_param(symbol, value)
         self._flush_param_queue()
-        self.apply_state(self.snapshot_state())
-        self._refresh_bypass_style()
+        with self._batch():
+            self.apply_state(self.snapshot_state())
+            self._refresh_bypass_style()
 
     def _is_symbol_locked(self, instance_id: str, symbol: Symbol) -> bool:
         return self.handler.is_symbol_locked(instance_id, symbol)
 
     def _refresh_bypass_style(self) -> None:
+        self._style_bypass_button()
+
+    def _style_bypass_button(self) -> None:
         if self._btn_bypass is None:
             return
         source = self.plugin
         bypassed = source.is_bypassed() if isinstance(source, Plugin) else False
+        if bypassed == self._styled_bypassed:
+            return
+        self._styled_bypassed = bypassed
         self._btn_bypass.set_background(BYPASS_ACTIVE_COLOR if bypassed else (0, 0, 0))
         self._btn_bypass.refresh()
 
@@ -369,6 +382,3 @@ class PluginPanel(Panel, Generic[TState], ABC):
             self._unsub_files()
             self._unsub_files = None
         super().destroy()
-
-    def wants_fast_tick(self) -> bool:
-        return True

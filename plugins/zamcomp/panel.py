@@ -17,9 +17,28 @@
 
 from __future__ import annotations
 
-from plugins.compressor_base import CompressorPanel, CompressorSpec
 from common.parameter import Symbol
+from plugins.compressor_base import CompressorPanel
+from plugins.layouts.compressor_spec import CompressorSpec, db_format, ms_format, ratio_format
+from plugins.layouts.compressor_laws import DecibelKneeLaw
 
 
 class ZamCompPanel(CompressorPanel):
-    SPEC = CompressorSpec(thr_sym=Symbol("thr"), rat_sym=Symbol("rat"), mak_sym=Symbol("mak"), kn_sym=Symbol("kn"))
+    SPEC = CompressorSpec(
+        thr_sym=Symbol("thr"),
+        rat_sym=Symbol("rat"),
+        mak_sym=Symbol("mak"),
+        kn_sym=Symbol("kn"),
+        att_sym=Symbol("att"),
+        rel_sym=Symbol("rel"),
+        law=DecibelKneeLaw(Symbol("thr"), Symbol("rat"), Symbol("mak"), Symbol("kn")),
+        extras=(Symbol("slew"), Symbol("sidech")),
+        formatters=(
+            (Symbol("thr"), db_format()),
+            (Symbol("kn"), db_format()),
+            (Symbol("rat"), ratio_format()),
+            (Symbol("mak"), db_format(plus_strip=True)),
+            (Symbol("att"), ms_format()),
+            (Symbol("rel"), ms_format()),
+        ),
+    )
