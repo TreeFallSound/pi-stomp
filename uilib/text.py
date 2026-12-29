@@ -25,7 +25,7 @@ import pygame
 
 from uilib.paint import as_color
 from uilib.pygame_init import font as _make_font
-from uilib.text_raster import TEXT_PAD, text_surface
+from uilib.text_raster import draw_run
 from uilib.box import Box
 from uilib.widget import Widget
 from uilib.panel import RoundedPanel
@@ -423,8 +423,7 @@ class TextWidget(Widget):
         if not text:
             return
         ink = as_color(color)
-        run = text_surface(text, self.font, (ink.r, ink.g, ink.b, ink.a))
-        surf.blit(run, (pos[0] - TEXT_PAD, pos[1] - TEXT_PAD))
+        draw_run(surf, pos, text, self.font, (ink.r, ink.g, ink.b, ink.a))
 
     def tick(self):
         """Override in subclasses for animation."""

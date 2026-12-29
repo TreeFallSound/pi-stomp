@@ -32,9 +32,6 @@ from common.color import ColorRGB
 if TYPE_CHECKING:
     import pygame._freetype
 
-# Room around a run for ink that overhangs the pen box.
-TEXT_PAD = 8
-
 # FreeType snaps advances to whole pixels. Stretching only the width by this much
 # places letters to a fraction of a pixel and keeps their horizontal stems hinted.
 _STRETCH = 8
@@ -143,24 +140,33 @@ def _letter_coverage(font: pygame._freetype.Font, char: str, phase: int) -> tupl
 
 
 @lru_cache(maxsize=512)
-def text_surface(text: str, font: pygame._freetype.Font, color: tuple[int, int, int, int]) -> pygame.Surface:
-    """RGBA run of ``text``, its pen origin at (TEXT_PAD, TEXT_PAD + ascender). Shared: never mutate it."""
+def _run(text: str, font: pygame._freetype.Font, color: tuple[int, int, int, int]) -> tuple[pygame.Surface, int, int]:
+    """``text`` cropped to its ink, with the ink's offset from the pen and from the top of the line."""
     extent = text_extent(text, font)
-    ascender = int(font.get_sized_ascender())
-    descender = abs(int(font.get_sized_descender()))
-    width = math.ceil(max(extent.right, extent.advance)) + 2 * TEXT_PAD
-    height = ascender + descender + 2 * TEXT_PAD
-
-    coverage = np.zeros((width, height), dtype=np.uint16)
+    left = math.floor(extent.left)
+    coverage = np.zeros((math.ceil(extent.right) - left, extent.top - extent.bottom), dtype=np.uint16)
     for char, pen in zip(text, _pens(font, text, 0)[0]):
         if char.isspace():
             continue
         ink, first = _letter_coverage(font, char, pen % _STRETCH)
-        x = TEXT_PAD + pen // _STRETCH + first
-        y = TEXT_PAD + ascender - _letter(font, char, 0).top
+        x = pen // _STRETCH + first - left
+        y = extent.top - _letter(font, char, 0).top
         coverage[x : x + ink.shape[0], y : y + ink.shape[1]] += ink
+    return _inked(np.minimum(coverage, 255), color), left, int(font.get_sized_ascender()) - extent.top
 
-    return _inked(np.minimum(coverage, 255), color)
+
+def draw_run(
+    surface: pygame.Surface,
+    pos: tuple[int, int],
+    text: str,
+    font: pygame._freetype.Font,
+    color: tuple[int, int, int, int],
+) -> None:
+    """Draw ``text`` with its pen starting at ``pos``, the top left of the line."""
+    if not text or text.isspace():
+        return
+    run, dx, dy = _run(text, font, color)
+    surface.blit(run, (pos[0] + dx, pos[1] + dy))
 
 
 def centred_letter(

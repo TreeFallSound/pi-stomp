@@ -23,7 +23,7 @@ import pygame
 from uilib.glyphs import DEFAULT_COLOR as _DEFAULT_COLOR
 from uilib.glyphs import FONTS_DIR as _FONTS_DIR
 from uilib.pygame_init import font as _make_font
-from uilib.text_raster import TEXT_PAD, text_extent, text_surface
+from uilib.text_raster import draw_run, text_extent
 
 
 class PillGlyph:
@@ -70,12 +70,12 @@ class PillGlyph:
         bh = self._text_h + 4
         by = max(0, (self._height - bh) // 2)
         pygame.draw.rect(surf, color, pygame.Rect(bx, by, bw, bh), 1 if self._outline else 0, border_radius=2)
-        label_color = color if self._outline else (0, 0, 0)
+        r, g, b = color if self._outline else (0, 0, 0)
         # Center the label's ink, not its line box, inside the pill.
         extent = text_extent(self._label, self._font)
         ink_x = bx + (bw - self._text_w) // 2
         ink_y = by + (bh - self._text_h) // 2
-        text = text_surface(self._label, self._font, (*label_color, 255))
         ascender = int(self._font.get_sized_ascender())
-        surf.blit(text, (ink_x - math.floor(extent.left) - TEXT_PAD, ink_y - (ascender - extent.top) - TEXT_PAD))
+        pen = (ink_x - math.floor(extent.left), ink_y - (ascender - extent.top))
+        draw_run(surf, pen, self._label, self._font, (r, g, b, 255))
         return surf

@@ -30,7 +30,7 @@ import pygame.gfxdraw as gfxdraw
 
 from uilib.box import Box
 from uilib.radius import Radius
-from uilib.text_raster import TEXT_PAD, text_surface
+from uilib.text_raster import draw_run
 
 if TYPE_CHECKING:
     import pygame._freetype
@@ -237,8 +237,7 @@ class PaintContext:
         # re-drawn on every widget refresh, so freetype rasterization otherwise
         # dominates the hot paths (meters, readouts, axis labels). The blit
         # honors surface.set_clip, which font.render_to does not.
-        surf = text_surface(text, font, (color.r, color.g, color.b, color.a))
-        self.surface.blit(surf, (base_dst[0] - TEXT_PAD, base_dst[1] - TEXT_PAD))
+        draw_run(self.surface, base_dst, text, font, (color.r, color.g, color.b, color.a))
 
     def paste(self, src: pygame.Surface, pos: Sequence[int], mask: Optional[pygame.Surface] = None) -> None:
         """Blit a surface onto self.surface at widget-relative coords."""

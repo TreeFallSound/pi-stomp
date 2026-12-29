@@ -17,7 +17,7 @@ from uilib.glyphs.tint import tint_mask
 from uilib.glyphs.toggle import ToggleGlyph
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
-from uilib.text_raster import text_extent, text_surface
+from uilib.text_raster import draw_run, text_extent
 from uilib.widget import Widget
 
 WHITE = (255, 255, 255)
@@ -107,7 +107,9 @@ def test_text_weighs_what_raw_mixing_made_it_weigh(font_name, ink, ground):
     font = Config().get_font(font_name)
     text = "Neural Amp Modeler"
     raw, _ = font.render(text, ink)
-    assert _light(text_surface(text, font, (*ink, 255)), ink, ground) == pytest.approx(
+    drawn = pygame.Surface((300, 60), pygame.SRCALPHA)
+    draw_run(drawn, (8, 8), text, font, (*ink, 255))
+    assert _light(drawn, ink, ground) == pytest.approx(
         _light(raw, ink, ground), rel=0.08
     )
 
@@ -130,7 +132,9 @@ def test_measured_ink_is_the_drawn_ink(text):
     font = Config().get_font("default")
     extent = text_extent(text, font)
     baseline = 8 + int(font.get_sized_ascender())
-    drawn = pygame.surfarray.array_alpha(text_surface(text, font, (*WHITE, 255)))
+    surface = pygame.Surface((200, 60), pygame.SRCALPHA)
+    draw_run(surface, (8, 8), text, font, (*WHITE, 255))
+    drawn = pygame.surfarray.array_alpha(surface)
     columns, rows = np.flatnonzero(drawn.max(axis=1)) - 8, baseline - np.flatnonzero(drawn.max(axis=0))
     assert (rows[0], rows[-1] - 1) == (extent.top, extent.bottom)
     assert abs(columns[0] - math.floor(extent.left)) <= 1

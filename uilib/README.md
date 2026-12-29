@@ -24,7 +24,7 @@ The maths assumes a panel gamma of 2.0. The panels differ, so each board loads i
 - Work out how much of each pixel a shape covers, then turn that **coverage** into **alpha** once, where the surface is built and cached, with `uilib/coverage.py`. Blits stay plain SDL blits.
 - White glyph masks hold coverage. `tint_mask` converts them, because the right alpha depends on the colour. Load a PNG mask with `load_mask`, and a finished picture with `load_surface`.
 - Black on anything and any colour on black are exact. For a light rounded rectangle on a coloured ground, pass `ground`.
-- Draw text with `ctx.draw_text` or `text_surface`, never `font.render_to`: they also place letters to a fraction of a pixel. Measure it with `get_text_size` or `text_extent`. Text is the one exception to the rule above: its coverage is used as alpha unchanged, because the UI is designed around the weight that gives.
+- Draw text with `ctx.draw_text`, or `draw_run` on a bare surface, never `font.render_to`: they also place letters to a fraction of a pixel. Measure it with `get_text_size` or `text_extent`. Text is the one exception to the rule above: its coverage is used as alpha unchanged, because the UI is designed around the weight that gives.
 - Fades, dimming and colour ramps are not coverage. Leave them as raw values.
 
 ## Virtual painting
