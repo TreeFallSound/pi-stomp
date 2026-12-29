@@ -26,7 +26,7 @@ The maths assumes a panel gamma of 2.0. The panels differ, so each board loads i
 - Black on anything and any colour on black are exact. For a light rounded rectangle on a coloured ground, pass `ground`.
 - Draw text with `ctx.draw_text`, or `draw_run` on a bare surface, never `font.render_to`: they also place letters to a fraction of a pixel. Measure it with `get_text_size` or `text_extent`. To centre it, use `centred_x`.
 - Text and icons are the exception: their coverage is used as alpha unchanged, because the UI is designed around the weight that gives. Colour an icon with `tint_icon`.
-- Dials and value handles fade over `SOFT_EDGE` px, because thin bright lines look stepped with a 1 px edge. Draw a handle with `paint_circle_handle`, and repaint `handle_reach()` px around it.
+- Dials and value handles fade over `SOFT_EDGE` px, because thin bright lines look stepped with a 1 px edge. Draw a handle with `paint_circle_handle`.
 - Fades, dimming and colour ramps are not coverage. Leave them as raw values.
 
 ## Virtual painting

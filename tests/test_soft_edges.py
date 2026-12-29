@@ -6,15 +6,17 @@ import numpy as np
 import pygame
 import pytest
 
+from uilib.arc_dial import ArcDialWidget
 from uilib.box import Box
 from uilib.config import Config
+from uilib.container import ContainerWidget
 from uilib.coverage import ink_alpha
 from uilib.footer import footer_box
 from uilib.glyphs import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.arc_ring import ArcRingGlyph
 from uilib.glyphs.bar import paint_bar
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
-from uilib.glyphs.circle_handle import handle_reach, paint_circle_handle
+from uilib.glyphs.circle_handle import paint_circle_handle
 from uilib.glyphs.tint import tint_mask
 from uilib.glyphs.toggle import ToggleGlyph
 from uilib.misc import TextHAlign
@@ -219,12 +221,12 @@ def test_footer_buttons_line_up_with_the_columns_above(width, columns):
 
 
 @pytest.mark.parametrize("radius", [4, 5, 6])
-def test_a_selected_handle_stays_within_its_reach(radius):
+def test_a_selected_handle_reaches_3px_past_its_radius(radius):
     screen = _opaque((41, 41), BLUE)
     with PaintContext(screen, Box(0, 0, 41, 41)).painting(Box(0, 0, 41, 41)) as ctx:
         paint_circle_handle(ctx, 20, 20, WHITE, True, radius=radius)
     changed = np.flatnonzero((pygame.surfarray.array3d(screen) != BLUE).any(axis=2).any(axis=1))
-    assert (changed[0], changed[-1]) == (20 - handle_reach(radius), 20 + handle_reach(radius))
+    assert (changed[0], changed[-1]) == (17 - radius, 23 + radius)
 
 
 @pytest.mark.parametrize("height", [23, 24])
@@ -237,3 +239,20 @@ def test_a_horizontal_bar_is_centred_like_text(height):
         )
     lit = np.flatnonzero(pygame.surfarray.array3d(screen)[5, :, 1])
     assert (lit[0], y) == ((height - 3) // 2, lit[1])
+
+
+@pytest.mark.parametrize("radius", [26, 28, 29, 32, 39])
+def test_turning_a_selected_dial_repaints_its_whole_handle(radius):
+    parent = ContainerWidget(box=Box(0, 0, 160, 160))
+    dial = ArcDialWidget(
+        box=Box.xywh(5, 5, 150, 150), label="GAIN", minimum=0.0, maximum=1.0, color=RED,
+        formatter=lambda value: (f"{value:.2f}", ""), parent=parent, radius=radius,
+    )
+    dial.selected = True
+    dial.refresh()
+    assert parent.surface is not None
+    for step in range(301):
+        dial.set_value(step / 300)
+        partial = pygame.surfarray.array3d(parent.surface)
+        dial.refresh()
+        np.testing.assert_array_equal(partial, pygame.surfarray.array3d(parent.surface), err_msg=f"step {step}")
