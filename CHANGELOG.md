@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
 - Text is smoother and its letters are evenly spaced. Dials, handles and rounded corners are smoother too.
+- Letters have smoother edges, and screens with new text draw faster.
 - Plugin names sit in the middle of their tiles. Many were 1 pixel too far right.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
 - Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
