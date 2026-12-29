@@ -17,12 +17,12 @@
 
 import logging
 
-import pistomp.analogVU as AnalogVU
 from pistomp.controller import ControlType
 import common.util as Util
 import pistomp.encoder_controller as EncoderController
 import pistomp.hardware as hardware
 import pistomp.ledstrip as Ledstrip
+from pistomp.inputled import InputLed
 
 import pistomp.lcd320x240 as Lcd
 from uilib.lcd_ili9341 import has_system_splash
@@ -45,13 +45,8 @@ ENC = {1: {'D': 12, 'CLK': 25, 'SW': 16},
        3: {'D': 22, 'CLK': 27, 'SW': None}}
 
 # ADC channels
-#NAV_ADC_CHAN = 0  #  3.0.p1
 NAV_ADC_CHAN = 4  # 3.0.1
 EXPRESSION = 5
-CLIP_L = 6
-CLIP_R = 7
-
-ENC_SW_THRESHOLD = 512  # assumes the value range of the ADC is 0 thru 1023 (10-bit ADC)
 
 
 class Pistomptre(hardware.Hardware):
@@ -82,8 +77,6 @@ class Pistomptre(hardware.Hardware):
         self.init_analog_controls()
 
         self.init_vu()
-
-        #self.reinit(None)  # TODO do we still need this?  Maybe after pb load?  mappings?
 
     def init_lcd(self):
         # RP1's 200 MHz source can't reach 66.67 MHz (odd divisor); 50 is the ceiling.
@@ -141,19 +134,10 @@ class Pistomptre(hardware.Hardware):
         if self.ledstrip is None:
             return
 
-        # input gain setting on audio card is used to bias the VU meter thresholds
-        input_gain = self.handler.audiocard.get_volume_parameter(self.handler.audiocard.CAPTURE_VOLUME)
-        adc_baseline = self.handler.settings.get_setting('analogVU.adc_baseline')
-        if adc_baseline is None:
-            adc_baseline = 512
-        indicator = AnalogVU.AnalogVU(self.spi, CLIP_L, 4, self.ledstrip, 5, input_gain, adc_baseline)
-        self.indicators.append(indicator)
-        indicator = AnalogVU.AnalogVU(self.spi, CLIP_R, 4, self.ledstrip, 4, input_gain, adc_baseline)
-        self.indicators.append(indicator)
+        card = self.handler.audiocard
+        clip_dbfs = card.clip_dbfs(card.get_volume_parameter(card.CAPTURE_VOLUME))
+        self.input_leds = (InputLed(self.ledstrip, 5, clip_dbfs), InputLed(self.ledstrip, 4, clip_dbfs))
 
     def cleanup(self):
         if self.ledstrip is not None:
             self.ledstrip.cleanup()
-
-    def test(self):
-        pass

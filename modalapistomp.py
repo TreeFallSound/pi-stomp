@@ -74,11 +74,6 @@ def main():
         default=["mod"],
         choices=["mod", "emulator_v2", "emulator_v3"],
     )
-    parser.add_argument(
-        "--tuner-source",
-        default=None,
-        help="Audio source for tuner: 'jack' or 'tone:<hz>' (e.g. tone:440). Defaults to 'tone:440' on emulator, 'jack' otherwise.",
-    )
 
     args = parser.parse_args()
 
@@ -122,7 +117,6 @@ def main():
         # TODO discover and use the thru port (seems to be 14:0 on my system)
         # shouldn't need to aconnect, just send msgs directly to the thru port
         port = 0  # TODO get this (the Midi Through port) programmatically
-        # port = sys.argv[1] if len(sys.argv) > 1 else None
         try:
             midiout, port_name = open_midioutput(port)
         except (EOFError, KeyboardInterrupt):
@@ -187,9 +181,6 @@ def main():
     assert handler is not None
 
     handler.maybe_show_welcome()
-
-    if not is_emulator and args.tuner_source:
-        handler.set_tuner_source_spec(args.tuner_source)
 
     logging.info("Entering main loop. Press Control-C to exit.")
     period = 0

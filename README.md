@@ -16,13 +16,6 @@ This project is licensed under `AGPL-3.0-or-later`. See `LICENSE` for the full l
 This repository includes:
 * the pi-Stomp hardware drivers ('pistomp' module)
 * the mod-ala-pi-stomp service ('modalapistomp.py' & 'modalapi' module)
-* setup scripts (deprecated support - see below) for downloading/installing the above along with:
-  * python dependencies
-  * MOD software
-  * sound card drivers
-  * system tweaks
-  * hundreds of LV2 plugins
-  * sample pedalboards
 
 ## Installing
 For full installation instructions, see [this guide](https://treefallsound.github.io/pistomp-manual/building/software-install/)
@@ -30,8 +23,6 @@ For full installation instructions, see [this guide](https://treefallsound.githu
 Those instructions start with a pre-built pi-Stomp image.  The supporting packages are pre-installed. This is the recommended method of installation for most users.
 
 This [pi-gen-pistomp](https://github.com/TreeFallSound/pi-gen-pistomp) repository is used to create the pre-built images. We recommend forking this for creating your own modified images.
-
-The now deprecated method of using the setup scripts in this repository to build from scratch is another option. You can start with a base RPi image and use these [2.x install instructions](https://www.treefallsound.com/wiki/doku.php?id=software_installation_64-bit), but note that the setup scripts have not been updated to work with the newer v3 hardware so you are on your own there. Also keep in mind that there are hundreds of packages used to build the system. Package version incompatibilities are much more likely using this method.
 
 ## Installing a Python package on the device
 
@@ -51,7 +42,10 @@ If you are writing new snapshot tests, or experiencing unexpected snapshot asser
 
 The emulator runs the pi-Stomp UI on macOS or Linux desktop, with no Pi hardware required. In this mode, pedalboards are provided by running [MOD Desktop](https://mod.audio/desktop/) locally as well.
 
-Building the Python dependencies needs `pkg-config` (`pkgconf` on Arch).
+Building needs a C compiler, `make`, `pkg-config` and the JACK headers.
+
+- **macOS:** install [Homebrew](https://brew.sh), which sets up the compiler (you don't need the Xcode app), then run `brew install jack pkgconf`.
+- **Linux:** on Debian and Ubuntu, the packages are `build-essential`, `pkg-config` and `libjack-jackd2-dev`. Other distros have the same under similar names.
 
 Then sync and run:
 

@@ -90,10 +90,6 @@ class MockEncoderMidi(EncoderController):
 class MockFootswitch(footswitch.Footswitch):
     """Footswitch with no GPIO/ADC.  Driven externally via press()."""
 
-    @classmethod
-    def check_longpress_events(cls):
-        pass
-
     def __init__(self, id, midi_CC, midi_channel, refresh_callback):
         # led_pin=None, pixel=None, gpio_input=None, adc_input=None — no GPIO paths taken
         super().__init__(id, None, None, midi_CC, midi_channel, refresh_callback)
@@ -118,9 +114,6 @@ class MockAnalogControl(analogmidicontrol.AnalogMidiControl):
         self.value = 64
 
     def refresh(self):
-        pass
-
-    def initialize(self):
         pass
 
     def set_midi_channel(self, midi_channel):

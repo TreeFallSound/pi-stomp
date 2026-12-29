@@ -1,6 +1,6 @@
 """Audio & MIDI menu — snapshot and behaviour tests.
 
-Covers the new ``AudioMidiPanel`` surface (``docs/audio-midi-menu.md``):
+Covers the new ``AudioMidiPanel`` surface:
 EQ curve + IN/OUT arcs + Clock Source/Metronome rows, the declared-bindings
 tweak model, and the ``syncMode`` echo → Clock Source pill repaint.
 
@@ -11,7 +11,7 @@ To regenerate snapshots after intentional UI changes:
 from __future__ import annotations
 
 from typing import cast
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock, call, patch
 
 import pygame
 
@@ -62,11 +62,6 @@ def audio_midi_system(v3_system: SystemFixture) -> SystemFixture:
     ac.CAPTURE_VOLUME = "Aux"
     ac.MASTER = "Headphone"
     ac.DAC_EQ = "DAC EQ"
-    ac.EQ_1 = "DAC EQ1"
-    ac.EQ_2 = "DAC EQ2"
-    ac.EQ_3 = "DAC EQ3"
-    ac.EQ_4 = "DAC EQ4"
-    ac.EQ_5 = "DAC EQ5"
     # All gains/volumes start at 0 dB.
     ac.get_volume_parameter.return_value = 0.0
     ac.get_sample_rate.return_value = 48000
@@ -179,6 +174,24 @@ class TestAudioMidiPanelBehaviour:
         calls = [c.args for c in ac.set_volume_parameter.call_args_list]
         assert any(c[0] == "DAC EQ1" and c[1] > 0 for c in calls), calls
 
+    def test_tweak2_edits_input_gain_under_open_dialog(self, audio_midi_system: SystemFixture):
+        from pistomp.input.event import EncoderEvent
+        from tests.v3.nav_helpers import nav_click
+
+        handler = audio_midi_system.handler
+        _open_panel(audio_midi_system)
+        nav_step(handler, 1)
+        nav_click(handler)
+        handler.poll_lcd_updates()
+        hw = audio_midi_system.hw
+        enc = next(e for e in hw.encoders if e.id == 2 and e.midi_CC is not None)
+        hw.midiout.send_message.reset_mock()
+        handler.handle(EncoderEvent(controller=enc, rotations=4))
+        handler.poll_lcd_updates()
+        ac = cast(MagicMock, handler.audiocard)
+        assert ac.set_volume_parameter.call_args.args[0] == "Aux"
+        hw.midiout.send_message.assert_not_called()
+
     def test_tweak2_edits_input_gain(self, audio_midi_system: SystemFixture):
         from pistomp.encoder_controller import EncoderController
         from pistomp.input.event import EncoderEvent
@@ -237,8 +250,8 @@ class TestAudioMidiPanelBehaviour:
 
 
 class TestAudioMidiPanelMetronome:
-    """Metronome row: click toggles; while on, Tweak1 trims the level and
-    LONG_CLICK resets it. The level is sent live and stored on dismiss."""
+    """Metronome row: click toggles; LONG_CLICK opens the level dialog
+    (see tests/v2); Tweak1 trims the level. The level is sent live and stored on dismiss."""
 
     @staticmethod
     def _select_metronome(system: SystemFixture) -> AudioMidiPanel:
@@ -252,10 +265,9 @@ class TestAudioMidiPanelMetronome:
         return panel
 
     @pytest.fixture
-    def client(self, audio_midi_system: SystemFixture) -> MagicMock:
-        client = MagicMock()
-        audio_midi_system.handler.metronome._client = client  # type: ignore[attr-defined]
-        return client
+    def client(self, audio_midi_system: SystemFixture):
+        with patch("pistomp.metronome.service.MetronomeClient") as client_class:
+            yield client_class.return_value
 
     def test_tweak1_trims_level_when_on(self, audio_midi_system: SystemFixture, client: MagicMock, snapshot):
         from tests.v3.nav_helpers import nav_click
@@ -270,24 +282,11 @@ class TestAudioMidiPanelMetronome:
         client.set_level.assert_called_with(-4.0)
         snapshot("metronome_level")
 
-    def test_tweak1_inert_when_off(self, audio_midi_system: SystemFixture, client: MagicMock):
-        handler = audio_midi_system.handler
+    def test_tweak1_trims_level_when_off(self, audio_midi_system: SystemFixture, client: MagicMock):
         self._select_metronome(audio_midi_system)
-        assert not handler.metronome.enabled
         _tweak(audio_midi_system, id=1, rotations=-4)
-        assert handler.metronome.level_db == 0.0
-        client.set_level.assert_not_called()
-
-    def test_long_click_resets_level(self, audio_midi_system: SystemFixture, client: MagicMock):
-        from tests.v3.nav_helpers import nav_click
-
-        handler = audio_midi_system.handler
-        self._select_metronome(audio_midi_system)
-        nav_click(handler)
-        _tweak(audio_midi_system, id=1, rotations=-4)
-        nav_click(handler, long=True)
-        handler.poll_lcd_updates()
-        assert handler.metronome.level_db == 0.0
+        assert not audio_midi_system.handler.metronome.enabled
+        assert audio_midi_system.handler.metronome.level_db == -4.0
 
     @pytest.mark.parametrize("stored, expected", [(5.0, 0.0), (-99.0, -30.0)])
     def test_stored_level_clamped_on_load(self, stored: float, expected: float):
@@ -321,7 +320,6 @@ class TestAudioMidiPanelNoEqHardware:
         handler = audio_midi_system.handler
         ac = cast(MagicMock, handler.audiocard)
         ac.DAC_EQ = None
-        ac.EQ_1 = ac.EQ_2 = ac.EQ_3 = ac.EQ_4 = ac.EQ_5 = None
         handler.eq_status = True  # stale bit; the panel must still grey the EQ
         return audio_midi_system
 

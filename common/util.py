@@ -22,15 +22,6 @@ from typing import Any
 TEARDOWN_JOIN_S = 0.25
 
 
-def LILV_FOREACH(collection, func):
-    itr = collection.begin()
-    while itr:
-        yield func(collection.get(itr))
-        itr.next()
-        if itr.is_end():
-            break
-
-
 def DICT_GET(d, key) -> Any:
     if key in d:
         return d[key]

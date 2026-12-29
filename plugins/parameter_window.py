@@ -67,7 +67,6 @@ from uilib.widget import Widget
 # ── layout constants ──────────────────────────────────────────────────────────
 
 _ARC_RADIUS = 28
-_MAX_H = 189
 _MAX_PINNED = 4
 # Below this the Back/Bypass/Reset labels start to clip; a window with fewer than
 # _MAX_PINNED rings narrows to its ring row but never past this floor.
@@ -77,6 +76,7 @@ _MIN_ROW_WINDOW_W = 256
 _BADGE_TWEAK1 = BadgeGlyph("1")
 
 _ROW_H = 24
+_MAX_ROWS_BELOW_DIALS = 3  # rows visible under one row of dials before the window scrolls
 _NAME_MARGIN = 4
 _NAME_BADGE_GAP = 2  # between the left-column badge and the name text
 _RIGHT_MARGIN = 4
@@ -245,6 +245,15 @@ class _ListRow(Widget):
         self._font = font
         self._value_font = value_font
         self._bypassed: bool = False
+        param = self._param()
+        self._value = param.value if param is not None else None
+
+    def sync(self) -> None:
+        param = self._param()
+        value = param.value if param is not None else None
+        if value != self._value:
+            self._value = value
+            self.refresh()
 
     def set_badge_char(self, badge_char: str | None) -> None:
         if badge_char == self._badge_char:
@@ -314,7 +323,7 @@ class _ListRow(Widget):
         if new_val == param.value:
             return False
         self._owner.set_param(self.symbol, new_val)
-        self.refresh()
+        self.sync()
         return True
 
     def _draw_erase(self, ctx) -> None:
@@ -329,11 +338,11 @@ class _ListRow(Widget):
         param = self._param()
 
         # Right block: bar+value for level params, a picked label for enum/toggle.
-        if param is not None and param.value is not None:
+        if param is not None and self._value is not None:
             if self._is_discrete(param):
-                self._draw_label(ctx, param, float(param.value), shade)
+                self._draw_label(ctx, param, float(self._value), shade)
             else:
-                self._draw_bar(ctx, param, float(param.value), shade)
+                self._draw_bar(ctx, param, float(self._value), shade)
 
         # Left column: the name, then its badge (nudged 1px low) just to its right.
         right_start = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
@@ -420,10 +429,23 @@ class _FileRow(Widget):
         self._pending: UserFile | None = None
         self._pending_since = 0.0
         self._snapshot = owner.handler.current.preset_index
+        self._path = self._loaded_path()
+        self._bypassed = owner.plugin.is_bypassed()
         super().__init__(box=box, parent=parent, action=lambda *_: self._browse())
 
     def _loaded_path(self) -> str:
         return self._owner.plugin.file_paths.get(self.prop.uri, "")
+
+    def sync(self) -> None:
+        path = self._loaded_path()
+        if path != self._path:
+            self._path = path
+            self.refresh()
+
+    def set_bypassed(self, bypassed: bool) -> None:
+        if bypassed != self._bypassed:
+            self._bypassed = bypassed
+            self.refresh()
 
     def _browse(self) -> None:
         self.load_pending()
@@ -472,6 +494,7 @@ class _FileRow(Widget):
             return
         if not same_file(file.path, self._loaded_path()):
             self._owner.handler.load_plugin_file(self._owner.plugin, self.prop.uri, file.path)
+        self._path = self._loaded_path()
         self.refresh()
 
     def abandon_pending(self) -> None:
@@ -484,7 +507,7 @@ class _FileRow(Widget):
         ctx.draw_rectangle(ctx.bounds, fill=self.bkgnd_color)
 
     def _draw(self, ctx) -> None:
-        shade = INACTIVE_SHADE if self._owner.plugin.is_bypassed() else 1.0
+        shade = INACTIVE_SHADE if self._bypassed else 1.0
         label_w, label_h = get_text_size(self.prop.label, self._font)
         ctx.draw_text(
             (_NAME_MARGIN, (ctx.height - label_h) // 2),
@@ -495,7 +518,7 @@ class _FileRow(Widget):
         if self._pending is not None:
             name, color = self._pending.name, PENDING_COLOR
         else:
-            name, color = os.path.splitext(os.path.basename(self._loaded_path()))[0] or "None", READOUT_COLOR
+            name, color = os.path.splitext(os.path.basename(self._path))[0] or "None", READOUT_COLOR
         room = ctx.width - _NAME_MARGIN - label_w - _FILE_NAME_GAP - _RIGHT_MARGIN
         name = truncate_middle(name, self._value_font, room)
         name_w, _ = get_text_size(name, self._value_font)
@@ -655,7 +678,9 @@ class ParameterWindow(PluginWindow[None]):
         ring_wh, row_h = _slot_box_size()
         list_params = self._list_params()
         list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
-        content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + BTN_H + 2 * BTN_GAP
+        footer_h = BTN_H + 2 * BTN_GAP
+        content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + footer_h
+        max_h = row_h + _MAX_ROWS_BELOW_DIALS * _ROW_H + footer_h
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
@@ -674,21 +699,19 @@ class ParameterWindow(PluginWindow[None]):
                 PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn, s.allow_enum)
                 for s in self.slots
             ]
-        return (w, min(_MAX_H, content_h))
+        return (w, min(max_h, content_h))
 
     def snapshot_state(self) -> None:
         return None
 
     def apply_state(self, state: None) -> None:
-        for w in self._slot_widgets:
+        for w in (*self._slot_widgets, *self._list_rows, *self._file_rows):
             w.sync()
-        for w in self._list_rows:
-            w.refresh()
-        for w in self._file_rows:
-            w.refresh()
         if self._file_rows:
             # A plugin can be named after the file it has loaded.
-            self._dialog_decorator().title.set_text(self._title_text())
+            title, text = self._dialog_decorator().title, self._title_text()
+            if title.text != text:
+                title.set_text(text)
 
     def _list_params(self) -> list[tuple[Symbol, Parameter]]:
         """Params not pinned, in LV2 port-index order, excluding :bypass and
@@ -800,7 +823,8 @@ class ParameterWindow(PluginWindow[None]):
         self._on_dismiss()
 
     def tick(self) -> None:
-        super().tick()
+        with self._batch():
+            super().tick()
         for row in self._file_rows:
             row.tick()
 
@@ -855,9 +879,5 @@ class ParameterWindow(PluginWindow[None]):
     def _refresh_bypass_style(self) -> None:
         super()._refresh_bypass_style()
         bypassed = self.plugin.is_bypassed()
-        for w in self._slot_widgets:
+        for w in (*self._slot_widgets, *self._list_rows, *self._file_rows):
             w.set_bypassed(bypassed)
-        for w in self._list_rows:
-            w.set_bypassed(bypassed)
-        for w in self._file_rows:
-            w.refresh()

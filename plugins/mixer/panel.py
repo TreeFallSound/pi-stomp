@@ -44,6 +44,7 @@ from common.parameter import Symbol
 from modalapi.plugin import Plugin
 from plugins.fullscreen import FullscreenPluginPanel
 from plugins.layouts.arc_knob import ArcKnobWidget
+from plugins.layouts.readout_bar import ReadoutBar
 from uilib.box import Box
 from uilib.config import Config
 from uilib.glyphs.badge import BadgeGlyph
@@ -416,55 +417,6 @@ class MasterAltArcKnob(ArcKnobWidget):
         return self.symbol
 
 
-# A readout fragment: literal text, or a badge glyph rendered inline.
-Segment = str | BadgeGlyph
-_SEG_GAP = 4
-
-
-class MixerReadout(Widget):
-    """Selection readout with inline encoder badges. Renders a left-aligned run
-    and a right-aligned run, each a sequence of text and badge glyphs — so a
-    selected fader shows '(1) Gain …' at the left and '(2) Pan …' at the right
-    in one bar."""
-
-    def __init__(self, *, box: Box, font, **kwargs) -> None:
-        kwargs.setdefault("bkgnd_color", BG_BLACK)
-        super().__init__(box=box, **kwargs)
-        self._font = font
-        self._left: tuple[Segment, ...] = ()
-        self._right: tuple[Segment, ...] = ()
-
-    def set_content(self, left: tuple[Segment, ...], right: tuple[Segment, ...] = ()) -> None:
-        if left == self._left and right == self._right:
-            return
-        self._left, self._right = left, right
-        self.refresh()
-
-    def _run_width(self, run: tuple[Segment, ...]) -> int:
-        w = 0
-        for i, seg in enumerate(run):
-            w += _SEG_GAP if i else 0
-            w += get_text_size(seg, self._font)[0] if isinstance(seg, str) else seg.width
-        return w
-
-    def _draw_run(self, ctx, run: tuple[Segment, ...], x: int) -> None:
-        for i, seg in enumerate(run):
-            x += _SEG_GAP if i else 0
-            if isinstance(seg, str):
-                tw, th = get_text_size(seg, self._font)
-                ctx.draw_text((x, (ctx.height - th) // 2), seg, fill=READOUT_COLOR, font=self._font)
-                x += tw
-            else:
-                ctx.paste(seg.render(), (x, (ctx.height - seg.height) // 2))
-                x += seg.width
-
-    def _draw(self, ctx) -> None:
-        if self._left:
-            self._draw_run(ctx, self._left, 6)
-        if self._right:
-            self._draw_run(ctx, self._right, ctx.width - 6 - self._run_width(self._right))
-
-
 # ── MixerPanel ─────────────────────────────────────────────────────────────────
 
 
@@ -481,7 +433,7 @@ class MixerPanel(FullscreenPluginPanel[MixerState]):
         self._pan_bars: list[ColumnPanBar] = []
         self._master_arc: Optional[MasterAltArcKnob] = None
         self._alt_arc: Optional[MasterAltArcKnob] = None
-        self._readout: Optional[MixerReadout] = None
+        self._readout: Optional[ReadoutBar] = None
         super().__init__(**kwargs)
 
     # ── PluginPanel contract ─────────────────────────────────────────────────
@@ -522,7 +474,7 @@ class MixerPanel(FullscreenPluginPanel[MixerState]):
         self._tiny_font = cfg.get_font("tiny")
         self._ch_font = cfg.get_font("arc_label")  # match the arc rings' MASTER/ALT label
 
-        self._readout = MixerReadout(
+        self._readout = ReadoutBar(
             box=Box.xywh(0, 0, _W, READOUT_H),
             font=cfg.get_font("default"),
             parent=self,
