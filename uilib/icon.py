@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from uilib.box import Box
 from uilib.glyphs import ExpressionPedalGlyph, KnobGlyph
-from uilib.glyphs.tint import tint_mask
+from uilib.glyphs.tint import tint_icon
 from uilib.text import TextWidget
 
 if TYPE_CHECKING:
@@ -95,7 +95,7 @@ class Icon(TextWidget):
             ox, oy = ctx._f().topleft
             # Vertically center the square glyph in the widget height.
             gy = loc[1] + (ctx.height - mask.get_height()) // 2
-            ctx.surface.blit(tint_mask(mask, self.fgnd_color), (loc[0] + ox, gy + oy))
+            ctx.surface.blit(tint_icon(mask, self.fgnd_color), (loc[0] + ox, gy + oy))
 
         text_x = loc[0] + self.height + h_margin
         text_y = loc[1]

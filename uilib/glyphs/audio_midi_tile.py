@@ -51,7 +51,6 @@ from typing import Literal
 import numpy as np
 import pygame
 
-from uilib.coverage import coverage_to_alpha
 
 State = Literal["nominal", "muted", "rolling", "metronome"]
 
@@ -78,8 +77,7 @@ _PLAY_VERTICES: tuple[tuple[float, float], tuple[float, float], tuple[float, flo
     (15.5, 6.0),
     (8.5, 11.5),
 )
-_PLAY_INSET_PX = 0.17
-_PLAY_OUTLINE_PX = 1.67  # black eraser dilation, matching circle handle's outline band
+_PLAY_OUTLINE_PX = 1.5  # black eraser dilation, matching circle handle's outline band
 
 # Metronome body — isosceles trapezoid rendered as a plain filled polygon
 # (no AA outline; dilated edge-to-edge to compensate).  The body occupies
@@ -184,8 +182,8 @@ def _polygon_masks(
         signed_dist = (p - a) @ normal  # (h, w)
         signed = np.minimum(signed, signed_dist)
 
-    cov_inner = np.clip(signed - _PLAY_INSET_PX + 0.5, 0.0, 1.0)
-    cov_outer = np.clip(signed + _PLAY_OUTLINE_PX + 0.5, 0.0, 1.0)
+    cov_inner = np.clip(signed + 0.5, 0.0, 1.0)
+    cov_outer = np.clip((signed + _PLAY_OUTLINE_PX) + 0.5, 0.0, 1.0)
     band = np.clip(cov_outer - cov_inner, 0.0, 1.0)
     return cov_inner, band, paste_x, paste_y
 
@@ -207,7 +205,7 @@ def _draw_play_triangle(surf: pygame.Surface, color: tuple[int, int, int]) -> No
         pa = pygame.surfarray.pixels_alpha(tmp)
         pa[:] = alpha.T
         del pa
-        surf.blit(coverage_to_alpha(tmp), (ox, oy))
+        surf.blit(tmp, (ox, oy))
 
     _paste(cov_inner, color)  # white fill over bars
     _paste(band, _ERASER_COLOR)  # 1.5px black rim over fill's edge
@@ -235,7 +233,7 @@ def _draw_metronome(surf: pygame.Surface, body_color: tuple[int, int, int]) -> N
         pa = pygame.surfarray.pixels_alpha(tmp)
         pa[:] = alpha.T
         del pa
-        surf.blit(coverage_to_alpha(tmp), (ox, oy))
+        surf.blit(tmp, (ox, oy))
 
     _paste(cov_inner, _TRIANGLE_FILL_WHITE)  # white arm fill over body
     _paste(band, _ERASER_COLOR)              # 1.5px black rim

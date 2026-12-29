@@ -120,6 +120,12 @@ def get_text_size(text_string, font, size=0):
     return (_right_edge(extent) - math.floor(min(0.0, extent.left)), line_height + max(0, -extent.bottom))
 
 
+def centred_x(text: str, font, room: float) -> int:
+    """Where to start ``text`` so its ink sits in the middle of ``room`` px. Never negative."""
+    extent = text_extent(text, font)
+    return max(0, math.ceil((room - extent.left - extent.right - 1) / 2))
+
+
 # ── common UI utilities ─────────────────────────────────────────────────────
 
 INACTIVE_SHADE = 0.45

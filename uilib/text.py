@@ -29,7 +29,7 @@ from uilib.text_raster import draw_run
 from uilib.box import Box
 from uilib.widget import Widget
 from uilib.panel import RoundedPanel
-from uilib.misc import InputEvent, TextHAlign, get_text_size, trace
+from uilib.misc import InputEvent, TextHAlign, centred_x, get_text_size, trace
 
 if TYPE_CHECKING:
     from common.parameter import Parameter
@@ -356,7 +356,7 @@ class TextWidget(Widget):
         elif self.text_halign == TextHAlign.RIGHT:
             hoffset = hroom - tw
         else:
-            hoffset = int((hroom - tw) / 2)
+            hoffset = centred_x(line, self.font, hroom)
         text_x = h_margin + hoffset
         bx = text_x - self.badge_gap - self._badge.width
         by = (ctx.height - self._badge.height) // 2
@@ -373,7 +373,7 @@ class TextWidget(Widget):
             return
 
         # Build cache key from all parameters that affect rendered output.
-        cache_key = (self.text, self.fgnd_color, self.bkgnd_color, id(self.font), hroom, vroom, self.text_halign)
+        cache_key = (self.text, self.fgnd_color, id(self.font), hroom, vroom, self.text_halign)
         if self._text_cache is not None and self._text_cache_key == cache_key:
             assert self._text_cache is not None
             ctx.paste(self._text_cache, (h_margin, v_margin))
@@ -408,7 +408,7 @@ class TextWidget(Widget):
             elif self.text_halign == TextHAlign.RIGHT:
                 hoffset = hroom - tw
             else:
-                hoffset = int((hroom - tw) / 2)
+                hoffset = centred_x(line, self.font, hroom)
             self._render_line_to(surf, (hoffset, y), line, self.fgnd_color)
             y += line_h
             if y >= vroom:
@@ -715,7 +715,7 @@ class ScrollingText(TextWidget):
             elif self.text_halign == TextHAlign.RIGHT:
                 hoffset = hroom - tw
             else:
-                hoffset = int((hroom - tw) / 2)
+                hoffset = centred_x(self.text, self.font, hroom)
             src_rect = pygame.Rect(0, 0, min(tw, hroom), th)
             ctx.surface.blit(self.cached_text_image, (h_margin + hoffset + ox, v_margin + oy), src_rect)
         else:
