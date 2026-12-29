@@ -293,7 +293,8 @@ class GraphWidget(Widget):
         old_colors = self._smear_colors
         if (old_colors is None) != (smear_colors is None):
             return 0, GRAPH_W
-        changed = np.abs(self._curve_y - curve_y) > 0.1
+        # Mixing in squares, a line edge that moves 0.02 px over black changes by up to 31/255.
+        changed = np.abs(self._curve_y - curve_y) > 0.02
         changed |= np.abs(self._smear_intensity - smear_intensity) > 1.0 / 255.0
         if old_colors is not None and smear_colors is not None:
             changed |= np.any(np.abs(old_colors - smear_colors) > 2.0, axis=1)
