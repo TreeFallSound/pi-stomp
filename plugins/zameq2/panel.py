@@ -19,10 +19,13 @@
 
 from __future__ import annotations
 
+from common.parameter import Symbol
 from plugins.eq.parametric import ParametricEqPanel
 from plugins.zameq2.band_spec import BAND_SPECS
 
 
 class ZamEQ2Panel(ParametricEqPanel):
+    gain_sym = Symbol("master")
+
     def build_band_specs(self):
         return BAND_SPECS
