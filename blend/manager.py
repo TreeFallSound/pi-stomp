@@ -36,7 +36,6 @@ from blend.types import (
 )
 from modalapi.parameter import Type as ParameterType
 from modalapi.pedalboard_monitor import FileChangeMonitor
-from pistomp.input.event import ControllerEvent
 
 if TYPE_CHECKING:
     from modalapi.modhandler import Modhandler
@@ -182,16 +181,6 @@ class BlendMode:
         if was_active:
             self.activate()
         logging.info("Blend mode re-prepared successfully")
-
-    def intercept(self, event: ControllerEvent) -> bool:
-        """Check if this event comes from the blend input and run interpolation.
-
-        Returns True if the event's controller matches the blend input
-        and interpolation ran. False lets normal dispatch proceed.
-        """
-        if self.input_controller is None:
-            return False
-        return self.input_controller.handle_event(event)
 
     # ----------------------------------------------------------------- helpers
 

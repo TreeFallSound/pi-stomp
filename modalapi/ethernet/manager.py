@@ -15,37 +15,53 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+"""Ethernet (wired) status: a read-only view of the pi's JackBridge slave.
+
+The Mac drives the bridge lifecycle. Starting it from here as well leaves two
+netadapters contending for one stream.
+"""
+
 import logging
 import os
 import subprocess
 import threading
-import time
+from dataclasses import dataclass
 from functools import cached_property
 from typing import Optional
 
 from common.util import TEARDOWN_JOIN_S
 from pistomp.alsa_pcm import read_hw_params
 
-# Contract with the JackBridge service: truncate-on-start, atomic-rewrite of a
-# bounded list (entries older than 15 min are dropped on each append). The UI
-# just reads the whole file each poll.
+# From pistomp-companion, packaged by pi-gen-pistomp's `jackbridge` deb.
+STATUS_BIN = "/usr/local/libexec/jackbridge/jackbridge-pi-status"
 SERVICE = "pi-stomp-jackbridge.service"
-XRUN_FILE = "/tmp/pi-stomp-jackbridge.xruns"
 POLL_INTERVAL_S = 2.0
 
 
+def _int(s: Optional[str]) -> int:
+    """Parse an int from status output. Return 0 for None, empty, or bad text."""
+    if not s:
+        return 0
+    try:
+        return int(s)
+    except ValueError:
+        return 0
+
+
+@dataclass(frozen=True)
+class LinkStatus:
+    netadapters: int
+    ports_wired: int
+    route: str
+    resyncing: bool
+    restarts: int
+    xruns: tuple[int, int, int]
+
+
 class EthernetManager:
-    """Polls Ethernet carrier + JackBridge state on a background thread.
+    """Poll the Ethernet carrier and the JackBridge status on a background thread.
 
-    Mirrors the WifiManager pattern: all blocking I/O (sysfs, systemctl,
-    `ip`, `jack_*`, xrun file) runs on the poll thread and is cached under
-    a lock; the UI thread only reads cached values. `_changed` is flipped
-    when carrier/service-active flip so the handler's main poll loop can
-    notify the UI; field-only changes (IP, sample rate, xruns) are picked
-    up by the menu's periodic tick re-render without setting `_changed`.
-
-    Writes (start/stop service) are fire-and-forget via subprocess.Popen
-    so the UI thread never blocks on systemctl.
+    `_changed` is set when the carrier or service state flips.
     """
 
     @cached_property
@@ -65,18 +81,21 @@ class EthernetManager:
     def __init__(self) -> None:
         self.carrier_up: bool = False
         self.service_active: bool = False
+        self._link: Optional[LinkStatus] = None
+        self._watching: bool = False
         self._ipv4: Optional[str] = None
         self._sample_rate: Optional[int] = None
         self._period: Optional[int] = None
-        self._xruns: tuple[int, int, int] = (0, 0, 0)
         self._changed: bool = False
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True, name="ethernet-mgr")
         self._thread.start()
 
     def shutdown(self) -> None:
         self._stop.set()
+        self._wake.set()
         self._thread.join(timeout=TEARDOWN_JOIN_S)
 
     # ----- background polling -----
@@ -84,32 +103,46 @@ class EthernetManager:
     def _run(self) -> None:
         # Prime state immediately so the first UI tick sees real values.
         self._refresh()
-        while not self._stop.wait(POLL_INTERVAL_S):
-            self._refresh()
+        while not self._stop.is_set():
+            self._wake.wait(POLL_INTERVAL_S)
+            self._wake.clear()
+            if not self._stop.is_set():
+                self._refresh()
+
+    def watch_link(self, on: bool) -> None:
+        """Read the link status only while someone is looking: the helper opens a JACK client."""
+        with self._lock:
+            if on == self._watching:
+                return
+            self._watching = on
+            self._link = None
+        if on:
+            self._wake.set()
 
     def _refresh(self) -> None:
         carrier = self._probe_carrier()
-        active = self._probe_service_active() if carrier else False
+        active = carrier and self._probe_service_active()
+        link = self._probe_link() if active and self._watching else None
         ipv4 = self._probe_ipv4() if carrier else None
+
         if active:
-            # One /proc read for both — jack_samplerate/jack_bufsize each fork
-            # and join the RT graph to learn what hw_params already states.
+            # One /proc read. jack_samplerate and jack_bufsize each fork and
+            # join the RT graph to read what hw_params already holds.
             params = read_hw_params()
             sample_rate = int(params["rate"]) if "rate" in params else None
             period = int(params["period_size"]) if "period_size" in params else None
-            xruns = self._probe_xrun_buckets()
         else:
             sample_rate = period = None
-            xruns = (0, 0, 0)
+
         with self._lock:
             if carrier != self.carrier_up or active != self.service_active:
                 self._changed = True
             self.carrier_up = carrier
             self.service_active = active
+            self._link = link if self._watching else None
             self._ipv4 = ipv4
             self._sample_rate = sample_rate
             self._period = period
-            self._xruns = xruns
 
     def drain_changed(self) -> bool:
         with self._lock:
@@ -127,10 +160,48 @@ class EthernetManager:
     @staticmethod
     def _probe_service_active() -> bool:
         try:
-            return subprocess.call(["systemctl", "is-active", "--quiet", SERVICE]) == 0
+            return subprocess.call(["systemctl", "is-active", "--quiet", SERVICE], timeout=3) == 0
         except Exception as e:
             logging.warning("systemctl is-active failed for %s: %s", SERVICE, e)
             return False
+
+    def _probe_link(self) -> Optional[LinkStatus]:
+        status = self._read_pi_status()
+        if not status:
+            return None
+        return LinkStatus(
+            netadapters=_int(status.get("netadapters")),
+            ports_wired=_int(status.get("ports_wired")),
+            route=status.get("route", ""),
+            resyncing=status.get("link") == "resyncing",
+            restarts=_int(status.get("net_restarts")),
+            xruns=(_int(status.get("xruns_1m")), _int(status.get("xruns_5m")), _int(status.get("xruns_15m"))),
+        )
+
+    @staticmethod
+    def _read_pi_status() -> dict[str, str]:
+        """Run jackbridge-pi-status and parse its key=value lines.
+
+        The helper only reads and always exits 0. Any error gives an empty
+        dict.
+        """
+        try:
+            out = subprocess.check_output(
+                [STATUS_BIN],
+                text=True,
+                timeout=3,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception as e:
+            logging.debug("jackbridge-pi-status failed: %s", e)
+            return {}
+
+        status: dict[str, str] = {}
+        for line in out.splitlines():
+            key, sep, val = line.partition("=")
+            if sep:
+                status[key] = val
+        return status
 
     def _probe_ipv4(self) -> Optional[str]:
         try:
@@ -146,38 +217,7 @@ class EthernetManager:
                     return parts[i + 1]
         return None
 
-    @staticmethod
-    def _probe_xrun_buckets() -> tuple[int, int, int]:
-        # File format (produced by jackbridge-xrun-watcher): up to 15 lines,
-        # oldest first, "<epoch_sec_of_minute> <count>". Each bucket covers
-        # [ts, ts+60); include it if its END (ts+60) is within the window so a
-        # freshly-rolled bucket counts for the 1-min query.
-        try:
-            with open(XRUN_FILE) as f:
-                lines = f.read().splitlines()
-        except OSError:
-            return (0, 0, 0)
-        now = time.time()
-        b1 = b5 = b15 = 0
-        for line in lines:
-            parts = line.split()
-            if len(parts) != 2:
-                continue
-            try:
-                ts = float(parts[0])
-                count = int(parts[1])
-            except ValueError:
-                continue
-            dt = now - (ts + 60)
-            if dt < 60:
-                b1 += count
-            if dt < 300:
-                b5 += count
-            if dt < 900:
-                b15 += count
-        return b1, b5, b15
-
-    # ----- UI-thread reads (return cached values, no I/O) -----
+    # ----- UI-thread reads (cached values; no I/O) -----
 
     def read_ipv4(self) -> Optional[str]:
         with self._lock:
@@ -187,25 +227,7 @@ class EthernetManager:
         with self._lock:
             return self._sample_rate, self._period
 
-    def read_xrun_buckets(self) -> tuple[int, int, int]:
+    def read_link(self) -> Optional[LinkStatus]:
+        """None until the first reading after watch_link(True)."""
         with self._lock:
-            return self._xruns
-
-    # ----- service control (non-blocking; bg poll picks up the state flip) -----
-
-    def start_service(self) -> None:
-        self._spawn_systemctl("start")
-
-    def stop_service(self) -> None:
-        self._spawn_systemctl("stop")
-
-    @staticmethod
-    def _spawn_systemctl(verb: str) -> None:
-        try:
-            subprocess.Popen(
-                ["sudo", "systemctl", verb, SERVICE],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception as e:
-            logging.warning("systemctl %s %s failed to spawn: %s", verb, SERVICE, e)
+            return self._link

@@ -17,16 +17,70 @@
 
 from __future__ import annotations
 
-from plugins.compressor_base import CompressorPanel, CompressorSpec
 from common.parameter import Symbol
+from plugins.compressor_base import CompressorPanel
+from plugins.layouts.compressor_spec import (
+    CompressorSpec,
+    calf_mono_knee_format,
+    calf_stereo_link_format,
+    linear_db_format,
+    ms_format,
+    ratio_format,
+)
+from plugins.layouts.compressor_laws import CalfCompressorLaw, CalfMonoCompressorLaw
+
+_THR = Symbol("threshold")
+_RAT = Symbol("ratio")
+_MAK = Symbol("makeup")
+_KN = Symbol("knee")
+_ATT = Symbol("attack")
+_REL = Symbol("release")
+_MIX = Symbol("mix")
 
 
 class CalfMonoCompressorPanel(CompressorPanel):
     SPEC = CompressorSpec(
-        thr_sym=Symbol("threshold"),
-        rat_sym=Symbol("ratio"),
-        mak_sym=Symbol("makeup"),
-        kn_sym=Symbol("knee"),
+        thr_sym=_THR,
+        rat_sym=_RAT,
+        mak_sym=_MAK,
+        kn_sym=_KN,
+        att_sym=_ATT,
+        rel_sym=_REL,
+        law=CalfMonoCompressorLaw(_THR, _RAT, _MAK, _KN, _MIX),
         in_audio_sym="in_l",
         out_audio_sym="out_l",
+        extras=(_MIX,),
+        formatters=(
+            (_THR, linear_db_format()),
+            (_RAT, ratio_format()),
+            (_MAK, linear_db_format(plus_strip=True)),
+            (_KN, calf_mono_knee_format()),
+            (_ATT, ms_format()),
+            (_REL, ms_format()),
+        ),
+    )
+
+
+class CalfCompressorPanel(CompressorPanel):
+    SPEC = CompressorSpec(
+        thr_sym=_THR,
+        rat_sym=_RAT,
+        mak_sym=_MAK,
+        kn_sym=_KN,
+        att_sym=_ATT,
+        rel_sym=_REL,
+        law=CalfCompressorLaw(_THR, _RAT, _MAK, _KN, _MIX),
+        # Stereo variant; the meter taps the left channel only.
+        in_audio_sym="in_l",
+        out_audio_sym="out_l",
+        extras=(Symbol("detection"), Symbol("stereo_link"), _MIX),
+        formatters=(
+            (_THR, linear_db_format()),
+            (_RAT, ratio_format()),
+            (_MAK, linear_db_format(plus_strip=True)),
+            (_KN, linear_db_format()),
+            (_ATT, ms_format()),
+            (_REL, ms_format()),
+            (Symbol("stereo_link"), calf_stereo_link_format()),
+        ),
     )

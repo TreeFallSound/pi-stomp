@@ -28,13 +28,11 @@ from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.ethernet_cable import EthernetCableGlyph
 from uilib.glyphs.expression_pedal import ExpressionPedalGlyph
-from uilib.glyphs.keycap_corner import KeycapCornerGlyph
 from uilib.glyphs.knob import KnobGlyph
 from uilib.glyphs.outline import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.pill import PillGlyph
 from uilib.glyphs.rounded_rect import RoundedRectGlyph, render_rounded_mask
 from uilib.glyphs.signal_bars import SignalBarsGlyph
-from uilib.glyphs.spinner import SpinnerGlyph
 
 __all__ = [
     "DEFAULT_COLOR",
@@ -45,14 +43,12 @@ __all__ = [
     "CircleGlyph",
     "EthernetCableGlyph",
     "ExpressionPedalGlyph",
-    "KeycapCornerGlyph",
     "KnobGlyph",
     "PillGlyph",
     "RectBorder",
     "RingGlyph",
     "RoundedRectGlyph",
     "SignalBarsGlyph",
-    "SpinnerGlyph",
     "render_rounded_fill",
     "render_rounded_mask",
     "render_rounded_outline",

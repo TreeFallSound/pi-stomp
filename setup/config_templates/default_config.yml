@@ -8,7 +8,7 @@
 
 ---
 hardware:
-  # Hardware version (1.0 for original pi-Stomp, 2.0 for pi-Stomp Core, 3.0 for Tre)
+  # Hardware version (2.0 for pi-Stomp Core, 3.0 for Tre)
   version: 3.0
 
   # midi:

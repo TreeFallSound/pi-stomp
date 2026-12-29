@@ -88,10 +88,6 @@ class BluetoothManager:
         bluetoothd runs, which is what lets the menu offer to turn it on."""
         return self._has_adapter
 
-    @property
-    def capable(self) -> bool:
-        return self._capable
-
     def status(self) -> BtStatus:
         devices = self.client.snapshot() if self.client.available else []
         return BtStatus(

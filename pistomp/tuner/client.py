@@ -15,66 +15,50 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""TunerClient: spawns pistomp.tuner subprocess, reads pitch data from shared memory."""
+"""TunerClient: runs the tuner in C and reads its pitch from shared memory."""
 
 from __future__ import annotations
 
 import ctypes
-import math
+import logging
 
+from pistomp.native import program
 from pistomp.process_client import AudioProcessClient
-from pistomp.tuner.engine import TunerReading
-
-_NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-_A4_HZ = 440.0
-_A4_MIDI = 69
+from pistomp.tuner.reading import TunerReading
 
 
-class _TunerFrame(ctypes.Structure):
+class TunerFrame(ctypes.Structure):
+    """tuner_frame.h must agree on this layout. ``seq`` is odd during a write."""
+
     _fields_ = [
         ("seq", ctypes.c_uint32),
-        ("valid", ctypes.c_uint32),
-        ("midi_note", ctypes.c_uint32),
-        ("_pad", ctypes.c_uint32),
-        ("cents", ctypes.c_float),
-        ("freq_hz", ctypes.c_float),
+        ("hz", ctypes.c_float),
         ("ts", ctypes.c_double),
     ]
 
 
 class TunerClient(AudioProcessClient):
-    """Subprocess-backed tuner. get_reading() mirrors TunerEngine.get_reading()."""
+    _frame_type = TunerFrame
 
-    _module = "pistomp.tuner"
-    _frame_type = _TunerFrame
+    def _command(self) -> list[str]:
+        return [program("tuner")]
 
-    def start(self, capture_port: str, source_spec: str = "jack") -> None:
-        self._spawn(capture_port, source_spec)
+    def start(self, capture_port: str) -> None:
+        try:
+            self._spawn(capture_port)
+        except OSError as e:
+            logging.error("tuner: failed to start, so it will show no signal: %s", e)
 
     def stop(self) -> None:
         self._terminate()
 
     def get_reading(self) -> TunerReading | None:
         frame = self._frame
-        if not isinstance(frame, _TunerFrame):
+        if not isinstance(frame, TunerFrame):
             return None
-        # Seqlock: retry if writer is mid-update (odd seq) or seq changed under us.
-        # On ARM64 a torn read means one garbage frame on the display — acceptable.
         for _ in range(8):
-            s1 = frame.seq
-            if s1 & 1:
-                continue
-            if not frame.valid:
-                if frame.seq == s1:
-                    return None
-                continue
-            midi_note = frame.midi_note
-            cents = frame.cents
-            freq_hz = frame.freq_hz
-            ts = frame.ts
-            if frame.seq != s1:
-                continue
-            note = _NOTE_NAMES[midi_note % 12] + str((midi_note // 12) - 1)
-            ideal_hz = _A4_HZ * math.pow(2.0, (midi_note - _A4_MIDI) / 12.0)
-            return TunerReading(note=note, cents=cents, freq_hz=freq_hz, ideal_hz=ideal_hz, ts=ts, midi_note=midi_note)
+            seq = frame.seq
+            hz, ts = frame.hz, frame.ts
+            if seq % 2 == 0 and frame.seq == seq:
+                return TunerReading.of(hz, ts) if hz > 0.0 else None
         return None
