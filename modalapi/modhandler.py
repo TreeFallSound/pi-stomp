@@ -96,6 +96,8 @@ from modalapi.ws_protocol import (
     SnapshotEditedMessage,
     PluginBypassMessage,
     TransportMessage,
+    RecordingStateMessage,
+    RecordingErrorMessage,
     AddPluginMessage,
     PatchSetMessage,
     RemovePluginMessage,
@@ -222,6 +224,7 @@ class Modhandler(Handler):
         self._rebuild_on_load = False
         self._revert_snapshot_name: str | None = None
         self._user_files = UserFileLister(self.root_uri)
+        self.recording = False
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
         self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
@@ -254,6 +257,7 @@ class Modhandler(Handler):
             "toggle_tap_tempo_enable": self.toggle_tap_tempo_enable,
             "toggle_tuner_enable": self.toggle_tuner_enable,
             "toggle_metronome_enable": self.metronome.toggle,
+            "toggle_recording": self.toggle_recording,
             "next_pedalboard": self.next_pedalboard,
             "previous_pedalboard": self.previous_pedalboard,
         }
@@ -652,6 +656,20 @@ class Modhandler(Handler):
     def poll_indicators(self):
         if self._input_meter is not None:
             self.hardware.show_input_peaks(self._input_meter.read(), time.monotonic())
+        if self._lcd is not None:
+            self.lcd.refresh_footswitch_leds()
+
+    def _apply_recording_state(self, recording: bool) -> None:
+        self.recording = recording
+        if self._hardware is None:
+            return
+        now = time.monotonic()
+        for fs in self.hardware.footswitches:
+            if fs.recording_overlay is not None:
+                fs.recording_overlay.set_state(recording, now)
+        if self._lcd is not None:
+            self.lcd.update_footswitches()
+            self.lcd.refresh_footswitch_leds()
 
     def poll_wifi(self):
         self.wifi_manager.poll()
@@ -956,6 +974,12 @@ class Modhandler(Handler):
                 self.current.pedalboard.remove_connection(msg.port_from, msg.port_to)
                 logging.info(f"WebSocket: Disconnected {msg.port_from} -> {msg.port_to}")
                 self.lcd.draw_main_panel()
+
+        elif isinstance(msg, RecordingStateMessage):
+            self._apply_recording_state(msg.recording)
+
+        elif isinstance(msg, RecordingErrorMessage):
+            logging.warning("mod-ui refused recording command: %s", msg.reason)
 
         elif isinstance(msg, TransportMessage):
             new_sync = SyncMode.parse(msg.sync_mode)
@@ -1263,8 +1287,16 @@ class Modhandler(Handler):
                         self._apply_patch(plugin, msg)
             self._pending_dump_patch.clear()
 
+        had_recording_modal = any(fs.recording_overlay is not None for fs in self.hardware.footswitches)
         pedalboard_config = config.resolve(self.hardware.default_cfg, pedalboard.bundle)
         self.hardware.reinit(pedalboard_config)
+        has_recording_modal = any(fs.recording_overlay is not None for fs in self.hardware.footswitches)
+        if self.recording and had_recording_modal and not has_recording_modal:
+            self.ws_bridge.send_recording_stop()
+        now = time.monotonic()
+        for fs in self.hardware.footswitches:
+            if fs.recording_overlay is not None:
+                fs.recording_overlay.set_state(self.recording, now)
 
         # Initialize the data and draw on LCD
         self.bind_current_pedalboard()
@@ -1953,6 +1985,14 @@ class Modhandler(Handler):
     def toggle_tap_tempo_enable(self, *argv):
         self.hardware.toggle_tap_tempo_enable(self.get_bpm())
         self.lcd.update_footswitches()
+
+    def toggle_recording(self, *argv):
+        if self.recording:
+            sent = self.ws_bridge.send_recording_stop()
+        else:
+            sent = self.ws_bridge.send_recording_start()
+        if not sent:
+            logging.warning("Recording toggle ignored: mod-ui WebSocket is not connected")
 
     def set_tuner_backend_factory(self, factory: Callable[[int], TunerBackend]) -> None:
         """Replace the JACK tuner, given the input port to listen to (for tests and the emulator)."""

@@ -170,3 +170,9 @@ def test_explicit_null_clears_overlay_sections():
     assert effective.external_midi.get("enabled") is False
     assert effective.external_midi.get("messages") == {}
     assert effective.blend_snapshots == ()
+
+
+def test_encoder_longpress_must_name_a_handler_callback():
+    _parse({"hardware": {"encoders": [{"id": 1, "midi_CC": 70, "longpress": "toggle_recording"}]}})
+    with pytest.raises(ConfigError):
+        _parse({"hardware": {"encoders": [{"id": 1, "midi_CC": 70, "longpress": "not_a_handler_name"}]}})
