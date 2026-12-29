@@ -524,7 +524,7 @@ def test_v3_midi_unlearn_encoder_clears_binding_and_updates_lcd(
 
     assert gain.binding == binding_id
     assert enc1.parameter is gain
-    assert f"noise:{gain.name}" in handler.current.analog_controllers
+    assert f"noise:{gain.symbol}" in handler.current.analog_controllers
     snapshot("bound")
 
     # Unmap binding in MOD-UI
@@ -533,7 +533,7 @@ def test_v3_midi_unlearn_encoder_clears_binding_and_updates_lcd(
 
     assert gain.binding is None
     assert enc1.parameter is None
-    assert f"noise:{gain.name}" not in handler.current.analog_controllers
+    assert f"noise:{gain.symbol}" not in handler.current.analog_controllers
 
     rows = handler.effective_table.layers[0].rows.get((ControlClass.ANALOG, EventKind.ROTATE), [])
     matched = [r for r in rows if r.control.id == binding_id]

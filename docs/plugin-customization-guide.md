@@ -13,6 +13,7 @@ Every plugin customization is a point in a small space:
 | **Encoder routing** | Which tweak encoder does what | Per-panel-family convention, see below |
 | **Tile chrome** | How the tile looks in the main grid | `category`, `tile_active_color`, `tile_border`, `display_name_fn`, `subtitle_fn` |
 | **Extra data** | Per-instance state from `effect-N/` TTL | `extra_data_fn` → `PluginExtraData` subclass |
+| **Live controls** | Names, ranges and choices that change with the loaded file | `patch_data_fn` → `PortDescriptions` |
 
 A plugin can combine a panel with custom tile chrome (most EQs/compressors), or have only tile chrome with the real UI living elsewhere (NAM — panel opens from the system menu, not a tile long-press).
 
@@ -123,6 +124,12 @@ register(
 ```
 
 `PinnedParam(symbol, label, display_fn=None)`. Colour is derived from the param's unit at render time, not declared. Declare no `pinned_params` and a heuristic pins the first few continuous params.
+
+### Controls that change with the loaded file
+
+LV2 fixes a port's name, range and choices. A plugin whose file decides them can publish them in a writable property, and `patch_data_fn` turns that into a `PortDescriptions`: a `PortInfo` overlay per port, or `None` for a port the file has no control for. See `plugins/nam/parametric.py`.
+
+Only the presentation changes. The value stays in the port's own range, so MIDI, snapshots and mod-ui are unaffected; `displayRanges` sets the numbers a player reads. `ParameterWindow` hides unused rows and resizes, an open editor closes if its control changed, and controllers bound to an unused port do nothing. Fullscreen panels do not follow descriptions.
 
 ### Hiding redundant ports
 

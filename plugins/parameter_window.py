@@ -41,7 +41,7 @@ from common.contexts import (
     EventKind,
     SelectionEditEffect,
 )
-from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, Type
+from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, Type
 from common.parameter_editing import ParameterSteps, effective_multiplier
 from common.param_roles import ParamRole
 from modalapi.plugin import Plugin
@@ -230,7 +230,6 @@ class _ListRow(Widget):
         *,
         box: Box,
         symbol: Symbol,
-        label: str,
         badge_char: str | None,
         owner: ParameterWindow,
         font,
@@ -239,19 +238,18 @@ class _ListRow(Widget):
     ) -> None:
         super().__init__(box=box, parent=parent, visible=True)
         self.symbol = symbol
-        self._label = label
         self._badge_char = badge_char
         self._owner = owner
         self._font = font
         self._value_font = value_font
         self._bypassed: bool = False
-        self._shown: float | None = None
+        self._shown: tuple[float, PortInfo | None] | None = None
         self.take_change()
 
     def take_change(self) -> bool:
-        """True once after its value moved."""
+        """True once after its value or description moved."""
         param = self._param()
-        shown = param.value if param is not None else None
+        shown = (param.value, param.description) if param is not None else None
         changed = shown != self._shown
         self._shown = shown
         return changed
@@ -264,6 +262,11 @@ class _ListRow(Widget):
 
     def _param(self) -> Parameter | None:
         return self._owner.plugin.parameters.get(self.symbol)
+
+    @property
+    def unused(self) -> bool:
+        param = self._param()
+        return param is not None and param.unused
 
     @staticmethod
     def _is_discrete(param: Parameter) -> bool:
@@ -290,7 +293,7 @@ class _ListRow(Widget):
         if param.type == Type.INTEGER:
             num = "%d" % round(value)
         else:
-            num = f"{value:.1f}".rstrip("0").rstrip(".")
+            num = f"{param.shown(value):.1f}".rstrip("0").rstrip(".")
         minimum, maximum = param.declared_extents
         span = maximum - minimum
         frac = 0.0 if span <= 0 else (value - minimum) / span
@@ -349,7 +352,8 @@ class _ListRow(Widget):
         # Left column: the name, then its badge (nudged 1px low) just to its right.
         right_start = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
         badge_w = BadgeGlyph(self._badge_char).width + _NAME_BADGE_GAP if self._badge_char else 0
-        label = _fit_text(self._label, self._font, max(0, right_start - _NAME_MARGIN - 9 - badge_w))
+        name = self._owner.label_for(param) if param is not None else self.symbol
+        label = _fit_text(name, self._font, max(0, right_start - _NAME_MARGIN - 9 - badge_w))
         ctx.draw_text((_NAME_MARGIN, vy), label, font=self._font, fill=fg)
         if self._badge_char is not None:
             badge = BadgeGlyph(self._badge_char)
@@ -549,6 +553,17 @@ class _ScrollContainer(ContainerWidget):
     def _scroll_delta(self, box, movex, movey, orig_box):
         return 0, movey
 
+    def sel_children(self):
+        return [w for w in super().sel_children() if w.visible]
+
+    def fit(self, box: Box, content_height: int) -> None:
+        """Resize, scrolling only if the content is taller than *box*."""
+        self.virtual = content_height > box.height
+        self._content_height = content_height if self.virtual else None
+        self.offset = (0, min(self.offset[1], max(0, content_height - box.height)))
+        self.set_box(box, refresh=False)
+        self._setup()
+
 
 class ParameterWindow(PluginWindow[None]):
     """Windowed arc-ring + scrollable-list UI for any plugin.
@@ -595,7 +610,7 @@ class ParameterWindow(PluginWindow[None]):
         self.content_box = Box.xywh(0, BTN_GAP, w, h - BTN_H - 2 * BTN_GAP)
         self.build_widgets()
 
-        footer = ContainerWidget(box=Box.xywh(0, self.content_box.y1 + BTN_GAP, w, BTN_H), parent=self)
+        self._footer = footer = ContainerWidget(box=Box.xywh(0, self.content_box.y1 + BTN_GAP, w, BTN_H), parent=self)
         _, btn_text_h = get_text_size("Bypass", self._btn_font)
         self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
             parent=footer,
@@ -640,6 +655,9 @@ class ParameterWindow(PluginWindow[None]):
             result.append(PinnedParam(slot.symbol, slot.label, formatter, slot.allow_enum))
         return result
 
+    def label_for(self, param: Parameter) -> str:
+        return self.plugin.customization.param_labels.get(param.symbol, param.name)
+
     def _heuristic_slots(self) -> list[PinnedParam]:
         """First up-to-4 numeric or on/off parameters.
 
@@ -653,8 +671,7 @@ class ParameterWindow(PluginWindow[None]):
                 continue
             if len(slots) >= _MAX_PINNED:
                 break
-            label = self.plugin.customization.param_labels.get(name, param.name)
-            slots.append(PinnedParam(symbol=name, label=label, display_fn=_discrete_formatter(param)))
+            slots.append(PinnedParam(symbol=name, label=self.label_for(param), display_fn=_discrete_formatter(param)))
         return slots
 
     # ── PluginWindow contract ───────────────────────────────────────────────
@@ -673,18 +690,14 @@ class ParameterWindow(PluginWindow[None]):
         rows = (n + cols - 1) // cols if cols else 0
         ring_wh, row_h = _slot_box_size()
         list_params = self._list_params()
-        list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
-        content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + BTN_H + 2 * BTN_GAP
+        content_h = rows * row_h + len(self._file_properties()) * _ROW_H + self._list_height()
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
             w = max(_MIN_WINDOW_W, min(self.WIN_W, cols * ring_wh))
         if list_params:
             font = Config().get_font("default")
-            widest = max(
-                get_text_size(self.plugin.customization.param_labels.get(symbol, p.name), font)[0]
-                for symbol, p in list_params
-            )
+            widest = max(get_text_size(self.label_for(p), font)[0] for _, p in list_params)
             w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
         if n:
             label_font = Config().get_font("arc_label")
@@ -693,15 +706,65 @@ class ParameterWindow(PluginWindow[None]):
                 PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn, s.allow_enum)
                 for s in self.slots
             ]
-        return (w, min(_MAX_H, content_h))
+        return (w, self._height_for(content_h))
+
+    def _list_height(self) -> int:
+        if self._is_empty():
+            return _ROW_H
+        return sum(not param.unused for _, param in self._list_params()) * _ROW_H
+
+    @staticmethod
+    def _height_for(content_h: int) -> int:
+        return min(_MAX_H, content_h + BTN_H + 2 * BTN_GAP)
 
     def snapshot_state(self) -> None:
         return None
 
+    def _place_rows(self) -> bool:
+        """Show the rows whose controls the loaded model has, without gaps. True if they changed."""
+        rows = [row for row in self._list_rows if not row.unused]
+        if rows == self._placed_rows:
+            return False
+        for row in self._list_rows:
+            row.hide(refresh=False)
+        for idx, row in enumerate(rows):
+            row.set_box(Box.xywh(0, self._list_y + idx * _ROW_H, self._content.box.width, _ROW_H), refresh=False)
+            row.show(refresh=False)
+        self._placed_rows = rows
+        return True
+
+    def _fit_rows(self) -> bool:
+        """Match the window's height to the rows it shows. True if it changed. The
+        width stays: it would move the dials and buttons too."""
+        content_h = self._list_y + len(self._placed_rows) * _ROW_H
+        height = self._height_for(content_h)
+        self.content_box = Box.xywh(0, BTN_GAP, self._win_w, height - BTN_H - 2 * BTN_GAP)
+        self._content.fit(self.content_box, content_h)
+        if height == self._win_h:
+            return False
+        self._win_h = height
+        self.set_box(Box.xywh(0, 0, self._win_w, height), refresh=False)
+        self._setup()
+        self._dialog_decorator()._setup()
+        self._footer.set_box(Box.xywh(0, self.content_box.y1 + BTN_GAP, self._win_w, BTN_H), refresh=False)
+        return True
+
     def _sync_rows(self) -> None:
-        """Repaint what changed, once: composing the window takes several ticks on a Pi 3."""
+        """Repaint what changed, once: composing the window takes several ticks on a Pi 3.
+        The model can change under the selection; a row that goes hands it to the
+        nearest one above."""
+        before = self._flat_sel()
         stale = [row for row in self._list_rows if row.take_change()]
-        if len(stale) == 1:
+        if self._place_rows():
+            resized = self._fit_rows()
+            self._content.refresh()
+            if self.sel_ref in before:
+                above = reversed(before[: before.index(self.sel_ref) + 1])
+                self._select_widget_ref(next(w for w in (*above, *self._flat_sel()) if w.visible))
+            if resized and self.parent is not None:
+                self.refresh()
+                self.parent.refresh()  # what a taller window covered
+        elif len(stale) == 1:
             stale[0].refresh()
         elif stale:
             self._content.refresh()
@@ -750,8 +813,7 @@ class ParameterWindow(PluginWindow[None]):
         list_y = ring_area_h + len(file_props) * _ROW_H
         list_params = self._list_params()
         is_empty = self._is_empty()
-        list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
-        content_h = list_y + list_area_h
+        content_h = list_y + self._list_height()
         needs_scroll = content_h > cb.height
 
         content_container = _ScrollContainer(
@@ -789,12 +851,11 @@ class ParameterWindow(PluginWindow[None]):
             self._file_rows.append(file_row)
             content_container.add_sel_widget(file_row)
 
-        for idx, (name, param) in enumerate(list_params):
+        for idx, (name, _) in enumerate(list_params):
             y = list_y + idx * _ROW_H
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
-                label=self.plugin.customization.param_labels.get(name, param.name),
                 badge_char=self._badge_for(name),
                 owner=self,
                 font=row_font,
@@ -808,6 +869,9 @@ class ParameterWindow(PluginWindow[None]):
             _EmptyRow(box=Box.xywh(0, list_y, cb.width, _ROW_H), font=row_font, parent=content_container)
 
         self._content = content_container
+        self._list_y = list_y
+        self._placed_rows = list(self._list_rows)
+        self._place_rows()
         content_container.refresh()
         self.add_sel_widget(content_container)
 

@@ -19,12 +19,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from common.color import RectBorder
-from common.parameter import Symbol
+from common.parameter import PortInfo, Symbol
 
 if TYPE_CHECKING:
     from common.parameter import Parameter
@@ -35,6 +35,13 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class PluginExtraData:
     """Base for per-instance plugin data. Subclass and narrow with `extra_data_as`."""
+
+
+@dataclass(frozen=True)
+class PortDescriptions(PluginExtraData):
+    """How a plugin's loaded model presents its ports; None for one it doesn't have."""
+
+    ports: Mapping[Symbol, PortInfo | None] = field(hash=False)
 
 
 _TExtra = TypeVar("_TExtra", bound=PluginExtraData)

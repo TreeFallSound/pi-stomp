@@ -62,6 +62,7 @@ from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
 from common.param_source import ParamSink
 from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
 from modalapi.plugin import Plugin
+from modalapi.plugin_customization import PortDescriptions
 from blend.input_controller import InputController
 import modalapi.pedalboard as Pedalboard
 from modalapi.pedalboard import BPM_SYMBOL, BPB_SYMBOL, ROLLING_SYMBOL
@@ -420,6 +421,8 @@ class Modhandler(Handler):
                 EventKind.ROTATE,
             )
         if c.parameter is not None:
+            if c.parameter.unused:
+                return True
             # One transport per bound turn: the sink (CC to mod-host for a mapped
             # encoder, the WebSocket for :bpm) owns the send.
             new_value = ParameterSteps.for_parameter(c.parameter).move(delta)
@@ -461,6 +464,8 @@ class Modhandler(Handler):
             # Unbound or externally-routed: the raw CC is the whole story — the
             # external port or MIDI-learn is the only transport.
             self._emit_midi(control, event.midi_value)
+            return True
+        if param.unused:
             return True
         steps = ParameterSteps.for_parameter(param)
         value = util.from_normalized(event.midi_value / 127.0, param.minimum, param.maximum, param.is_logarithmic)
@@ -550,7 +555,7 @@ class Modhandler(Handler):
                     # toggle "on" is the max end — value_for encodes both, the
                     # inverse of Footswitch.set_value. The MIDI CC carries the
                     # change to mod-host.
-                    if fs is not None:
+                    if fs is not None and not (fs.parameter is not None and fs.parameter.unused):
                         new_toggled = not fs.toggled
                         fs.toggled = new_toggled
                         fs.set_led(new_toggled)
@@ -984,10 +989,10 @@ class Modhandler(Handler):
         elif isinstance(msg, PatchSetMessage):
             self._handle_patch_set(msg)
 
-    @staticmethod
-    def _apply_patch(plugin: Plugin, msg: PatchSetMessage) -> bool:
+    def _apply_patch(self, plugin: Plugin, msg: PatchSetMessage) -> bool:
         """Take one property change from mod-ui. True if the main panel must be
-        redrawn; a file path notifies its own observers."""
+        redrawn; a file path notifies its own observers, and a description updates
+        only what shows that control."""
         if msg.value_type == "p":
             plugin.reconcile_file_path(msg.param_uri, msg.value)
             return False
@@ -995,7 +1000,13 @@ class Modhandler(Handler):
         if extra is None or extra == plugin.customization.extra_data:
             return False
         plugin.customization = replace(plugin.customization, extra_data=extra)
-        return True
+        if not isinstance(extra, PortDescriptions):
+            return True
+        for symbol, info in extra.ports.items():
+            param = plugin.parameters.get(symbol)
+            if param is not None and param.describe(info):
+                self.lcd.on_parameter_described(param)
+        return False
 
     def _handle_patch_set(self, msg: PatchSetMessage) -> None:
         """A plugin's writable property changed. For a freshly added plugin this is
