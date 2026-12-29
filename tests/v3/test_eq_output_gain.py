@@ -1,8 +1,10 @@
+import numpy as np
 import pytest
 
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
 from plugins import lookup
+from plugins.eq.curve import CurveCache
 from plugins.eq.parametric import GainSelectable, ParametricEqPanel
 from plugins.fil4.band_spec import BAND_SPECS
 from tests.types import SystemFixture
@@ -91,3 +93,49 @@ def test_gain_past_the_graph_stays_on_its_edge(v3_system: SystemFixture, nav_han
     panel.sel_widget(next(w for w in panel.sel_list if isinstance(w, GainSelectable)))
     v3_system.handler.poll_lcd_updates()
     snapshot("minus_40_db")
+
+
+@pytest.mark.parametrize("uri", [FIL4, DISTRHO, ZAM, CALF, RKR, TAP, TAP_BW])
+def test_holding_reset_flattens_and_clicking_it_restores(v3_system: SystemFixture, uri: str):
+    handler = v3_system.handler
+    _, panel = open_registered(v3_system, uri, {})
+    bands = panel.bands
+    handler.hide_fullscreen_panel()
+
+    ports: dict[str, tuple[float, float, float]] = {}
+    for band in bands:
+        ports[band.freq_sym] = (band.freq_max / 2, band.freq_min, band.freq_max)
+        if band.q_sym is not None:
+            ports[band.q_sym] = (band.q_max / 2, band.q_min, band.q_max)
+        if band.enable_sym is not None:
+            ports[band.enable_sym] = (1.0, 0.0, 1.0)
+        if band.gain_sym is not None:
+            boost = panel._port_value_for_band_param(band, "gain_db", 6.0)
+            ports[band.gain_sym] = (boost, -64.0, 64.0)
+    if panel.gain_sym is not None:
+        ports[panel.gain_sym] = (panel._output_gain_port_value(-6.0), -64.0, 64.0)
+    plugin, panel = open_registered(v3_system, uri, ports)
+    shaped = {symbol: p.value for symbol, p in plugin.parameters.items()}
+    plugin.pedalboard_snapshot = dict(shaped)
+
+    def loudest() -> float:
+        return float(np.abs(CurveCache().compute(bands, panel.snapshot_state())).max())
+
+    assert loudest() > 3.0
+    panel.sel_widget(panel._btn_reset)
+    nav_click(handler, long=True)
+    handler.poll_lcd_updates()
+    assert loudest() < 0.1
+    for band in bands:
+        for symbol in (band.freq_sym, band.q_sym):
+            assert symbol is None or plugin.parameters[symbol].value == shaped[symbol]
+
+    nav_click(handler)
+    assert {symbol: p.value for symbol, p in plugin.parameters.items()} == shaped
+
+
+def test_reset_says_what_holding_it_does(v3_system: SystemFixture, snapshot):
+    _, panel = open_registered(v3_system, FIL4, {})
+    panel.sel_widget(panel._btn_reset)
+    v3_system.handler.poll_lcd_updates()
+    snapshot("reset")

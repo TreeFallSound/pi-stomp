@@ -54,7 +54,7 @@ Subclass checklist
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 from common.color import BUTTON_ON_COLOR
@@ -341,14 +341,13 @@ class PluginPanel(Panel, Generic[TState], ABC):
         source = self.plugin
         if not isinstance(source, Plugin):
             return
+        self._set_unlocked(source, {s: v for s, v in source.pedalboard_snapshot.items() if s != BYPASS_SYMBOL})
+
+    def _set_unlocked(self, source: Plugin, values: Mapping[Symbol, float]) -> None:
         self._flush_param_queue()
-        snap = source.pedalboard_snapshot
-        for symbol, value in snap.items():
-            if symbol == BYPASS_SYMBOL:
-                continue
-            if self._is_symbol_locked(source.instance_id, symbol):
-                continue
-            self.set_param(symbol, value)
+        for symbol, value in values.items():
+            if not self._is_symbol_locked(source.instance_id, symbol):
+                self.set_param(symbol, value)
         self._flush_param_queue()
         with self._batch():
             self.apply_state(self.snapshot_state())
