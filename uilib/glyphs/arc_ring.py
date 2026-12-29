@@ -40,7 +40,7 @@ import numpy as np
 import pygame
 
 from common.color import ColorRGB
-from uilib.coverage import ink_alpha
+from uilib.coverage import SOFT_EDGE, edge_coverage, ink_alpha
 
 _START_DEG = 210.0  # arc start — 7-o'clock
 _SWEEP_DEG = 300.0  # total arc travel
@@ -79,7 +79,7 @@ class ArcRingGlyph:
         dy = Y - self._half
         d = np.sqrt(dx ** 2 + dy ** 2)
 
-        ring_cov = np.clip(ring_half + 0.5 - np.abs(d - self._r), 0.0, 1.0)
+        ring_cov = edge_coverage(ring_half - np.abs(d - self._r), SOFT_EDGE)
         # Clockwise from the arc's start, negative just before it.
         angle = (np.degrees(np.arctan2(dx, -dy)) - _START_DEG) % 360.0
         angle[angle > (360.0 + _SWEEP_DEG) / 2] -= 360.0
@@ -89,7 +89,7 @@ class ArcRingGlyph:
         # it are transparent under the full-grid formula anyway.
         reach = ring_half + 1.0
         rows, cols = np.nonzero(np.abs(d - self._r) <= reach)
-        # Everything below is in px, so an edge is one pixel soft at any radius.
+        # Everything below is in px, so an edge is equally soft at any radius.
         self._d: np.ndarray = d[rows, cols]
         self._along: np.ndarray = np.radians(angle[rows, cols]) * self._d
         to_end = math.radians(_SWEEP_DEG) * self._d - self._along
@@ -104,7 +104,7 @@ class ArcRingGlyph:
         # Never cleared: the index set is fixed and every render rewrites its colours.
         self._rgba: np.ndarray = np.zeros((size * size, 4), dtype=np.uint8)
         # The ring's outline is the same at every value, so its alpha is set once.
-        ends = np.clip(np.minimum(self._along, to_end) + 0.5, 0.0, 1.0)
+        ends = edge_coverage(np.minimum(self._along, to_end), SOFT_EDGE)
         self._rgba[self._lin, 3] = ink_alpha(ring_cov[rows, cols] * ends, np.array((255, 255, 255))) * 255 + 0.5
 
     @property
@@ -154,13 +154,13 @@ class ArcRingGlyph:
         # At either end the seam sits off the arc, so the cap is all one colour.
         tip = -math.inf if t <= 0.0 else math.inf if t >= 1.0 else math.radians(t * _SWEEP_DEG)
         to_tip = tip * self._d - self._along
-        share = np.clip(to_tip + 0.5, 0.0, 1.0)[:, None]
+        share = edge_coverage(to_tip, SOFT_EDGE)[:, None]
         # Squares, because light adds up and raw pixel values do not.
         filled, empty = np.square(np.array((filled_color, empty_color), dtype=np.float32))
         if highlight is not None:
             inset = np.minimum(self._inset, to_tip)[:, None]
-            rim = np.clip(_SEL_YELLOW - inset + 0.5, 0.0, 1.0)
-            rims = np.clip(_SEL_YELLOW + _SEL_BLACK - inset + 0.5, 0.0, 1.0)
+            rim = edge_coverage(_SEL_YELLOW - inset, SOFT_EDGE)
+            rims = edge_coverage(_SEL_YELLOW + _SEL_BLACK - inset, SOFT_EDGE)
             filled = filled * (1.0 - rims) + np.square(np.array(highlight, dtype=np.float32)) * rim
         rgba = self._rgba
         rgba[self._lin, :3] = np.sqrt(empty + (filled - empty) * share) + 0.5

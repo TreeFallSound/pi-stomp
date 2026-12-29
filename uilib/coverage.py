@@ -22,7 +22,15 @@ import pygame
 
 from common.color import ColorRGB
 
+# How many px the edges of dials and value handles fade over.
+SOFT_EDGE = 1.4
+
 _LUMA = np.array((0.299, 0.587, 0.114), dtype=np.float32) / 255.0
+
+
+def edge_coverage(depth: np.ndarray, fade: float = 1.0) -> np.ndarray:
+    """Coverage of pixels whose centres are ``depth`` px inside an edge that fades over ``fade`` px."""
+    return np.clip(depth / fade + 0.5, 0.0, 1.0)
 
 
 def ink_alpha(coverage: np.ndarray, ink: np.ndarray, ground: np.ndarray | None = None) -> np.ndarray:

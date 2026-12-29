@@ -24,16 +24,15 @@ not colour, and produces genuinely smooth circle edges at small sizes —
 `gfxdraw.filled_circle`/`draw.circle` are jaggy or discontinuous at the
 6-10px radii the footswitch dots use.
 
-Coverage is sampled with a 1px linear falloff about each analytic boundary.
+Coverage falls off linearly about each analytic boundary, over ``fade`` px.
 
 CircleGlyph — filled disc of radius r:
   Surface (2r+1)×(2r+1), centre at (r, r).
   Blit at (cx - r, cy - r).
 
 RingGlyph — centered-stroke ring, matching the KnobGlyph aesthetic:
-  Surface (2*(r+1)+1)×(2*(r+1)+1), centre at (r+1, r+1); ring at distance r.
-  The 1px pad gives the outer AA edge room (same convention as KnobGlyph).
-  Blit at (cx - half_size, cy - half_size) where half_size = r + 1.
+  Surface just large enough for the stroke; ring at distance r from its centre.
+  Blit at (cx - half_size, cy - half_size).
 """
 
 import math
@@ -42,24 +41,27 @@ from functools import lru_cache
 import numpy as np
 import pygame
 
+from uilib.coverage import edge_coverage
+
+
+def _reach(edge: float, fade: float) -> int:
+    """The furthest whole px from the centre that an outline at ``edge`` still touches."""
+    return math.ceil(edge + fade / 2) - 1
+
 
 @lru_cache(maxsize=64)
-def _circle_surface(radius: float, half: int) -> pygame.Surface:
+def _circle_surface(radius: float, half: int, fade: float) -> pygame.Surface:
     """Cached filled-circle alpha mask of size (2*half+1)x(2*half+1).
 
     White RGB, coverage in alpha. The circle is centred at (half, half) with
-    analytic radius r; coverage = clip(0.5 - |d - r|, 0, 1) sampled at
-    pixel corners.
+    analytic radius r, sampled at pixel corners.
     """
     size = 2 * half + 1
     xs = np.arange(size)
     ys = np.arange(size)
     X, Y = np.meshgrid(xs, ys)
     d = np.sqrt((X - half) ** 2 + (Y - half) ** 2)
-    # Filled circle: full coverage inside r, linear 1px AA falloff across
-    # the boundary (d in [r-0.5, r+0.5]). Sampled at pixel corners so the
-    # circle passes exactly through the corner at distance r.
-    cov = np.clip(radius + 0.5 - d, 0.0, 1.0)
+    cov = edge_coverage(radius - d, fade)
     alpha = (cov * 255).astype(np.uint8)
 
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
@@ -76,19 +78,17 @@ def _circle_surface(radius: float, half: int) -> pygame.Surface:
 
 
 @lru_cache(maxsize=64)
-def _ring_surface(radius: int, ring_half: float) -> pygame.Surface:
-    """Cached ring alpha mask, (2*(r+1)+1)×(2*(r+1)+1), centred at (r+1, r+1).
+def _ring_surface(radius: float, ring_half: float, half: int, fade: float) -> pygame.Surface:
+    """Cached ring alpha mask of size (2*half+1)x(2*half+1), centred at (half, half).
 
     Centered stroke of half-width ring_half at distance r from the centre.
-    Same formula as KnobGlyph: coverage = clip(ring_half + 0.5 - |d - r|, 0, 1).
     """
-    half = radius + 1
     size = 2 * half + 1
     xs = np.arange(size)
     ys = np.arange(size)
     X, Y = np.meshgrid(xs, ys)
     d = np.sqrt((X - half) ** 2 + (Y - half) ** 2)
-    cov = np.clip(ring_half + 0.5 - np.abs(d - radius), 0.0, 1.0)
+    cov = edge_coverage(ring_half - np.abs(d - radius), fade)
     alpha = (cov * 255).astype(np.uint8)
 
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
@@ -112,12 +112,13 @@ class CircleGlyph:
     (cx, cy). For a whole-pixel radius, half_size is the radius.
     """
 
-    def __init__(self, radius: float) -> None:
+    def __init__(self, radius: float, fade: float = 1.0) -> None:
         self._radius = radius
+        self._fade = fade
 
     @property
     def half_size(self) -> int:
-        return math.ceil(self._radius - 0.5)
+        return _reach(self._radius, self._fade)
 
     @property
     def width(self) -> int:
@@ -128,7 +129,7 @@ class CircleGlyph:
         return 2 * self.half_size + 1
 
     def render(self) -> pygame.Surface:
-        return _circle_surface(self._radius, self.half_size)
+        return _circle_surface(self._radius, self.half_size, self._fade)
 
 
 class RingGlyph:
@@ -137,22 +138,23 @@ class RingGlyph:
     Stroke of half-width `ring_half` (default 0.75 → 1.5px visual, same as
     KnobGlyph) centred at `radius` pixels from the surface centre.
 
-    `render()` returns a `(2*(r+1)+1)×(2*(r+1)+1)` RGBA **alpha mask**.
+    `render()` returns a square RGBA **alpha mask**, `2 * half_size + 1` px a side.
     Callers tint at blit time via BLEND_RGBA_MULT.
     Blit at (cx - half_size, cy - half_size) to centre on (cx, cy).
     """
 
-    def __init__(self, radius: int, ring_half: float = 0.75) -> None:
-        self._radius = int(radius)
+    def __init__(self, radius: float, ring_half: float = 0.75, fade: float = 1.0) -> None:
+        self._radius = radius
         self._ring_half = ring_half
+        self._fade = fade
 
     @property
-    def radius(self) -> int:
+    def radius(self) -> float:
         return self._radius
 
     @property
     def half_size(self) -> int:
-        return self._radius + 1
+        return _reach(self._radius + self._ring_half, self._fade)
 
     @property
     def width(self) -> int:
@@ -163,4 +165,4 @@ class RingGlyph:
         return 2 * self.half_size + 1
 
     def render(self) -> pygame.Surface:
-        return _ring_surface(self._radius, self._ring_half)
+        return _ring_surface(self._radius, self._ring_half, self.half_size, self._fade)

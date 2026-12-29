@@ -56,8 +56,8 @@ def paint_bar(
         if end < box.y1:
             ctx.draw_rectangle(Box(bar_x, end, bar_x + thickness, box.y1), fill=fill_color)
         return cx, end
-    cy = (box.y0 + box.y1) // 2
-    bar_y = cy - thickness // 2
+    bar_y = box.y0 + (box.height - thickness) // 2
+    cy = bar_y + thickness // 2
     ctx.draw_rectangle(Box(box.x0, bar_y, box.x1, bar_y + thickness), fill=track_color)
     end = int(box.x0 + frac * (box.x1 - box.x0))
     if end > box.x0:
