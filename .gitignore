@@ -8,3 +8,4 @@ tools/renders/
 setup/nam/*.wav
 .claude/worktrees
 .vscode/settings.json
+pistomp/inputmeter/inputmeter
