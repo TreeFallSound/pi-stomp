@@ -103,8 +103,11 @@ class ArcRingGlyph:
         # into a locked surfarray view by ~3x.
         iy = (size - 1 - rows) if self._flip_v else rows
         self._lin: np.ndarray = iy.astype(np.intp) * size + cols.astype(np.intp)
-        # Never cleared: the index set is fixed and every render rewrites all of it.
+        # Never cleared: the index set is fixed and every render rewrites its colours.
         self._rgba: np.ndarray = np.zeros((size * size, 4), dtype=np.uint8)
+        # The ring's outline is the same at every value, so its alpha is set once.
+        ends = np.clip(np.minimum(self._shifted, _SWEEP_DEG - self._shifted) / _AA_DEG + 0.5, 0.0, 1.0)
+        self._rgba[self._lin, 3] = ink_alpha(self._ring_cov * ends, np.array((255, 255, 255))) * 255 + 0.5
         self._sel_rgba: np.ndarray = np.zeros((size * size, 4), dtype=np.uint8)
 
     @property
@@ -147,35 +150,18 @@ class ArcRingGlyph:
 
         The surface is shared — blit it, never mutate it.
         """
-        t = max(0.0, min(1.0, t))
-        sweep = t * _SWEEP_DEG
-        aa = _AA_DEG
-        shifted = self._shifted
-        ring_cov = self._ring_cov
-
-        # Filled arc: shifted in [0, sweep]
-        filled_cov = (
-            ring_cov
-            * np.clip(shifted / aa + 0.5, 0.0, 1.0)
-            * np.clip((sweep - shifted) / aa + 0.5, 0.0, 1.0)
-        )
-        # Empty arc: shifted in [sweep, 300]
-        empty_cov = (
-            ring_cov
-            * np.clip((shifted - sweep) / aa + 0.5, 0.0, 1.0)
-            * np.clip((_SWEEP_DEG - shifted) / aa + 0.5, 0.0, 1.0)
-        )
-
-        coverage = np.minimum(filled_cov + empty_cov, 1.0)
-        # The two arcs meet in one pixel; mix them by light, weighted by their share of it.
-        share = (filled_cov / np.maximum(filled_cov + empty_cov, 1e-6))[:, None]
-        filled = np.square(np.array(filled_color, dtype=float))
-        empty = np.square(np.array(empty_color, dtype=float))
-        rgb = np.sqrt(empty + (filled - empty) * share)
+        # At either end the seam sits just off the arc, so the cap is all one colour.
+        sweep = -_AA_DEG if t <= 0.0 else _SWEEP_DEG + _AA_DEG if t >= 1.0 else t * _SWEEP_DEG
+        share = np.clip((sweep - self._shifted) / _AA_DEG + 0.5, 0.0, 1.0)
+        colors = np.array((empty_color, filled_color), dtype=np.float32)
+        rgb = colors[(share > 0.5).astype(np.intp)]
+        # Only the few pixels under the value marker hold both colours; mix those by light.
+        seam = np.flatnonzero((share > 0.0) & (share < 1.0))
+        empty, filled = np.square(colors)
+        rgb[seam] = np.sqrt(empty + (filled - empty) * share[seam, None]) + 0.5
 
         rgba = self._rgba
-        rgba[self._lin, :3] = rgb + 0.5
-        rgba[self._lin, 3] = ink_alpha(coverage, rgb) * 255 + 0.5
+        rgba[self._lin, :3] = rgb
         return pygame.image.frombuffer(rgba.tobytes(), (self._size, self._size), "RGBA")
 
     @lru_cache(maxsize=64)

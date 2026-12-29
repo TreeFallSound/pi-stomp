@@ -22,6 +22,8 @@ from uilib.widget import Widget
 
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
+RED = (255, 0, 0)
+BLUE = (0, 0, 255)
 
 
 def _opaque(size: tuple[int, int], color: tuple[int, int, int] = BLACK) -> pygame.Surface:
@@ -85,11 +87,23 @@ def _arc(share: float) -> pygame.Surface:
             id="rounded outline",
         ),
         pytest.param(lambda: _arc(1.0), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, full"),
+        pytest.param(lambda: _arc(0.0), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, empty"),
         pytest.param(lambda: _arc(0.4), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, part"),
     ],
 )
 def test_shapes_give_off_as_much_light_as_their_area(surface, area):
     assert _lit_area(surface()) == pytest.approx(area, rel=0.04)
+
+
+@pytest.mark.parametrize("value, colours", [(0.0, {BLUE}), (1.0, {RED}), (0.5, {RED, BLUE})])
+def test_a_dial_only_mixes_its_colours_where_they_meet(value, colours):
+    ring = ArcRingGlyph(18).render(value, RED, BLUE)
+    drawn = pygame.surfarray.array3d(ring)[pygame.surfarray.array_alpha(ring) > 0]
+    seen, counts = np.unique(drawn, axis=0, return_counts=True)
+    pure = {tuple(int(c) for c in colour) for colour in seen} & {RED, BLUE}
+    mixed = sum(int(n) for colour, n in zip(seen, counts) if tuple(colour) not in (RED, BLUE))
+    assert pure == colours
+    assert mixed <= (20 if value == 0.5 else 0)
 
 
 def _light(surface: pygame.Surface, ink: tuple[int, int, int], ground: tuple[int, int, int]) -> float:
