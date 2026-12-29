@@ -37,6 +37,8 @@ def _db_to_linear(db: float) -> float:
 
 
 class CalfEq5Panel(ParametricEqPanel):
+    gain_sym = Symbol("level_out")
+
     def build_band_specs(self):
         return BAND_SPECS
 
@@ -44,6 +46,9 @@ class CalfEq5Panel(ParametricEqPanel):
         if field_name == "gain_db":
             return _db_to_linear(value)
         return value
+
+    def _output_gain_db(self, port_value: float) -> float:
+        return _linear_to_db(port_value)
 
     def snapshot_state(self) -> EqState:
         params = self.plugin.parameters
@@ -64,6 +69,6 @@ class CalfEq5Panel(ParametricEqPanel):
             )
         return EqState(
             plugin_enabled=bool(_val(Symbol("enable"), 1.0)),
-            global_gain_db=_val(Symbol("gain"), 0.0),
+            global_gain_db=self._read_output_gain_db(),
             bands=bands,
         )
