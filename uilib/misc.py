@@ -71,10 +71,10 @@ def trace(obj, *args):
 
 
 @lru_cache(maxsize=1024)
-def get_line_height(font, size=0):
+def get_line_height(font):
     """Fixed line height (ascender + descender) for `font`, independent of text."""
-    asc = int(font.get_sized_ascender(size))
-    desc = abs(int(font.get_sized_descender(size)))
+    asc = int(font.get_sized_ascender())
+    desc = abs(int(font.get_sized_descender()))
     return asc + desc
 
 
@@ -103,20 +103,17 @@ def _right_edge(extent: TextExtent) -> int:
 
 
 @lru_cache(maxsize=1024)
-def get_text_size(text_string, font, size=0):
+def get_text_size(text_string, font):
     """Return (width, height) of `text_string` rendered with `font`.
 
     Width covers both the ink and the pen's travel, whichever reaches further on each side, so ink
     that overhangs its advance ('j', '█') is never clipped. Height is the line height plus any ink
     below the baseline (g/p/y).
-
-    `size` overrides the font's default point size for this measurement only
-    (e.g. for supersampled rendering) — 0 means "use the font's own size".
     """
-    line_height = get_line_height(font, size)
+    line_height = get_line_height(font)
     if not text_string:
         return (0, line_height)
-    extent = text_extent(text_string, font, size)
+    extent = text_extent(text_string, font)
     return (_right_edge(extent) - math.floor(min(0.0, extent.left)), line_height + max(0, -extent.bottom))
 
 

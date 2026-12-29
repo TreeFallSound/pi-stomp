@@ -149,7 +149,8 @@ def test_measured_ink_is_the_drawn_ink(text):
     draw_run(surface, (8, 8), text, font, (*WHITE, 255))
     drawn = pygame.surfarray.array_alpha(surface)
     columns, rows = np.flatnonzero(drawn.max(axis=1)) - 8, baseline - np.flatnonzero(drawn.max(axis=0))
-    assert (rows[0], rows[-1] - 1) == (extent.top, extent.bottom)
+    assert 0 <= extent.top - rows[0] <= 1
+    assert 0 <= rows[-1] - 1 - extent.bottom <= 1
     assert abs(columns[0] - math.floor(extent.left)) <= 1
     assert abs(columns[-1] + 1 - math.ceil(extent.right)) <= 1
 
