@@ -21,6 +21,7 @@ from typing_extensions import override
 
 from common.parameter import Parameter
 from common.parameter_editing import EditContext
+from pistomp.input.event import ControllerEvent, EncoderEvent
 from uilib.config import Config
 from uilib.menu import DEFAULT_WIDTH, Menu, MenuItem
 from uilib.misc import InputEvent, get_text_size, truncate_middle
@@ -66,6 +67,10 @@ class ValueMenu(Menu):
     def _on_chosen(self, _event: InputEvent, item: MenuItem) -> None:
         if item[2] != self.parameter.value:
             self.edit_context.commit(self.parameter, item[2])
+
+    @override
+    def on_event(self, event: ControllerEvent) -> bool:
+        return isinstance(event, EncoderEvent) and self.pass_to_panel_below(event)
 
     @override
     def destroy(self) -> None:

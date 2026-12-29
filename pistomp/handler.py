@@ -26,6 +26,7 @@ from pistomp.footswitch_chords import FootswitchChords
 from pistomp.input.event import ControllerEvent
 from pistomp.input.sink import InputSink
 from common.parameter import Symbol
+from common.parameter_editing import EditContext
 
 if TYPE_CHECKING:
     from common.parameter import Parameter
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
     from modalapi.user_files import FileProperty, OnListed
     from modalapi.websocket_bridge import AsyncWebSocketBridge
     from pistomp.hardware import Hardware
-    from pistomp.tuner.source import TunerSourceFactory
+    from pistomp.tuner.reading import TunerBackend
 
 
 class Handler(InputSink):
@@ -94,7 +95,7 @@ class Handler(InputSink):
     def add_lcd(self, lcd):
         raise NotImplementedError()
 
-    def open_parameter_dialog(self, parameter: "Parameter") -> None:
+    def open_parameter_dialog(self, parameter: "Parameter | EditContext") -> None:
         """NAV CLICK on a selection resolving to a single symbol: open the
         same user-dismissable editor the generic plugin-parameter-menu uses.
         The dialog writes `parameter.value`, so a panel open underneath it
@@ -204,10 +205,7 @@ class Handler(InputSink):
         # No-op fallback; Modhandler runs the Ethernet/JackBridge integration.
         pass
 
-    def set_tuner_source_factory(self, factory: "TunerSourceFactory") -> None:
-        pass
-
-    def set_tuner_source_spec(self, spec: str) -> None:
+    def set_tuner_backend_factory(self, factory: "Callable[[int], TunerBackend]") -> None:
         # No-op fallback for handlers without a tuner; Modhandler overrides.
         pass
 

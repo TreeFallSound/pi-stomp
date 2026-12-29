@@ -1,5 +1,7 @@
 from typing import Any
 
+from busio import SPI as _SPI
+
 class Pin: ...
 
 SCL: Pin
@@ -11,5 +13,5 @@ D13: Pin
 CE0: Pin
 CE1: Pin
 
-def SPI() -> Any: ...
+def SPI() -> _SPI: ...
 def I2C() -> Any: ...

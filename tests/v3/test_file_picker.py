@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from unittest.mock import MagicMock, patch
 
+import pygame
 import pytest
 
 from common.parameter import BYPASS_SYMBOL, Parameter, Ranges, Symbol
@@ -18,6 +19,7 @@ from plugins.file_picker import SETTLE_S, FilePickerPanel
 from plugins.parameter_window import ParameterWindow
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click, nav_step
+from tests.v3.test_tuner import FakeTuner
 from uilib.dialog import MessageDialog
 from uilib.menu import Menu
 from uilib.misc import InputEvent
@@ -366,6 +368,21 @@ def test_row_steps_through_the_folder(v3_system, listing, clock, snapshot) -> No
     assert _sent(v3_system)[-1] == T[7]
 
 
+def test_a_settled_row_does_not_flash_the_old_name(v3_system, listing, clock, fake_lcd) -> None:
+    window = _open_window(v3_system, _plugin(T[6]))
+    row = window._file_rows[0]
+    window.sel_widget(row)
+    _turn(v3_system, 1, 1)
+    _wait_for(v3_system.handler, lambda: row._pending is not None)
+    shown = len(fake_lcd.frames)
+    _settle(v3_system, clock)
+    v3_system.handler.poll_lcd_updates()
+    assert row.box is not None
+    area = (window.box.x0, window.box.y0 + window.content_box.y0 + row.box.y0, row.box.width, row.box.height)
+    rows = [pygame.image.tobytes(f.subsurface(area), "RGB") for f in fake_lcd.frames[shown:]]
+    assert rows and set(rows) == {rows[-1]}
+
+
 def test_row_turn_on_an_empty_slot_and_across_a_snapshot(v3_system, listing, clock) -> None:
     listing.text = json.dumps({"files": LIBRARY[1:]})  # the top folder holds only folders
     window = _open_window(v3_system, _plugin())
@@ -491,7 +508,7 @@ def test_removing_the_plugin_closes_its_panels_but_not_the_tuner(v3_system, list
     _, picker = _open_picker(v3_system, _plugin(T[0]))
     _press(v3_system, picker, picker._title)
     assert isinstance(handler.lcd.pstack.current, Menu)
-    handler.set_tuner_source_factory(lambda port, *, name: MagicMock())
+    handler.set_tuner_backend_factory(lambda port: FakeTuner(None))
     handler.toggle_tuner_enable()
     _from_modui(v3_system, "remove /graph/nam")
     assert handler.lcd.pstack.current is handler._tuner_panel  # which alone can unmute the output

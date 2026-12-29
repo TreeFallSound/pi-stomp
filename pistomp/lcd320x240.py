@@ -27,7 +27,7 @@ import common.token as Token
 from pistomp.controller import ControlType
 import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
-from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
+from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
 from modalapi.user_files import FileProperty
 from ui.bluetooth_menu import BluetoothMenu
@@ -79,6 +79,9 @@ from pistomp.analogmidicontrol import AnalogMidiControl, as_midi_value
 from blend.manager import BlendMode
 
 if TYPE_CHECKING:
+    import board
+    import digitalio
+
     from modalapi.modhandler import Modhandler
 
 # Parameter dialog auto-dismiss timeout (seconds)
@@ -131,16 +134,22 @@ class Subtitle(TextWidget):
             self.parent.redraw_region(old.union(new))
 
 
-def _claim_panel_pin(pin):
-    """Claim an LCD pin, retrying while the boot splash holds it mid-frame."""
+def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
+    """Take an LCD pin as an output, retrying while another process draws with it.
+
+    The switch from input to output releases the pin for a moment, so it is part of the claim.
+    """
     import digitalio
 
     deadline = time.monotonic() + 2.0
     while True:
         try:
-            return digitalio.DigitalInOut(pin)
+            claimed = digitalio.DigitalInOut(pin)
+            claimed.switch_to_output(value)
+            return claimed
         except Exception as e:
-            if str(e) != "GPIO busy" or time.monotonic() > deadline:
+            # lgpio.error's str() has quotes around the message.
+            if "GPIO busy" not in str(e) or time.monotonic() > deadline:
                 raise
             time.sleep(0.02)
 
@@ -170,8 +179,8 @@ class Lcd:
             reset_pin = digitalio.DigitalInOut(board.D5) if reset else None
             display = LcdIli9341(
                 board.SPI(),
-                _claim_panel_pin(board.CE0),
-                _claim_panel_pin(board.D6),
+                _claim_panel_pin(board.CE0, True),
+                _claim_panel_pin(board.D6, False),
                 reset_pin,
                 spi_speed_hz,
                 flip,
@@ -1156,24 +1165,6 @@ class Lcd:
         panel = self.pstack.find_panel_type(panel_cls)
         if panel is not None:
             self.pstack.pop_panel(panel)
-
-    def draw_vu_calibration_dialog(self, symbol, value, commit_callback):
-        if value is None:
-            value = 512  # 1024 / 2
-        name = "VU Calibration"
-        info = PortInfo(name=name, symbol=Symbol(symbol), ranges={"minimum": 0, "maximum": 1023})
-        param = Parameter(info, value, None)
-        context = EditContext(param, lambda _param, new_value: commit_callback(symbol, new_value))
-        d = Parameterdialog(
-            self.pstack,
-            context,
-            width=270,
-            height=130,
-            auto_destroy=False,
-            timeout=PARAMETER_DIALOG_TIMEOUT,
-        )
-        self.pstack.push_panel(d)
-        return d
 
     #
     # General
