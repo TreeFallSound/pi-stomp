@@ -19,28 +19,27 @@ from __future__ import annotations
 
 import logging
 import time
-from pathlib import Path
 
 from common.util import TEARDOWN_JOIN_S
-from pistomp.inputmeter.ring import PeakFrame, PeakReader
+from pistomp.native import program
+from pistomp.native.pair_ring import PairFrame, PairReader
 from pistomp.process_client import AudioProcessClient
 
 RETRY_S = 5.0
-_BINARY = Path(__file__).with_name("inputmeter")  # built from inputmeter.c by the Makefile
 
 
 class InputMeterClient(AudioProcessClient):
     """Peaks of the two inputs, from a JACK client that sees every sample."""
 
-    _frame_type = PeakFrame
+    _frame_type = PairFrame
 
     def __init__(self) -> None:
         super().__init__()
-        self._reader: PeakReader | None = None
+        self._reader: PairReader | None = None
         self._retry_at: float | None = None
 
     def _command(self) -> list[str]:
-        return [str(_BINARY)]
+        return [program("inputmeter")]
 
     def start(self) -> None:
         self._retry_at = None
@@ -49,8 +48,8 @@ class InputMeterClient(AudioProcessClient):
         except OSError as e:
             logging.error("inputmeter: failed to start, so the input LEDs stay dark: %s", e)
             return
-        assert isinstance(self._frame, PeakFrame)
-        self._reader = PeakReader(self._frame)
+        assert isinstance(self._frame, PairFrame)
+        self._reader = PairReader(self._frame)
 
     def stop(self) -> None:
         self._retry_at = None
@@ -69,4 +68,7 @@ class InputMeterClient(AudioProcessClient):
             self.stop()
             self._retry_at = time.monotonic() + RETRY_S
             return None
-        return self._reader.read() if self._reader is not None else None
+        pairs = self._reader.read() if self._reader is not None else []
+        if not pairs:
+            return None
+        return max(first for first, _ in pairs), max(second for _, second in pairs)

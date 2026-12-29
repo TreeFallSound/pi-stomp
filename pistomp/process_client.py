@@ -17,7 +17,7 @@
 
 """Base class for pi-stomp audio subprocess clients.
 
-Manages a single subprocess (a Python module unless _command says otherwise) backed by shared memory for
+Manages a single subprocess (a Python module unless _command names a program in pistomp/native) backed by shared memory for
 high-frequency telemetry (RT→main) and a stdin pipe for low-frequency control
 (main→subprocess).
 """
@@ -58,7 +58,7 @@ class AudioProcessClient:
     """Spawn, communicate with, and kill an audio subprocess.
 
     Subclasses declare:
-        _module     : str                      e.g. "pistomp.tuner"
+        _module     : str                      e.g. "pistomp.nam"
         _frame_type : type[ctypes.Structure]   SHM layout, or None for no telemetry
     """
 

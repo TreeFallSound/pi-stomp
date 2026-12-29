@@ -7,7 +7,7 @@ Use this to try a working tree on real hardware. It is not a release; for that, 
 PISTOMP_HOST=192.168.1.50 ./deploy.sh    # another device; PISTOMP_USER also works
 ```
 
-`deploy.sh` rsyncs the working tree, uncommitted changes included, to `/home/pistomp/pi-stomp/`, compiles `pistomp/inputmeter/inputmeter.c` there, restarts `mod-ala-pi-stomp`, and prints about two seconds of logs. It exits non-zero if the service is not active by then. The app takes longer than that to load, so follow the logs before calling a deploy good.
+`deploy.sh` rsyncs the working tree, uncommitted changes included, to `/home/pistomp/pi-stomp/`, compiles the JACK clients in `pistomp/native/` there, restarts `mod-ala-pi-stomp`, and prints about two seconds of logs. It exits non-zero if the service is not active by then. The app takes longer than that to load, so follow the logs before calling a deploy good.
 
 Stock images have no compiler, so the first deploy that needs one installs `make`, `gcc`, `libc6-dev` and `pkg-config` with `apt`: about 40 MB to download, 140 MB on disk. The device must be online for that. If the install fails, `deploy.sh` stops before copying anything; install a `.deb` instead.
 

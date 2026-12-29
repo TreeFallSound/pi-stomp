@@ -28,15 +28,15 @@ REMOTE_DIR="/home/pistomp/pi-stomp"
 
 echo "==> Deploying to ${TARGET}"
 
-# The pedal's inputmeter can stay only if it was built from the source we send.
-METER_SUM="$(cat pistomp/inputmeter/Makefile pistomp/inputmeter/*.[ch] | cksum)"
-METER="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null &&
+# The pedal's JACK clients can stay only if they were built from the source we send.
+NATIVE_SUM="$(cat pistomp/native/Makefile pistomp/native/*.[ch] | cksum)"
+NATIVE="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null &&
     command -v pkg-config >/dev/null && [ -e /usr/include/stdio.h ]; then echo build
-elif [ -e ${REMOTE_DIR}/pistomp/inputmeter/inputmeter ] &&
-    [ \"\$(cat ${REMOTE_DIR}/pistomp/inputmeter/Makefile ${REMOTE_DIR}/pistomp/inputmeter/*.[ch] | cksum)\" = '${METER_SUM}' ]; then echo keep
+elif [ -d ${REMOTE_DIR}/pistomp/native/bin ] &&
+    [ \"\$(cat ${REMOTE_DIR}/pistomp/native/Makefile ${REMOTE_DIR}/pistomp/native/*.[ch] | cksum)\" = '${NATIVE_SUM}' ]; then echo keep
 else echo install
 fi")"
-if [ "${METER}" = install ]; then
+if [ "${NATIVE}" = install ]; then
     echo "==> Installing a C compiler on the device (first deploy only, about 40 MB)"
     if ! ssh "${TARGET}" "sudo apt-get update -qq &&
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make gcc libc6-dev pkg-config"; then
@@ -44,7 +44,7 @@ if [ "${METER}" = install ]; then
         echo "You can install a .deb of this tree instead. Nothing was deployed."
         exit 1
     fi
-    METER=build
+    NATIVE=build
 fi
 
 rsync -az --delete \
@@ -56,15 +56,15 @@ rsync -az --delete \
     --exclude='debian' --exclude='build.sh' \
     --exclude='setup' --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' \
     --exclude='*.json' --exclude='*.toml' --exclude='*.lock' \
-    --exclude='/pistomp/inputmeter/inputmeter' \
+    --exclude='/pistomp/native/bin' \
     --filter='protect .git-meta' \
     ./ \
     "${TARGET}:${REMOTE_DIR}/"
 
-if [ "${METER}" = build ]; then
-    echo "==> Building the input meter"
-    # Remove it first, so a failed build can't leave an old one running with the new Python.
-    ssh "${TARGET}" "rm -f ${REMOTE_DIR}/pistomp/inputmeter/inputmeter && make -C ${REMOTE_DIR}/pistomp/inputmeter"
+if [ "${NATIVE}" = build ]; then
+    echo "==> Building the JACK clients"
+    # Remove them first, so a failed build can't leave old ones running with the new Python.
+    ssh "${TARGET}" "rm -rf ${REMOTE_DIR}/pistomp/native/bin && make -C ${REMOTE_DIR}/pistomp/native"
 fi
 
 echo "==> Restarting mod-ala-pi-stomp"

@@ -3,14 +3,12 @@
 import ctypes
 import math
 import subprocess
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-import pistomp.inputmeter
+from pistomp.native import SOURCE_DIR
 
-_HEADER_DIR = Path(pistomp.inputmeter.__file__).parent
 _RATE = 48000
 _PERIOD = 64
 _OFFSET = 0.0027  # -51 dBFS, as measured on a v3
@@ -29,7 +27,7 @@ def library(tmp_path_factory: pytest.TempPathFactory) -> ctypes.CDLL:
     directory = tmp_path_factory.mktemp("input_peak")
     source, binary = directory / "peak.c", directory / "peak.so"
     source.write_text(_PROGRAM)
-    subprocess.run(["cc", "-shared", "-fPIC", "-I", str(_HEADER_DIR), "-o", str(binary), str(source), "-lm"], check=True)
+    subprocess.run(["cc", "-shared", "-fPIC", "-I", str(SOURCE_DIR), "-o", str(binary), str(source), "-lm"], check=True)
     library = ctypes.CDLL(str(binary))
     pointer = ctypes.POINTER(ctypes.c_float)
     library.peak_of.argtypes = [pointer, ctypes.c_uint, ctypes.c_float, pointer]
