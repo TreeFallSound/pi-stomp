@@ -56,7 +56,7 @@ from plugins.eq.curve import (
 from uilib.box import Box
 from uilib.config import Config
 from uilib.glyphs.badge import BadgeGlyph
-from uilib.glyphs.circle_handle import handle_reach, paint_circle_handle
+from uilib.glyphs.circle_handle import HALO_R, paint_circle_handle
 from uilib.glyphs.curve import CURVE_BLEED, paint_curve, paint_curve_smear, smear_end
 from uilib.misc import INACTIVE_SHADE, InputEvent, get_text_size, shade_color
 from uilib.widget import Widget
@@ -325,7 +325,7 @@ class GraphWidget(Widget):
     @staticmethod
     def _node_box(pos: _NodePos) -> Box:
         cx, cy, _, _ = pos
-        r = handle_reach()
+        r = HALO_R + 1
         cy -= GRAPH_Y0
         return Box(cx - r, cy - r, cx + r + 1, cy + r + 1).intersection(Box(0, 0, GRAPH_W, GRAPH_H))
 
@@ -366,7 +366,7 @@ class GraphWidget(Widget):
             paint_curve(ctx, self._curve_y, shade_color(CURVE_COLOR, shade))
 
         if self._state is not None and self._node_positions:
-            node_r = handle_reach()
+            node_r = HALO_R + 1
             ordered: list[BandSpec] = [b for b in self._bands if b.name != self._selected_band]
             sel = next((b for b in self._bands if b.name == self._selected_band), None)
             if sel is not None:

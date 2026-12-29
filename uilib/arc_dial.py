@@ -42,7 +42,7 @@ from common.color import SELECT_COLOR
 from uilib.box import Box
 from uilib.config import Color, Config, FontName
 from uilib.glyphs.arc_ring import ArcRingGlyph, ColorRGB
-from uilib.glyphs.circle_handle import handle_reach, paint_circle_handle
+from uilib.glyphs.circle_handle import paint_circle_handle
 from uilib.misc import INACTIVE_SHADE, get_text_bbox, shade_color
 from uilib.paint import PaintContext
 from uilib.widget import Widget
@@ -143,7 +143,7 @@ def paint_arc_dial(
     # Value handle: the same circle-handle bubble every other value marker uses,
     # sized from the ring track and placed at the value position on the ring.
     # White, not the arc colour, so it reads against any filled hue.
-    bx, by = _handle_pos(ctx, glyph, cx, cy, t, ring_dy)
+    bx, by = _handle_pos(glyph, cx, cy, t, ring_dy)
     r = _bubble_radius(glyph)
     paint_circle_handle(ctx, bx, by, (255, 255, 255), selected, radius=r)
 
@@ -179,8 +179,8 @@ def paint_arc_dial(
     ctx.draw_text((int(round(ox)), int(round(oy))), text, fill=fill, font=label_font)
 
 
-def _handle_pos(ctx: PaintContext, glyph: ArcRingGlyph, cx: int, cy: int, t: float, ring_dy: int) -> tuple[int, int]:
-    """(x, y) of the value handle centre in ctx coords for the ring pasted at
+def _handle_pos(glyph: ArcRingGlyph, cx: int, cy: int, t: float, ring_dy: int) -> tuple[int, int]:
+    """(x, y) of the value handle centre for the ring pasted at
     (cx, cy) with offset ring_dy."""
     half = glyph.half_size
     tx, ty = glyph.tip_center(t)
@@ -333,12 +333,9 @@ class ArcDialWidget(Widget):
         assert self.box is not None
         cx = self.box.x0 + self.box.width // 2
         cy = self.box.y0 + self._cy()
-        half = self._ring.half_size
-        tx, ty = self._ring.tip_center(t)
-        x = cx - half + tx
-        y = cy - half + ty + _RING_NUDGE_Y
-        pad = handle_reach(_bubble_radius(self._ring))
-        return Box.xywh(round(x) - pad, round(y) - pad, 2 * pad + 1, 2 * pad + 1)
+        x, y = _handle_pos(self._ring, cx, cy, t, _RING_NUDGE_Y)
+        pad = _bubble_radius(self._ring) + 3
+        return Box.xywh(x - pad, y - pad, 2 * pad + 1, 2 * pad + 1)
 
     def _dirty_rect(self, old_t: float, new_t: float) -> Box:
         """Tight dirty rect: for small moves only the two handle positions + the

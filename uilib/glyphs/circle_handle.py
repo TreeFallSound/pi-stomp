@@ -33,24 +33,18 @@ from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
 
 HANDLE_R = 4
+HALO_R = 6
 HALO_COLOR = SELECT_COLOR
 
 _ERASER_COLOR = (0, 0, 0)
 
-# From the handle's radius out to each edge, in px.
-_FILL = -0.3
-_ERASER = 2.67
-_HALO = 2.5
-_HALO_HALF = 0.665
+# The yellow line and the black gap inside it, in px, around anything selected on a track.
+SELECT_LINE = 1.25
+SELECT_GAP = 2.0
 
-
-def _halo(radius: int) -> RingGlyph:
-    return RingGlyph(radius + _HALO, _HALO_HALF, SOFT_EDGE)
-
-
-def handle_reach(radius: int = HANDLE_R) -> int:
-    """How many px from its centre a selected handle can paint."""
-    return _halo(radius).half_size
+# From the handle's radius out to the edge of its disc and the middle of its halo, in px.
+_FILL = -0.15
+_HALO = _FILL + SELECT_GAP + SELECT_LINE / 2
 
 
 def paint_circle_handle(
@@ -69,10 +63,10 @@ def paint_circle_handle(
     just outside it.
     """
     layers = [
-        (CircleGlyph(radius + _ERASER, SOFT_EDGE), _ERASER_COLOR),
+        (CircleGlyph(radius + _HALO, SOFT_EDGE), _ERASER_COLOR),
         (CircleGlyph(radius + _FILL, SOFT_EDGE), color),
     ]
     if selected:
-        layers.append((_halo(radius), HALO_COLOR))
+        layers.append((RingGlyph(radius + _HALO, SELECT_LINE / 2, SOFT_EDGE), HALO_COLOR))
     for glyph, tint in layers:
         ctx.paste(tint_mask(glyph.render(), tint), (cx - glyph.half_size, cy - glyph.half_size))

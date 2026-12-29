@@ -41,17 +41,10 @@ import pygame
 
 from common.color import ColorRGB
 from uilib.coverage import SOFT_EDGE, edge_coverage, ink_alpha
+from uilib.glyphs.circle_handle import SELECT_GAP, SELECT_LINE
 
 _START_DEG = 210.0  # arc start — 7-o'clock
 _SWEEP_DEG = 300.0  # total arc travel
-
-# Selection sandwich: an inset border tracing the filled sector's outer contour
-# (outer edge + caps), so a selected dial reads in the same visual language as
-# every other value marker. From the fill inward it stacks black then yellow at
-# the value handle's own weights — the arc's edge becomes a distance field:
-# original colour, black rim, yellow rim.
-_SEL_BLACK = 2.33   # black band width, matching the handle's eraser annulus
-_SEL_YELLOW = 1.33  # yellow band width, matching the handle's halo stroke
 
 __all__ = ["ArcRingGlyph", "ColorRGB"]
 
@@ -159,8 +152,8 @@ class ArcRingGlyph:
         filled, empty = np.square(np.array((filled_color, empty_color), dtype=np.float32))
         if highlight is not None:
             inset = np.minimum(self._inset, to_tip)[:, None]
-            rim = edge_coverage(_SEL_YELLOW - inset, SOFT_EDGE)
-            rims = edge_coverage(_SEL_YELLOW + _SEL_BLACK - inset, SOFT_EDGE)
+            rim = edge_coverage(SELECT_LINE - inset, SOFT_EDGE)
+            rims = edge_coverage(SELECT_LINE + SELECT_GAP - inset, SOFT_EDGE)
             filled = filled * (1.0 - rims) + np.square(np.array(highlight, dtype=np.float32)) * rim
         rgba = self._rgba
         rgba[self._lin, :3] = np.sqrt(empty + (filled - empty) * share) + 0.5

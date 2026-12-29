@@ -23,7 +23,7 @@ import pygame
 from common.color import ColorRGB
 
 # How many px the edges of dials and value handles fade over.
-SOFT_EDGE = 1.4
+SOFT_EDGE = 1.3
 
 _LUMA = np.array((0.299, 0.587, 0.114), dtype=np.float32) / 255.0
 
