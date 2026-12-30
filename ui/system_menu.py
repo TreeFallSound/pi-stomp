@@ -50,7 +50,6 @@ LABEL_CYCLE_S = 1.5
 @dataclass(frozen=True)
 class SystemMenuState:
     card_name: str
-    usb_stick: bool
     recovery: bool
     updates: bool = False
 
@@ -70,12 +69,16 @@ def recovery_spec(updates: bool, label: str = "Recovery") -> TileSpec:
     return TileSpec("recovery", "recovery", label)
 
 
-def tile_specs(state: SystemMenuState) -> list[TileSpec]:
+def backup_spec(usb_stick: bool) -> TileSpec:
+    return TileSpec("backup", "backup", "Backup", dim=not usb_stick)
+
+
+def tile_specs(state: SystemMenuState, usb_stick: bool) -> list[TileSpec]:
     specs = [
         TileSpec("tuner", "tuner", "Tuner"),
         TileSpec("banks", "banks", "Banks"),
         TileSpec("boards", "boards", "Boards"),
-        TileSpec("backup", "backup", "Backup", dim=not state.usb_stick),
+        backup_spec(usb_stick),
         TileSpec("audio", "chip", state.card_name, CARD),
         TileSpec("capture", "capture", "Capture"),
     ]
@@ -147,6 +150,7 @@ class SystemMenu(Dialog):
         state: SystemMenuState,
         *,
         imagedir: str,
+        has_usb_stick: Callable[[], bool],
         on_tile: Callable[[TileKey], None],
         on_shutdown: Callable[[], None],
         on_reboot: Callable[[], None],
@@ -154,6 +158,7 @@ class SystemMenu(Dialog):
     ) -> None:
         super().__init__(width=self.W, height=self.H, title="System", auto_destroy=True)
         self._state = state
+        self._has_usb_stick = has_usb_stick
         self._clock = clock
         self._cycle_from: float | None = None
         self.tiles: dict[TileKey, Tile] = {}
@@ -162,7 +167,7 @@ class SystemMenu(Dialog):
         rule_y = button_top(self.H) - RULE_SPACE
         cell_w = (self.W - (self.COLUMNS + 1) * m) // self.COLUMNS
         cell_h = (rule_y - 3 * m) // 2
-        for i, spec in enumerate(tile_specs(state)):
+        for i, spec in enumerate(tile_specs(state, has_usb_stick())):
             row, col = divmod(i, self.COLUMNS)
             tile = Tile(
                 box=Box.xywh(m + col * (cell_w + m), m + row * (cell_h + m), cell_w, cell_h),
@@ -191,6 +196,7 @@ class SystemMenu(Dialog):
 
     @override
     def tick(self) -> None:
+        self.tiles["backup"].set_spec(backup_spec(self._has_usb_stick()))
         tile = self.tiles.get("recovery")
         if tile is None or not self._state.updates:
             return

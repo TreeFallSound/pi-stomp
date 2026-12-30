@@ -36,24 +36,24 @@ def test_welcome_saga(v3_system: SystemFixture, snapshot):
 
     with _with_backup_drive(v3_system):
         _open_welcome(v3_system)
-    snapshot("opened")
+        snapshot("opened")
 
-    # Nav right twice to reach Setup..., then back to Start
-    nav_step(handler, 1)
-    handler.poll_lcd_updates()
-    snapshot("restore_selected")
-    nav_step(handler, 1)
-    handler.poll_lcd_updates()
-    snapshot("setup_selected")
-    nav_step(handler, -2)
-    handler.poll_lcd_updates()
-    snapshot("start_selected")
+        # Nav right twice to reach Setup..., then back to Start
+        nav_step(handler, 1)
+        handler.poll_lcd_updates()
+        snapshot("restore_selected")
+        nav_step(handler, 1)
+        handler.poll_lcd_updates()
+        snapshot("setup_selected")
+        nav_step(handler, -2)
+        handler.poll_lcd_updates()
+        snapshot("start_selected")
 
-    # Click Start
-    nav_click(handler)
-    snapshot("dismissed")
+        # Click Start
+        nav_click(handler)
+        snapshot("dismissed")
 
-    handler.settings.set_setting.assert_called_with(Token.WELCOME_SEEN, True)  # pyright: ignore[reportAttributeAccessIssue]
+        handler.settings.set_setting.assert_called_with(Token.WELCOME_SEEN, True)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def test_not_shown_when_seen(v3_system: SystemFixture):
@@ -72,14 +72,14 @@ def test_setup_noop(v3_system: SystemFixture, snapshot):
     with _with_backup_drive(v3_system):
         _open_welcome(v3_system)
 
-    # Nav to Setup... and click
-    nav_step(handler, 2)
-    nav_click(handler)
-    handler.poll_lcd_updates()
-    snapshot("setup_noop")
+        # Nav to Setup... and click
+        nav_step(handler, 2)
+        nav_click(handler)
+        handler.poll_lcd_updates()
+        snapshot("setup_noop")
 
-    # Welcome should still be current (dialog pushed above it)
-    assert handler.lcd.pstack.find_panel_type(WelcomePanel) is not None
+        # Welcome should still be current (dialog pushed above it)
+        assert handler.lcd.pstack.find_panel_type(WelcomePanel) is not None
 
 
 def test_restore_success(v3_system: SystemFixture, snapshot):
@@ -146,35 +146,20 @@ def test_restore_failure_keeps_welcome_and_never_restarts(v3_system: SystemFixtu
     assert Token.WELCOME_SEEN not in [c.args[0] for c in calls]
 
 
-def test_restore_button_is_dim_and_unreachable_with_no_backup(v3_system: SystemFixture, snapshot):
-    """With no drive holding a backup there is nothing to restore. The button says so and
-    NAV goes from Start straight to Setup."""
+def test_restore_button_follows_the_drive(v3_system: SystemFixture, snapshot):
     handler = v3_system.handler
 
     _open_welcome(v3_system)
     snapshot("restore_disabled")
-
     panel = handler.lcd.pstack.find_panel_type(WelcomePanel)
     assert panel is not None
-    assert panel._btn_restore not in panel.sel_list
-
-    nav_step(handler, 1)
-    handler.poll_lcd_updates()
-    assert panel.sel_ref is panel._btn_setup
-
-
-def test_restore_button_enables_when_a_drive_appears(v3_system: SystemFixture):
-    """The user plugs the drive in while the welcome screen is up. Nothing reports a new
-    mount, thus the panel polls, and NAV order stays Start, Restore, Setup."""
-    handler = v3_system.handler
-
-    _open_welcome(v3_system)
-    panel = handler.lcd.pstack.find_panel_type(WelcomePanel)
-    assert panel is not None
-    assert panel._btn_restore not in panel.sel_list
+    assert panel.sel_list == [panel._btn_start, panel._btn_setup]
 
     with _with_backup_drive(v3_system):
-        panel._restore_checked_at = 0.0
         handler.poll_lcd_updates()
+        snapshot("restore_enabled")
+        assert panel.sel_list == [panel._btn_start, panel._btn_restore, panel._btn_setup]
 
-    assert panel.sel_list == [panel._btn_start, panel._btn_restore, panel._btn_setup]
+    handler.poll_lcd_updates()
+    snapshot("restore_disabled")
+    assert panel.sel_list == [panel._btn_start, panel._btn_setup]
