@@ -22,7 +22,7 @@ from uilib.glyphs.toggle import ToggleGlyph
 from uilib.misc import TextHAlign
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
-from uilib.text import Button
+from uilib.text import Button, ScrollingText, TextWidget
 from uilib.text_raster import draw_run, text_extent
 from uilib.widget import Widget
 
@@ -121,17 +121,50 @@ def _light(surface: pygame.Surface, ink: tuple[int, int, int], ground: tuple[int
     return float(((light - start) / (end - start)).sum())
 
 
-@pytest.mark.parametrize("ink, ground", [(WHITE, BLACK), (BLACK, WHITE), (BLACK, (120, 120, 120))])
+@pytest.mark.parametrize(
+    "ink, ground",
+    [
+        (WHITE, BLACK),
+        (BLACK, WHITE),
+        (BLACK, (120, 120, 120)),
+        ((48, 48, 48), WHITE),
+        ((120, 120, 120), WHITE),
+        ((170, 170, 170), WHITE),
+        (WHITE, (64, 64, 64)),
+    ],
+)
 @pytest.mark.parametrize("font_name", ["default", "small", "tiny", "arc_label", "default_title"])
 def test_text_weighs_what_raw_mixing_made_it_weigh(font_name, ink, ground):
     font = Config().get_font(font_name)
     text = "Neural Amp Modeler"
     raw, _ = font.render(text, ink)
     drawn = pygame.Surface((300, 60), pygame.SRCALPHA)
-    draw_run(drawn, (8, 8), text, font, (*ink, 255))
+    draw_run(drawn, (8, 8), text, font, (*ink, 255), ground)
     assert _light(drawn, ink, ground) == pytest.approx(
         _light(raw, ink, ground), rel=0.08
     )
+
+
+def _shown(widget_type: type[TextWidget], ground: tuple[int, int, int], start: tuple[int, int, int]) -> np.ndarray:
+    """``widget_type`` drawn on ``ground``, after a first draw on ``start``."""
+    grey = (120, 120, 120)
+    panel = ContainerWidget(box=Box(0, 0, 100, 30))
+    text = widget_type(box=Box(0, 0, 100, 30), text="v3.0.0", fgnd_color=grey, bkgnd_color=start, parent=panel)
+    panel.refresh()
+    text.set_background(ground)
+    panel.refresh()
+    assert panel.surface is not None
+    return pygame.surfarray.array3d(panel.surface)
+
+
+@pytest.mark.parametrize("widget_type", [TextWidget, ScrollingText])
+def test_text_edges_follow_the_widgets_background(widget_type):
+    font = Config().get_font("default")
+    on_white = _opaque((100, 30), WHITE)
+    draw_run(on_white, (0, 0), "v3.0.0", font, (120, 120, 120, 255), WHITE)
+    expected = np.unique(pygame.surfarray.array3d(on_white))
+    for start in (WHITE, BLACK):
+        np.testing.assert_array_equal(np.unique(_shown(widget_type, WHITE, start)), expected)
 
 
 def test_letters_are_spaced_to_a_fraction_of_a_pixel():

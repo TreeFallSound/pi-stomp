@@ -23,9 +23,9 @@ The maths assumes a panel gamma of 2.0. The panels differ, so each board loads i
 
 - Work out how much of each pixel a shape covers, then turn that **coverage** into **alpha** once, where the surface is built and cached, with `uilib/coverage.py`. Blits stay plain SDL blits.
 - White glyph masks hold coverage. `tint_mask` converts them, because the right alpha depends on the colour.
-- Black on anything and any colour on black are exact. For a light rounded rectangle on a coloured ground, pass `ground`.
+- Black on anything and any colour on black are exact. Any other pair needs the `ground`. Text gets it from its widget's `bkgnd_color`, so set that to what is really behind the text. Rounded rectangles take it as an argument.
 - Draw text with `ctx.draw_text`, or `draw_run` on a bare surface, never `font.render_to`: they also place letters to a fraction of a pixel. Measure it with `get_text_size` or `text_extent`. To centre it, use `centred_x`.
-- `uilib/text_raster.py` also makes light text slightly thinner and dark text slightly thicker, because the UI is designed around the weight that raw mixing gave. It takes only pure black as dark, so on a light background draw text in black.
+- `uilib/text_raster.py` also makes light text slightly thinner and dark text slightly thicker, because the UI is designed around the weight that raw mixing gave. The less the text contrasts with its ground, the smaller the change.
 - Icons are the exception: their coverage is used as alpha unchanged. Colour one with `tint_icon`.
 - Dials and value handles fade over `SOFT_EDGE` px, because thin bright lines look stepped with a 1 px edge. Draw a handle with `paint_circle_handle`.
 - Fades, dimming and colour ramps are not coverage. Leave them as raw values.
