@@ -6,6 +6,8 @@ directly, no submenu. LONGPRESS still resets that band's gain to 0 dB.
 
 from __future__ import annotations
 
+import pygame
+
 from uilib.parameterdialog import Parameterdialog
 
 from plugins.capseq10.band_spec import BAND_SPECS
@@ -37,6 +39,14 @@ def test_graphic_eq_nav_only_edits_band_gain(v2_system: SystemFixture, nav_handl
 
     nav_handler(12)
     handler.poll_lcd_updates()
+    dialog = current_dialog(v2_system)
+    assert dialog is not None
+    surface = handler.lcd.pstack.surface
+    assert surface is not None
+    before = pygame.image.tobytes(surface, "RGB")
+    dialog.refresh()
+    handler.poll_lcd_updates()
+    assert pygame.image.tobytes(surface, "RGB") == before
     snapshot("band0_dialog_edited")
 
     nav_click(handler)

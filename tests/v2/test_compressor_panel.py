@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import cast
 
+import pygame
+
 from pistomp.compmeter.client import GrMeterClient
 from pistomp.compmeter.engine import GrReading
 from uilib.parameterdialog import Parameterdialog
@@ -44,6 +46,14 @@ def test_acomp_nav_only_edits_ratio(v2_system: SystemFixture, nav_handler, snaps
 
     nav_handler(6)
     handler.poll_lcd_updates()
+    dialog = current_dialog(v2_system)
+    assert dialog is not None
+    surface = handler.lcd.pstack.surface
+    assert surface is not None
+    before = pygame.image.tobytes(surface, "RGB")
+    dialog.refresh()
+    handler.poll_lcd_updates()
+    assert pygame.image.tobytes(surface, "RGB") == before
     snapshot("ratio_dialog_edited")
 
     nav_click(handler)
