@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- Tweak knobs now stay within their mapped range while the parameter dialog is open.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.

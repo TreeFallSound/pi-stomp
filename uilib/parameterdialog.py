@@ -329,17 +329,22 @@ class Parameterdialog(Dialog):
         self.reset_timeout()
         self.parameter.preview(new_value)
 
-    def parameter_value_change(self, direction, count: int = 1, multiplier: float = 1.0):
+    def parameter_value_change(self, direction, count: int = 1, multiplier: float = 1.0, *, tweak: bool = False):
         self.reset_timeout()
 
-        delta = int(
-            round(effective_multiplier(multiplier, self.parameter, self.minimum, self.maximum) * direction * count)
-        )
+        minimum, maximum = self.minimum, self.maximum
+        steps = self.steps
+        if tweak and self.edit_context.grid_range is None:
+            minimum, maximum = self.parameter.minimum, self.parameter.maximum
+            if (minimum, maximum) != (self.minimum, self.maximum):
+                steps = ParameterSteps.for_parameter(self.parameter)
+
+        delta = int(round(effective_multiplier(multiplier, self.parameter, minimum, maximum) * direction * count))
         if self.edit_context.inverted:
             delta = -delta
         if delta == 0:
             return
-        new_value = self.steps.move(delta)
+        new_value = steps.move(delta)
         if new_value == self.parameter.value:
             return
 
@@ -400,11 +405,9 @@ class Parameterdialog(Dialog):
         return False
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
-        # The dialog edits a single parameter; the ParamEffect carries its
-        # symbol. Forward to the same step+commit path NAV uses.
         if symbol != self.parameter.symbol:
             return False
-        self.parameter_value_change(1 if rotations > 0 else -1, abs(rotations), multiplier)
+        self.parameter_value_change(rotations, multiplier=multiplier, tweak=True)
         return True
 
     def pop(self):
