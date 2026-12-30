@@ -28,6 +28,7 @@ _freetype = _get_freetype()
 import pygame
 import pygame.gfxdraw as gfxdraw
 
+from common.color import ColorRGB
 from uilib.box import Box
 from uilib.radius import Radius
 from uilib.text_raster import draw_run
@@ -58,6 +59,14 @@ def _color(c: ColorLike) -> pygame.Color:
 as_color = _color
 
 
+def opaque_rgb(c: ColorLike | None) -> ColorRGB | None:
+    """``c`` as RGB, or None if what is behind it would show."""
+    if c is None:
+        return None
+    color = _color(c)
+    return (color.r, color.g, color.b) if color.a == 255 else None
+
+
 def _ipt(p: Sequence[int]) -> Point:
     return (int(p[0]), int(p[1]))
 
@@ -75,11 +84,14 @@ class PaintContext:
     frame   : the current widget's rect in surface-coordinate space; widget-relative
               drawing methods translate (0,0) → frame.topleft. None on root
               contexts before painting() has been entered.
+    ground  : what the current widget erases itself to, if opaque; text edges
+              depend on it.
     """
 
     surface: pygame.Surface
     clip: Box
     frame: Optional[Box] = None
+    ground: ColorRGB | None = None
 
     # --- Widget-relative geometry helpers ---
 
@@ -237,26 +249,26 @@ class PaintContext:
         # re-drawn on every widget refresh, so freetype rasterization otherwise
         # dominates the hot paths (meters, readouts, axis labels). The blit
         # honors surface.set_clip, which font.render_to does not.
-        draw_run(self.surface, base_dst, text, font, (color.r, color.g, color.b, color.a))
+        draw_run(self.surface, base_dst, text, font, (color.r, color.g, color.b, color.a), self.ground)
 
     def paste(self, src: pygame.Surface, pos: Sequence[int], mask: Optional[pygame.Surface] = None) -> None:
         """Blit a surface onto self.surface at widget-relative coords."""
         self.surface.blit(src, _ipt(self._abs_xy(pos)))
 
     @contextmanager
-    def painting(self, frame: Box) -> Generator["PaintContext", None, None]:
-        """Yield a PaintContext scoped to `frame`.
+    def painting(self, frame: Box, ground: ColorLike | None = None) -> Generator["PaintContext", None, None]:
+        """Yield a PaintContext scoped to `frame`, whose widget erases itself to `ground`.
 
         Sets an SDL clip rectangle = clip ∩ frame so primitives that draw past
         the widget's frame are silently dropped. Pops the previous clip on exit.
         """
         visible = self.clip.intersection(frame)
         if visible.is_empty():
-            yield replace(self, frame=frame, clip=visible)
+            yield replace(self, frame=frame, clip=visible, ground=opaque_rgb(ground))
             return
         old_clip = self.surface.get_clip()
         self.surface.set_clip(_pg_rect(visible))
         try:
-            yield replace(self, frame=frame, clip=visible)
+            yield replace(self, frame=frame, clip=visible, ground=opaque_rgb(ground))
         finally:
             self.surface.set_clip(old_clip)

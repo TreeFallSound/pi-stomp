@@ -29,7 +29,7 @@ import pygame
 from freetype.raw import FT_Outline_Embolden, FT_Outline_Translate
 
 from common.color import ColorRGB
-from uilib.coverage import coverage_to_alpha
+from uilib.coverage import coverage_to_alpha, level
 
 if TYPE_CHECKING:
     import pygame._freetype
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 # FreeType lengths are in 1/64 px, y up. pygame's wrapper rounds them to whole pixels.
 _PX = 64
 _STEP = _PX // 8
-# Stroke added to dark text and taken off light text.
+# Stroke added to black text and taken off text on black.
 _WEIGHT = 17
 
 
@@ -116,9 +116,21 @@ def text_extent(text: str, font: pygame._freetype.Font) -> TextExtent:
     )
 
 
-def _rasterize(slot: ft.GlyphSlot, x: int, y: int, dark: bool) -> tuple[np.ndarray, int, int]:
+def _known_ground(ink: ColorRGB, ground: ColorRGB | None) -> ColorRGB | None:
+    """``ground`` where it matters: black ink is exact on anything, and any ink is exact on black."""
+    return ground if ground is not None and any(ink) and any(ground) else None
+
+
+def _weight(ink: ColorRGB, ground: ColorRGB | None) -> int:
+    """Stroke to add. Raw mixing misjudges an edge in proportion to this contrast."""
+    if ground is None:
+        return -_WEIGHT if any(ink) else _WEIGHT
+    top, base = float(level(ink)), float(level(ground))
+    return round(_WEIGHT * (base - top) / (base + top))
+
+
+def _rasterize(slot: ft.GlyphSlot, x: int, y: int, weight: int) -> tuple[np.ndarray, int, int]:
     """[x, y] coverage 0..255 with the pen at ``x``, ``y``, and the px of its left column and top edge."""
-    weight = _WEIGHT if dark else -_WEIGHT
     outline = byref(slot.outline._FT_Outline)
     FT_Outline_Embolden(outline, weight)
     # Emboldening moves only the right and top edges.
@@ -130,26 +142,28 @@ def _rasterize(slot: ft.GlyphSlot, x: int, y: int, dark: bool) -> tuple[np.ndarr
 
 
 @lru_cache(maxsize=4096)
-def _letter_coverage(font: pygame._freetype.Font, char: str, phase: int, dark: bool) -> tuple[np.ndarray, int, int]:
-    return _rasterize(_load(font, char), phase, 0, dark)
+def _letter_coverage(font: pygame._freetype.Font, char: str, phase: int, weight: int) -> tuple[np.ndarray, int, int]:
+    return _rasterize(_load(font, char), phase, 0, weight)
 
 
 @lru_cache(maxsize=512)
-def _run(text: str, font: pygame._freetype.Font, color: tuple[int, int, int, int]) -> tuple[pygame.Surface, int, int]:
+def _run(
+    text: str, font: pygame._freetype.Font, color: tuple[int, int, int, int], ground: ColorRGB | None
+) -> tuple[pygame.Surface, int, int]:
     """``text`` cropped to its ink, with the ink's offset from the pen and from the top of the line."""
     extent = text_extent(text, font)
     # 1 px spare: dark letters are drawn larger than measured.
     left, top = math.floor(extent.left) - 1, extent.top + 1
     coverage = np.zeros((math.ceil(extent.right) + 1 - left, top - extent.bottom + 1), dtype=np.uint16)
-    dark = not any(color[:3])
+    weight = _weight(color[:3], ground)
     for char, pen in zip(text, _pens(font, text)[0]):
         if char.isspace():
             continue
         cell, phase = divmod(round(pen / _STEP) * _STEP, _PX)
-        ink, first, above = _letter_coverage(font, char, phase, dark)
+        ink, first, above = _letter_coverage(font, char, phase, weight)
         x, y = cell + first - left, top - above
         coverage[x : x + ink.shape[0], y : y + ink.shape[1]] += ink
-    return _inked(np.minimum(coverage, 255), color), left, int(font.get_sized_ascender()) - top
+    return _inked(np.minimum(coverage, 255), color, ground), left, int(font.get_sized_ascender()) - top
 
 
 def draw_run(
@@ -158,11 +172,16 @@ def draw_run(
     text: str,
     font: pygame._freetype.Font,
     color: tuple[int, int, int, int],
+    ground: ColorRGB | None = None,
 ) -> None:
-    """Draw ``text`` with its pen starting at ``pos``, the top left of the line."""
+    """Draw ``text`` with its pen starting at ``pos``, the top left of the line.
+
+    Pass the ``ground`` it will end up on, which need not be on ``surface`` yet. Without one, text that is not
+    black is taken to be on black.
+    """
     if not text or text.isspace():
         return
-    run, dx, dy = _run(text, font, color)
+    run, dx, dy = _run(text, font, color, _known_ground(color[:3], ground))
     surface.blit(run, (pos[0] + dx, pos[1] + dy))
 
 
@@ -172,6 +191,7 @@ def centred_letter(
     size: tuple[int, int],
     color: ColorRGB,
     nudge: float = 0.0,
+    ground: ColorRGB | None = None,
 ) -> pygame.Surface:
     """One letter centred to a fraction of a pixel, for chips too small to round to a whole one."""
     width, height = size
@@ -181,19 +201,20 @@ def centred_letter(
     line_middle = (face.ascender + face.descender) / 2 / face.units_per_EM * font.size * _PX
     x = (width * _PX - max(letter.right, letter.advance)) / 2 + nudge * _PX
     y = height * _PX / 2 - line_middle
-    ink, left, top = _rasterize(slot, round(x), round(y), not any(color))
+    ground = _known_ground(color, ground)
+    ink, left, top = _rasterize(slot, round(x), round(y), _weight(color, ground))
     chip = pygame.Surface(size, pygame.SRCALPHA)
-    chip.blit(_inked(ink, (*color, 255)), (left, height - top))
+    chip.blit(_inked(ink, (*color, 255), ground), (left, height - top))
     return chip
 
 
-def _inked(coverage: np.ndarray, color: tuple[int, int, int, int]) -> pygame.Surface:
+def _inked(coverage: np.ndarray, color: tuple[int, int, int, int], ground: ColorRGB | None) -> pygame.Surface:
     surface = pygame.Surface(coverage.shape, pygame.SRCALPHA)
     surface.fill(color[:3])
     alpha = pygame.surfarray.pixels_alpha(surface)
     alpha[:] = coverage
     del alpha  # release the surface lock
-    coverage_to_alpha(surface, ink=color[:3])
+    coverage_to_alpha(surface, ground, ink=color[:3])
     if color[3] < 255:
         surface.fill((255, 255, 255, color[3]), special_flags=pygame.BLEND_RGBA_MULT)
     return surface
