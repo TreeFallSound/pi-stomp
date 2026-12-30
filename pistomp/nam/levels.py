@@ -64,6 +64,11 @@ class CodecLevels:
             self._card.set_channel_volumes(control, left, right, store=False)
         self._saved.clear()
 
+    @property
+    def in1_gain(self) -> float:
+        control = self._card.CAPTURE_VOLUME
+        return self._saved[control][0] if control is not None and control in self._saved else 0.0
+
     def set_in2(self, db: float) -> None:
         self._set_right(self._card.CAPTURE_VOLUME, db)
 
