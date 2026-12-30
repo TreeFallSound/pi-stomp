@@ -103,6 +103,7 @@ def _build_stack(
 
         mock_audiocard = MagicMock()
         mock_audiocard.get_volume_parameter.return_value = 0.0
+        mock_audiocard.get_sample_rate.return_value = 48000
         mock_audiocard.clip_dbfs.return_value = -0.2
         mock_audiocard.NAME = "IQaudIO Codec"
         mock_audiocard.SHORT_NAME = "IQaudIO"

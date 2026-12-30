@@ -1040,7 +1040,7 @@ class Modhandler(Handler):
         assert self._current is not None
         info = self.current.pedalboard.get_plugin_data(msg.uri)
         plugin = self.current.pedalboard._build_plugin(
-            msg.instance, msg.uri, msg.x, msg.y, info, msg.instance_number
+            msg.instance, msg.uri, msg.x, msg.y, info, self.audiocard.get_sample_rate(), msg.instance_number
         )
         if plugin is None:
             logging.warning(f"Dynamic plugin add: no metadata for URI {msg.uri}, skipping")
@@ -1194,7 +1194,7 @@ class Modhandler(Handler):
 
         # create a new one
         pedalboard = Pedalboard.Pedalboard(title, bundle, root_uri=self.root_uri, customizer=plugin_lookup)
-        pedalboard.hydrate(self.plugin_dict)
+        pedalboard.hydrate(self.plugin_dict, self.audiocard.get_sample_rate())
         self.pedalboards[bundle] = pedalboard
 
         # replace the pedalboard in pedalboard_list with the new one
@@ -1212,7 +1212,8 @@ class Modhandler(Handler):
         return read_pedalboard_bundle(self.last_json_monitor.path)
 
     def set_current_pedalboard(self, pedalboard):
-        pedalboard.hydrate(self.plugin_dict)
+        if not pedalboard.hydrated:
+            pedalboard.hydrate(self.plugin_dict, self.audiocard.get_sample_rate())
 
         # Pop non-persisting panels above the first persister (e.g. a parameter
         # dialog or plugin panel is dismissed; the tuner survives).
