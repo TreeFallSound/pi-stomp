@@ -9,7 +9,7 @@ import wave
 import numpy as np
 import pytest
 
-from pistomp.nam.wavio import load_wav_float32
+from pistomp.nam.wavio import excerpt, load_wav_float32
 
 
 def _write_wav_24bit_mono(samples_int24: list[int], sample_rate: int = 48000) -> bytes:
@@ -98,3 +98,15 @@ class TestLoadWavFloat32:
         path = _tmp_wav(tmp_path, [0], sample_rate=44100)
         with pytest.raises(ValueError, match="48000"):
             load_wav_float32(path)
+
+
+def test_excerpt_joins_at_rising_zero_crossings():
+    tone = np.sin(np.arange(48000) * 0.05 + 1.0).astype(np.float32)
+    joined = excerpt(tone, [(1000, 5000), (20050, 24000)])
+    assert len(joined) == pytest.approx(7950, abs=130)
+    assert abs(joined[0]) < 0.05 and abs(joined[-1]) < 0.05
+    assert np.max(np.abs(np.diff(joined))) < 0.1  # each side is within one 0.05 step of zero
+
+
+def test_excerpt_without_a_crossing_cuts_where_asked():
+    assert len(excerpt(np.zeros(100, dtype=np.float32), [(10, 20), (50, 55)])) == 15

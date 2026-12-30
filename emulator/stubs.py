@@ -62,6 +62,16 @@ class VirtualAudiocard(Audiocard):
         self._volumes[param_name] = value
         return True
 
+    def flush_store(self) -> None:
+        pass
+
+    def get_channel_volumes(self, param_name: str) -> tuple[float, float] | None:
+        volume = self.get_volume_parameter(param_name)
+        return volume, volume
+
+    def set_channel_volumes(self, param_name: str, left: float, right: float, store: bool = True) -> bool:
+        return True
+
     def get_switch_parameter(self, param_name):
         return self._switches.get(param_name, False)
 

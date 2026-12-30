@@ -15,256 +15,282 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+
+"""Runs the NAM Capture page's audio on a worker thread: isolating the ports, setting
+levels and recording. The panel asks, then polls status()."""
+
 from __future__ import annotations
 
 import logging
 import math
+import queue
 import threading
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
 
-from pistomp.nam import routing
-from pistomp.nam.client import NamCaptureClient
-from pistomp.nam.wavio import wav_duration
+from pistomp.audiocard import Audiocard
+from pistomp.nam import recovery, routing
+from pistomp.nam.client import Exit, NamClient, Reading
+from pistomp.nam.levels import IN2_MAX_DB, IN2_MIN_DB, CodecLevels, in2_gain_for
 
-_REAMP_WAV = Path(__file__).resolve().parents[2] / "setup" / "nam" / "T3K-sweep-v3.wav"
+REAMP_WAV = Path(__file__).resolve().parents[2] / "setup" / "nam" / "T3K-sweep-v3.wav"
 
-# Exit codes from the NAM subprocess
-_EXIT_DONE = 0
-_EXIT_SILENCE = 1
-_EXIT_CLIP = 2
-_EXIT_ABORTED = 5
+# The loudest seconds of T3K-sweep-v3. Which of them a pedal peaks in depends on how hard it's driven.
+_LOUD_SPANS_S = ((16.0, 19.0), (44.0, 46.0))
+_SILENCE_DB = -15.0
+_POLL_S = 0.05
 
 
-class CaptureState(Enum):
-    IDLE = auto()
-    CAPTURING = auto()
-    DONE = auto()
+class State(Enum):
+    READY = auto()
+    SETTING_LEVELS = auto()
+    RECORDING = auto()
+    SAVED = auto()
+    TOO_LOUD = auto()
+    NO_SIGNAL = auto()
+    CLIPPED = auto()
+    DROPPED_OUT = auto()
     FAILED = auto()
-    ABORTED = auto()
+
+
+@dataclass(frozen=True)
+class Status:
+    state: State = State.READY
+    in2_db: float | None = None  # dB below clipping: live, or in READY the peak that Set levels ended on
+    path: Path | None = None
+    peak_dbfs: float = 0.0
+    noise_dbfs: float = 0.0
+    clipped_at: float = 0.0
+
+    @property
+    def levels_set(self) -> bool:
+        return self.state is State.READY and self.in2_db is not None
+
+
+@dataclass
+class _Run:
+    """One press of a button. Its results are dropped once it is cancelled."""
+
+    cancelled: threading.Event = field(default_factory=threading.Event)
+
+
+def _db(level: float) -> float:
+    return 20.0 * math.log10(max(level, 1e-6))
+
+
+# Held while a page owns the ports, so one reopened at once waits for the last to put them back.
+_ports = threading.Lock()
 
 
 class NamCaptureEngine:
-    """Orchestrates a single FX-loop NAM recording session via a subprocess."""
-
-    def __init__(
-        self,
-        output_dir: Path | str,
-        reamp_wav: Path | str = _REAMP_WAV,
-        send_port: str = routing.FX_SEND_PORT,
-        return_port: str = routing.FX_RETURN_PORT,
-    ) -> None:
+    def __init__(self, output_dir: Path | str, audiocard: Audiocard, out2_db: float) -> None:
         self._output_dir = Path(output_dir)
-        self._reamp_wav = Path(reamp_wav)
-        self._send_port = send_port
-        self._return_port = return_port
+        self._card = audiocard
+        self._codec = CodecLevels(audiocard)
+        self._out2_db = out2_db
+        self._applied_out2_db: float | None = None
+        self._in2_gain = IN2_MIN_DB
 
-        self._state = CaptureState.IDLE
-        self._progress: float = 0.0
-        self._error: str | None = None
-        self._output_path: Path | None = None
-        self._pending_path: Path | None = None
-        self._thread: threading.Thread | None = None
-        self._abort = threading.Event()
         self._lock = threading.Lock()
-        self._client: NamCaptureClient | None = None
+        self._levels_db: float | None = None  # the peak Set levels ended on, while it still holds
+        self._status = Status()
+        self._run = _Run()
+        self._jobs: queue.Queue[Callable[[], None] | None] = queue.Queue()
+        self._worker = threading.Thread(target=self._work, daemon=True, name="nam-capture")
 
-    # ── public API ────────────────────────────────────────────────────────────
+    # ── called by the panel ───────────────────────────────────────────────────
 
-    @property
-    def state(self) -> CaptureState:
+    def open(self) -> None:
+        self._worker.start()
+
+    def close(self) -> None:
+        """Cancel, then put the routing and levels back. Doesn't wait for either."""
+        self._run.cancelled.set()
+        self._jobs.put(None)
+
+    def status(self) -> Status:
         with self._lock:
-            return self._state
+            return self._status
 
-    @property
-    def error(self) -> str | None:
+    def set_out2(self, db: float) -> None:
+        """Change the drive level. The levels set for the old one no longer apply."""
+        self._out2_db = db
         with self._lock:
-            return self._error
+            self._levels_db = None
+            if self._status.state is State.READY:
+                self._status = self._ready()
+        self._jobs.put(self._apply_out2)
 
-    @property
-    def output_path(self) -> Path | None:
-        with self._lock:
-            return self._output_path
+    def set_levels(self) -> None:
+        self._begin(State.SETTING_LEVELS, self._set_levels)
 
-    @property
-    def pending_path(self) -> Path | None:
-        with self._lock:
-            return self._pending_path
+    def record(self, name: str) -> None:
+        self._begin(State.RECORDING, lambda run: self._record(run, name))
 
-    def progress(self) -> float:
+    def cancel(self) -> None:
+        """Stop at once, keeping nothing. Also leaves a result screen."""
         with self._lock:
-            return self._progress
+            self._run.cancelled.set()
+            self._status = self._ready()
 
-    def start(self, name: str, clip_dbfs: float) -> None:
+    # ── worker ────────────────────────────────────────────────────────────────
+
+    def _ready(self) -> Status:
+        return Status(in2_db=self._levels_db)
+
+    def _begin(self, state: State, job: Callable[[_Run], None]) -> None:
         with self._lock:
-            if self._state == CaptureState.CAPTURING:
+            self._run.cancelled.set()
+            run = self._run = _Run()
+            if state is State.SETTING_LEVELS:
+                self._levels_db = None
+            self._status = Status(state)
+        self._jobs.put(lambda: self._guard(run, job))
+
+    def _publish(self, run: _Run, status: Status) -> None:
+        with self._lock:
+            if run.cancelled.is_set():
                 return
-            self._state = CaptureState.CAPTURING
-            self._progress = 0.0
-            self._error = None
-            self._output_path = None
-            self._pending_path = None
-            self._abort.clear()
+            if status.state in (State.CLIPPED, State.NO_SIGNAL):
+                self._levels_db = None
+            self._status = status
 
-        self._thread = threading.Thread(target=self._run, args=(name, clip_dbfs), daemon=True, name="nam-capture")
-        self._thread.start()
-
-    def level_snapshot_db(self) -> tuple[float, float] | None:
+    def _publish_levels(self, run: _Run, peak_db: float) -> None:
         with self._lock:
-            client = self._client
-        if client is None:
-            return None
-        snap = client.level_snapshot()
-        if snap is None:
-            return None
-        in_peak, out_peak = snap
+            if not run.cancelled.is_set():
+                self._levels_db = peak_db
+                self._status = self._ready()
 
-        def to_db(p: float) -> float:
-            return 20.0 * math.log10(max(p, 1e-10))
-
-        return to_db(in_peak), to_db(out_peak)
-
-    def stop(self) -> None:
-        self._abort.set()
-        if self._thread is not None:
-            self._thread.join(timeout=10.0)
-            self._thread = None
-
-    def reset(self) -> None:
-        with self._lock:
-            if self._state not in (CaptureState.DONE, CaptureState.FAILED, CaptureState.ABORTED):
-                return
-            self._state = CaptureState.IDLE
-            self._error = None
-            self._output_path = None
-            self._pending_path = None
-            self._progress = 0.0
-
-    # ── internal ──────────────────────────────────────────────────────────────
-
-    def _run(self, name: str, clip_dbfs: float) -> None:
-        saved: routing.Saved | None = None
-        client: NamCaptureClient | None = None
-
+    def _guard(self, run: _Run, job: Callable[[_Run], None]) -> None:
+        if run.cancelled.is_set():
+            return
         try:
-            if not self._reamp_wav.exists():
-                raise FileNotFoundError(
-                    f"Reamp WAV not found: {self._reamp_wav}\n"
-                    "Download T3K-sweep-v3.wav from the NAM trainer and place it at "
-                    f"{self._reamp_wav}"
-                )
+            job(run)
+        except Exception:
+            logging.exception("NAM capture failed")
+            self._publish(run, Status(State.FAILED))
 
-            duration = wav_duration(self._reamp_wav)
-
-            if self._abort.is_set():
-                self._set_state(CaptureState.ABORTED)
-                return
-
-            saved = routing.snapshot(self._send_port, self._return_port)
-            routing.clear(self._send_port, self._return_port)
-            routing.connect_monitor()
-
-            if self._abort.is_set():
+    def _work(self) -> None:
+        with _ports:
+            saved: routing.Saved = []
+            try:
+                saved = routing.to_isolate()
+                recovery.remember(saved, self._codec.open())
+                routing.isolate(saved)
+                self._codec.set_in2(self._in2_gain)
+                self._apply_out2()
+                while (job := self._jobs.get()) is not None:
+                    job()
+            except Exception:
+                logging.exception("NAM capture stopped")
+            finally:
+                self._codec.close()
                 routing.restore(saved)
-                saved = None
-                self._set_state(CaptureState.ABORTED)
-                return
+                recovery.forget()
 
-            out_wav = self._resolve_output_path(name)
-            with self._lock:
-                self._pending_path = out_wav
+    def _apply_out2(self) -> None:
+        db = self._out2_db
+        if db != self._applied_out2_db:
+            self._codec.set_out2(db)
+            self._applied_out2_db = db
 
-            client = NamCaptureClient()
-            client.start(
-                str(self._reamp_wav),
-                str(out_wav),
-                self._send_port,
-                self._return_port,
-                clip_dbfs,
-            )
-            with self._lock:
-                self._client = client
-
-            import time
-
-            t0 = time.monotonic()
-
-            while True:
-                if self._abort.is_set():
-                    client.stop()
-                    client.wait(timeout=10.0)
-                    with self._lock:
-                        self._client = None
-                        self._output_path = out_wav
-                        if self._state != CaptureState.FAILED:
-                            self._state = CaptureState.ABORTED
-                    return
-
-                rc = client.poll()
-                if rc is not None:
-                    client.stop()  # reap + release SHM (subprocess already exited)
-                    with self._lock:
-                        self._client = None
-                    self._apply_exit_code(rc, out_wav)
-                    return
-
-                elapsed = time.monotonic() - t0
-                with self._lock:
-                    self._progress = min(elapsed / duration, 0.99)
-
-                time.sleep(0.1)
-
-        except Exception as exc:
-            logging.error("NAM capture failed: %s", exc, exc_info=True)
-            with self._lock:
-                self._client = None
-                self._error = str(exc)
-                self._state = CaptureState.FAILED
-
+    def _supervise(
+        self, run: _Run, client: NamClient, on_reading: Callable[[Reading], None]
+    ) -> tuple[Exit, Reading | None]:
+        """Follow a started client until it exits or the run is cancelled."""
+        try:
+            while (code := client.poll()) is None:
+                if run.cancelled.is_set():
+                    return Exit.CANCELLED, None
+                reading = client.reading()
+                if reading is not None:
+                    on_reading(reading)
+                time.sleep(_POLL_S)
+            return Exit.of(code), client.reading()
         finally:
-            if client is not None and client.poll() is None:
-                client.stop()
-            with self._lock:
-                self._client = None
-            if saved is not None:
-                try:
-                    routing.restore(saved)
-                except Exception as exc:
-                    logging.error("NAM routing restore failed: %s", exc)
+            client.stop()
 
-    def _apply_exit_code(self, rc: int, out_wav: Path) -> None:
-        if rc == _EXIT_DONE:
-            with self._lock:
-                self._output_path = out_wav
-                self._progress = 1.0
-                self._state = CaptureState.DONE
-        elif rc == _EXIT_SILENCE:
-            with self._lock:
-                self._error = "No audio detected"
-                self._state = CaptureState.FAILED
-        elif rc == _EXIT_CLIP:
-            with self._lock:
-                self._error = "Reduce amp output"
-                self._state = CaptureState.FAILED
-        elif rc == _EXIT_ABORTED:
-            with self._lock:
-                self._output_path = out_wav
-                self._state = CaptureState.ABORTED
+    def _play(
+        self,
+        run: _Run,
+        silence_db: float,
+        on_reading: Callable[[Reading], None],
+        *,
+        spans: Sequence[tuple[float, float]] = (),
+        out: str = "",
+    ) -> tuple[Exit, Reading | None]:
+        routing.connect(routing.IN2, routing.OUT1)
+        try:
+            client = NamClient()
+            client.play(
+                str(REAMP_WAV), clip_dbfs=self._card.clip_dbfs(self._in2_gain), silence_db=silence_db, spans=spans, out=out
+            )
+            return self._supervise(run, client, on_reading)
+        finally:
+            routing.disconnect(routing.IN2, routing.OUT1)
+
+    def _below_clip(self, level: float) -> float:
+        return _db(level) - self._card.clip_dbfs(self._in2_gain)
+
+    def _use_in2_gain(self, gain: float) -> None:
+        self._codec.set_in2(gain)
+        self._in2_gain = gain
+
+    def _set_levels(self, run: _Run) -> None:
+        """Measure at the lowest gain. In2's gain comes after the pedal, so it only scales the result."""
+
+        def show(reading: Reading) -> None:
+            self._publish(run, Status(State.SETTING_LEVELS, in2_db=self._below_clip(reading.in2)))
+
+        self._use_in2_gain(IN2_MIN_DB)
+        # A quiet pedal isn't silent if the gain still to come would bring it up.
+        silence_db = _SILENCE_DB - (IN2_MAX_DB - IN2_MIN_DB)
+        code, reading = self._play(run, silence_db, show, spans=_LOUD_SPANS_S)
+        if code is Exit.DONE and reading is not None:
+            peak = _db(reading.in2_max)
+            gain = in2_gain_for(peak)
+            self._use_in2_gain(gain)
+            self._publish_levels(run, peak + gain - IN2_MIN_DB - self._card.clip_dbfs(gain))
+        elif code is Exit.CLIPPED:
+            self._publish(run, Status(State.TOO_LOUD))
+        elif code is Exit.SILENCE:
+            self._publish(run, Status(State.NO_SIGNAL))
         else:
-            with self._lock:
-                self._error = "Capture failed"
-                self._state = CaptureState.FAILED
+            self._publish(run, Status(State.FAILED))
 
-    def _resolve_output_path(self, name: str) -> Path:
+    def _record(self, run: _Run, name: str) -> None:
+        out = self._new_path(name)
+        code, reading = self._play(run, _SILENCE_DB, lambda _: None, out=str(out))
+        if run.cancelled.is_set():
+            out.unlink(missing_ok=True)
+        elif code is Exit.DONE and reading is not None:
+            self._publish(
+                run,
+                Status(
+                    State.SAVED,
+                    path=out,
+                    peak_dbfs=_db(reading.in2_max),
+                    noise_dbfs=_db(reading.noise),
+                ),
+            )
+        elif code is Exit.CLIPPED:
+            self._publish(run, Status(State.CLIPPED, clipped_at=reading.seconds if reading is not None else 0.0))
+        elif code is Exit.SILENCE:
+            self._publish(run, Status(State.NO_SIGNAL))
+        elif code is Exit.DROPPED_OUT:
+            self._publish(run, Status(State.DROPPED_OUT))
+        else:
+            self._publish(run, Status(State.FAILED))
+
+    def _new_path(self, name: str) -> Path:
         safe = (name.strip() or "capture").replace("/", "_").replace("\\", "_")
         self._output_dir.mkdir(parents=True, exist_ok=True)
-        out_wav = self._output_dir / f"{safe}.wav"
+        path = self._output_dir / f"{safe}.wav"
         n = 2
-        while out_wav.exists():
-            out_wav = self._output_dir / f"{safe}-{n}.wav"
+        while path.exists():
+            path = self._output_dir / f"{safe}-{n}.wav"
             n += 1
-        return out_wav
-
-    def _set_state(self, state: CaptureState) -> None:
-        with self._lock:
-            self._state = state
+        return path
