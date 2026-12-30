@@ -129,12 +129,33 @@ def test_longpress_form_valid(longpress):
     {},
     {"pedalboard": "SIDEWAYS"},
     {"bogus": 1},
-    "not_a_handler_name",
-    ["next_snapshot", "not_a_handler_name"],
+    5,
+    [["next_snapshot"]],
 ])
 def test_longpress_form_invalid(longpress):
     with pytest.raises(ConfigError):
         _parse(_fs_cfg(longpress))
+
+
+@pytest.mark.parametrize("longpress,kept", [
+    (["toggle_recording", "next_pedalboard"], ("next_pedalboard",)),
+    ("toggle_recording", ()),
+])
+def test_unknown_longpress_name_is_dropped_with_warning(longpress, kept, caplog):
+    from pistomp.config.adapt_v1 import adapt
+    from pistomp.config.schema_v1 import merge
+
+    effective = adapt(merge(_parse(_fs_cfg("next_snapshot")), _parse(_fs_cfg(longpress))))
+
+    assert effective.footswitches[0].longpress == kept
+    assert "'toggle_recording' on footswitch 0 in <test>" in caplog.text
+
+
+def test_schema_still_restricts_longpress_names():
+    validator = Draft202012Validator(json_schema())
+    assert validator.is_valid(_fs_cfg(["next_snapshot"]))
+    assert not validator.is_valid(_fs_cfg("toggle_recording"))
+    assert not validator.is_valid(_fs_cfg(["toggle_recording"]))
 
 
 def test_explicit_null_clears_overlay_sections():

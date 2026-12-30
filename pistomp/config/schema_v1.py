@@ -31,7 +31,7 @@ import logging
 import os
 from pathlib import Path
 from collections.abc import Callable
-from typing import Annotated, Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar, get_args
 
 import msgspec
 from msgspec import UNSET, Meta, Struct, UnsetType, convert
@@ -144,7 +144,10 @@ class LongpressMapping(Struct, frozen=True, forbid_unknown_fields=True):
             raise ValueError("a longpress mapping needs exactly one of midi_CC, preset, pedalboard")
 
 
-Longpress = LongpressName | list[LongpressName] | LongpressMapping
+# Not typed as LongpressName: a config written by a newer version must still load.
+_LongpressString = Annotated[str, Meta(extra_json_schema={"enum": list(get_args(LongpressName))})]
+
+Longpress = _LongpressString | list[_LongpressString] | LongpressMapping
 
 
 def _check_routing(midi_port: str | None | UnsetType, midi_channel: int | None | UnsetType) -> None:
@@ -333,12 +336,38 @@ def merge(default: ConfigDocument, pedalboard: ConfigDocument | None = None) -> 
     )
 
 
+def _known_longpress(entry: FootswitchEntry, source: str | Path) -> FootswitchEntry:
+    value = entry.longpress
+    if isinstance(value, str):
+        names = [value]
+    elif isinstance(value, list):
+        names = value
+    else:
+        return entry
+    known: list[str] = []
+    for name in names:
+        if name in get_args(LongpressName):
+            known.append(name)
+        else:
+            logging.warning("config: ignoring unknown longpress '%s' on footswitch %d in %s", name, entry.id, source)
+    return replace(entry, longpress=known)
+
+
+def _without_unknown_longpress(document: ConfigDocument, source: str | Path) -> ConfigDocument:
+    hardware = document.hardware
+    if hardware is UNSET or not isinstance(hardware.footswitches, list):
+        return document
+    footswitches = [_known_longpress(e, source) for e in hardware.footswitches]
+    return replace(document, hardware=replace(hardware, footswitches=footswitches))
+
+
 def parse(raw: Any, source: str | Path) -> ConfigDocument:
     """Build a document from already-loaded YAML data."""
     try:
-        return convert(raw if raw is not None else {}, ConfigDocument)
+        document = convert(raw if raw is not None else {}, ConfigDocument)
     except msgspec.ValidationError as e:
         raise ConfigError("Config file error in %s: %s" % (source, e)) from None
+    return _without_unknown_longpress(document, source)
 
 
 def load_cfg_from_file(path: str | Path) -> ConfigDocument:
