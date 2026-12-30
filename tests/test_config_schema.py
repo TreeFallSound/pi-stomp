@@ -138,8 +138,8 @@ def test_longpress_form_invalid(longpress):
 
 
 @pytest.mark.parametrize("longpress,kept", [
-    (["toggle_recording", "next_pedalboard"], ("next_pedalboard",)),
-    ("toggle_recording", ()),
+    (["action_from_a_newer_version", "next_pedalboard"], ("next_pedalboard",)),
+    ("action_from_a_newer_version", ()),
 ])
 def test_unknown_longpress_name_is_dropped_with_warning(longpress, kept, caplog):
     from pistomp.config.adapt_v1 import adapt
@@ -148,14 +148,14 @@ def test_unknown_longpress_name_is_dropped_with_warning(longpress, kept, caplog)
     effective = adapt(merge(_parse(_fs_cfg("next_snapshot")), _parse(_fs_cfg(longpress))))
 
     assert effective.footswitches[0].longpress == kept
-    assert "'toggle_recording' on footswitch 0 in <test>" in caplog.text
+    assert "'action_from_a_newer_version' on footswitch 0 in <test>" in caplog.text
 
 
 def test_schema_still_restricts_longpress_names():
     validator = Draft202012Validator(json_schema())
     assert validator.is_valid(_fs_cfg(["next_snapshot"]))
-    assert not validator.is_valid(_fs_cfg("toggle_recording"))
-    assert not validator.is_valid(_fs_cfg(["toggle_recording"]))
+    assert not validator.is_valid(_fs_cfg("action_from_a_newer_version"))
+    assert not validator.is_valid(_fs_cfg(["action_from_a_newer_version"]))
 
 
 def test_explicit_null_clears_overlay_sections():
