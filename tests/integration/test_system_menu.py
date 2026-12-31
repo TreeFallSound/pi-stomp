@@ -246,7 +246,7 @@ def test_restore_only_offers_drives_with_a_backup(modhandler_system: SystemFixtu
         handler.user_restore_data(None)
 
     mock_menu.assert_not_called()
-    assert jobs[0].argv[-2] == drives[1].archive
+    assert jobs[0].argv[2] == drives[1].archive
 
 
 def test_restore_defers_restart_until_the_button_is_pressed(modhandler_system: SystemFixture):

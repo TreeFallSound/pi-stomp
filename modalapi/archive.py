@@ -32,10 +32,27 @@ import subprocess
 import threading
 import zipfile
 
+import msgspec
+
+import pistomp.config as config
+
 # "  adding: path/to/file (deflated 12%)" — the path may contain spaces and
 # parens, so anchor on the trailing method/ratio rather than splitting.
 _ZIP_ENTRY = re.compile(r"^\s*(?:adding|updating):\s+(.*?)\s+\((?:stored|deflated)\s+\d+%\)\s*$")
 _UNZIP_ENTRY = re.compile(r"^\s*(?:extracting|inflating|linking|creating):\s+(.+?)\s*$")
+
+_CONFIG_ENTRY = "config/default_config.yml"
+
+
+def _config_fits(zf: zipfile.ZipFile, version: float | None) -> bool:
+    """The config names the hardware it is for. One from a v3 crashes a v2, and the reverse."""
+    if _CONFIG_ENTRY not in zf.namelist():
+        return True
+    try:
+        theirs = config.hardware_version(config.parse(msgspec.yaml.decode(zf.read(_CONFIG_ENTRY)), _CONFIG_ENTRY))
+    except (config.ConfigError, msgspec.DecodeError):
+        return False
+    return theirs is not None and version is not None and int(theirs) == int(version)
 
 
 class JobState(enum.Enum):
@@ -80,10 +97,18 @@ class ArchiveJob:
         return ArchiveJob([script, dest, src_dir], weights, _ZIP_ENTRY)
 
     @staticmethod
-    def restore(script: str, username: str, archive: str, target_dir: str) -> "ArchiveJob":
+    def restore(
+        script: str, username: str, archive: str, target_dir: str, hardware_version: float | None
+    ) -> "ArchiveJob":
         with zipfile.ZipFile(archive) as zf:
             weights = {i.filename: i.file_size for i in zf.infolist() if not i.is_dir()}
-        return ArchiveJob(["sudo", "-u", username, script, archive, target_dir], weights, _UNZIP_ENTRY)
+            keep_own_config = not _config_fits(zf, hardware_version)
+        argv = ["sudo", "-u", username, script, archive, target_dir]
+        if keep_own_config:
+            logging.warning("Restore: the backup's config is not for this hardware; keeping ours")
+            argv += ["-x", _CONFIG_ENTRY]
+            del weights[_CONFIG_ENTRY]
+        return ArchiveJob(argv, weights, _UNZIP_ENTRY)
 
     def progress(self) -> float:
         with self._lock:

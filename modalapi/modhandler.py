@@ -1791,7 +1791,8 @@ class Modhandler(Handler):
         assert drive.archive is not None
         logging.info("Restoring data backup...")
         cmd = os.path.join(self.homedir, "util", "data-restore.sh")
-        job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir)
+        version = config.hardware_version(self.hardware.default_cfg)
+        job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir, version)
         self._restoring = True
         self.lcd.pstack.push_panel(
             ArchiveProgressPanel(
