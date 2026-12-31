@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from modalapi.archive import JobState
 from modalapi.usb import UsbDrive
+import pistomp.config as config
 from tests.archive_fake import fake_jobs
 from tests.types import SystemFixture
 from tests.usb_fake import backup_dirs_exist, drive
@@ -248,6 +249,7 @@ def test_restore_only_offers_drives_with_a_backup(modhandler_system: SystemFixtu
 
     mock_menu.assert_not_called()
     assert jobs[0].argv[2] == drives[1].archive
+    assert jobs[0].argv[4] == config.hardware_version(handler.hardware.default_cfg)
 
 
 def test_restore_reports_a_backup_it_cannot_open(modhandler_system: SystemFixture, tmp_path):
