@@ -323,3 +323,13 @@ def test_plain_integer_grid_is_linear():
     assert p.is_logarithmic is False
     steps = ParameterSteps.for_parameter(p)
     assert steps.values == pytest.approx([float(i) for i in range(11)])
+
+
+def test_turn_uses_grid_resolution_and_ignores_zero_delta():
+    steps = ParameterSteps(0, 999, False, 1000)
+    steps.set_value(100.4)
+    assert steps.turn(0, 4.0) is None
+    assert steps.turn(1, 0.1) is None
+    assert steps.index == 100
+    assert steps.turn(2, 4.0) == pytest.approx(100 + round(2000 / FULL_SWEEP_DETENTS))
+    assert steps.turn(-1000, 4.0) == 0

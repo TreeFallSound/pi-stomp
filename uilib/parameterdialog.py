@@ -36,7 +36,7 @@ from common.contexts import (
 )
 import common.util as util
 from common.parameter import Parameter, Symbol
-from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
+from common.parameter_editing import EditContext, ParameterSteps
 from pistomp.input.dispatch import resolve_local, fire
 from pistomp.input.event import ControllerEvent, EncoderEvent
 
@@ -330,17 +330,14 @@ class Parameterdialog(Dialog):
         self.parameter.preview(new_value)
 
     def parameter_value_change(self, direction, count: int = 1, multiplier: float = 1.0):
-        self.reset_timeout()
+        self._turn(self.steps, direction * count, multiplier)
 
-        delta = int(
-            round(effective_multiplier(multiplier, self.parameter, self.minimum, self.maximum) * direction * count)
-        )
+    def _turn(self, steps: ParameterSteps, rotations: int, multiplier: float) -> None:
+        self.reset_timeout()
         if self.edit_context.inverted:
-            delta = -delta
-        if delta == 0:
-            return
-        new_value = self.steps.move(delta)
-        if new_value == self.parameter.value:
+            rotations = -rotations
+        new_value = steps.turn(rotations, multiplier)
+        if new_value is None or new_value == self.parameter.value:
             return
 
         self.parameter.preview(new_value)
@@ -400,11 +397,10 @@ class Parameterdialog(Dialog):
         return False
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
-        # The dialog edits a single parameter; the ParamEffect carries its
-        # symbol. Forward to the same step+commit path NAV uses.
         if symbol != self.parameter.symbol:
             return False
-        self.parameter_value_change(1 if rotations > 0 else -1, abs(rotations), multiplier)
+        steps = self.steps if self.edit_context.grid_range is not None else ParameterSteps.for_parameter(self.parameter)
+        self._turn(steps, rotations, multiplier)
         return True
 
     def pop(self):

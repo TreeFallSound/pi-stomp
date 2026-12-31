@@ -411,10 +411,13 @@ class Modhandler(Handler):
         # anything reaching here is a tweak/volume encoder the panel didn't take.
         # Volume encoder bypasses the mod-host commit path — there is no
         # backing plugin parameter, just the audio card.
-        delta = int(round(event.rotations * effective_multiplier(event.multiplier, c.parameter)))
+        if not event.rotations:
+            return True
 
         if c.type == ControlType.VOLUME and c.parameter is not None:
-            new_value = ParameterSteps.for_parameter(c.parameter).move(delta)
+            new_value = ParameterSteps.for_parameter(c.parameter).turn(event.rotations, event.multiplier)
+            if new_value is None:
+                return True
             c.parameter.commit(new_value, self._sink_for(c.parameter))
             context = EditContext(c.parameter, lambda p, value: self.audio_parameter_commit(p.symbol, value))
             d = self.lcd.open_audio_parameter_dialog(context)
@@ -432,7 +435,9 @@ class Modhandler(Handler):
         if c.parameter is not None:
             # One transport per bound turn: the sink (CC to mod-host for a mapped
             # encoder, the WebSocket for :bpm) owns the send.
-            new_value = ParameterSteps.for_parameter(c.parameter).move(delta)
+            new_value = ParameterSteps.for_parameter(c.parameter).turn(event.rotations, event.multiplier)
+            if new_value is None:
+                return True
             c.parameter.commit(new_value, self._sink_for(c.parameter))
             context = EditContext(
                 c.parameter,
@@ -445,6 +450,7 @@ class Modhandler(Handler):
         # Unbound: no sink, no row. This fallback CC is the only way mod-ui sees
         # the encoder to MIDI-learn it. Emission is hardware-level, below the
         # table (see input/README.md).
+        delta = round(event.rotations * effective_multiplier(event.multiplier, None))
         self._emit_midi(c, self._advance_encoder_fallback(c, delta))
         return True
 
