@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
+from modalapi.modhandler import USB_POLL_S
 from tests.types import SystemFixture
 from tests.usb_fake import drive
 from tests.v3.nav_helpers import nav_click, nav_step
@@ -122,7 +123,7 @@ def test_boards_page(handler, snapshot):
     snapshot("boards")
 
 
-def test_backup_page_follows_the_sticks(handler, snapshot):
+def test_backup_page_follows_the_sticks(handler, snapshot, fake_clock):
     menu = _open(handler)
     with patch.object(handler, "usb_drives", return_value=[drive("STICK")]) as drives:
         _click_tile(handler, menu, "backup")
@@ -131,12 +132,14 @@ def test_backup_page_follows_the_sticks(handler, snapshot):
         # The cursor must not slide from Restore to Backup, which would overwrite the archive.
         nav_step(handler, 1)
         drives.return_value = [drive("OTHER"), drive("STICK")]
+        fake_clock.advance(USB_POLL_S)
         handler.poll_lcd_updates()
         page = handler.lcd.pstack.current
         assert isinstance(page, Menu)
         assert page.selected_label() == "Restore Backup data"
 
         drives.return_value = []
+        fake_clock.advance(USB_POLL_S)
         handler.poll_lcd_updates()
         handler.poll_lcd_updates()
         assert menu.tiles["backup"].spec.dim

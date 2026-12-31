@@ -23,6 +23,7 @@ import bisect
 import datetime
 import json
 import logging
+import math
 import os
 import shutil
 import time
@@ -138,6 +139,7 @@ from pathlib import Path
 # Front-loaded: mod-ui usually binds its port within ~300ms of us first asking, so the
 # common case costs one short sleep. Tail covers a slow LV2 scan. 4s total, 6 attempts.
 STARTUP_REST_BACKOFF_S = (0.25, 0.25, 0.5, 1.0, 2.0)
+USB_POLL_S = 0.5
 
 
 class LongpressCcKey(namedtuple("LongpressCcKey", ["channel", "cc"])):
@@ -203,6 +205,8 @@ class Modhandler(Handler):
         self.backup_file = "pistomp_backup.zip"
         self.data_dir = data_dir
         self._restoring = False
+        self._displayed_usb_drives: list[usb.UsbDrive] = []
+        self._usb_checked_at = -math.inf
 
         # Banks
         self.banks_file = os.path.join(self.data_dir, "banks.json")
@@ -1686,9 +1690,17 @@ class Modhandler(Handler):
     def usb_drives(self) -> list[usb.UsbDrive]:
         return usb.discover(self.backup_file)
 
+    def displayed_usb_drives(self) -> list[usb.UsbDrive]:
+        """For screens that ask on every tick. Before touching a drive, ask usb_drives()."""
+        now = time.monotonic()
+        if now - self._usb_checked_at >= USB_POLL_S:
+            self._usb_checked_at = now
+            self._displayed_usb_drives = self.usb_drives()
+        return self._displayed_usb_drives
+
     @property
     def usb_restore_available(self) -> bool:
-        return any(d.archive for d in self.usb_drives())
+        return any(d.archive for d in self.displayed_usb_drives())
 
     @staticmethod
     def _human_size(num_bytes: int) -> str:

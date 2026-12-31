@@ -1086,7 +1086,7 @@ class Lcd:
         menu = SystemMenu(
             state,
             imagedir=self.imagedir,
-            has_usb_stick=lambda: bool(self.handler.usb_drives()),
+            has_usb_stick=lambda: bool(self.handler.displayed_usb_drives()),
             on_tile=self._open_system_tile,
             on_shutdown=lambda: self.handler.system_menu_shutdown(None),
             on_reboot=lambda: self.handler.system_menu_reboot(None),
@@ -1122,7 +1122,7 @@ class Lcd:
         self.draw_selection_menu(items, "Boards")
 
     def draw_backup_menu(self, default_item: str | None = None) -> None:
-        drives = self.handler.usb_drives()
+        drives = self.handler.displayed_usb_drives()
         if not drives:
             self.draw_message_dialog("No USB stick found", title="Backup")
             return
@@ -1139,7 +1139,9 @@ class Lcd:
 
     def _poll_backup_menu(self) -> None:
         menu = self._backup_menu
-        if menu is None or self.pstack.current is not menu or self.handler.usb_drives() == self._backup_menu_drives:
+        if menu is None or self.pstack.current is not menu:
+            return
+        if self.handler.displayed_usb_drives() == self._backup_menu_drives:
             return
         selected = menu.selected_label()
         with self.pstack.batch():

@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import common.token as Token
 from modalapi.archive import JobState
+from modalapi.modhandler import USB_POLL_S
 from tests.archive_fake import fake_jobs
 from tests.types import SystemFixture
 from tests.usb_fake import drive
@@ -146,7 +147,7 @@ def test_restore_failure_keeps_welcome_and_never_restarts(v3_system: SystemFixtu
     assert Token.WELCOME_SEEN not in [c.args[0] for c in calls]
 
 
-def test_restore_button_follows_the_drive(v3_system: SystemFixture, snapshot):
+def test_restore_button_follows_the_drive(v3_system: SystemFixture, snapshot, fake_clock):
     handler = v3_system.handler
 
     _open_welcome(v3_system)
@@ -156,10 +157,12 @@ def test_restore_button_follows_the_drive(v3_system: SystemFixture, snapshot):
     assert panel.sel_list == [panel._btn_start, panel._btn_setup]
 
     with _with_backup_drive(v3_system):
+        fake_clock.advance(USB_POLL_S)
         handler.poll_lcd_updates()
         snapshot("restore_enabled")
         assert panel.sel_list == [panel._btn_start, panel._btn_restore, panel._btn_setup]
 
+    fake_clock.advance(USB_POLL_S)
     handler.poll_lcd_updates()
     snapshot("restore_disabled")
     assert panel.sel_list == [panel._btn_start, panel._btn_setup]
