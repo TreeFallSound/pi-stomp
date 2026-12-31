@@ -30,6 +30,7 @@ import pistomp.httpclient as req
 from pistomp.httpclient import Response
 import subprocess
 import sys
+import zipfile
 from collections import namedtuple
 from collections.abc import Callable
 from dataclasses import replace
@@ -1792,7 +1793,12 @@ class Modhandler(Handler):
         logging.info("Restoring data backup...")
         cmd = os.path.join(self.homedir, "util", "data-restore.sh")
         version = config.hardware_version(self.hardware.default_cfg)
-        job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir, version)
+        try:
+            job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir, version)
+        except (zipfile.BadZipFile, OSError) as e:
+            logging.error(f"Cannot read {drive.archive}: {e}")
+            self.lcd.draw_message_dialog(f"Cannot read the backup on {drive.name}", title="Restore failed")
+            return
         self._restoring = True
         self.lcd.pstack.push_panel(
             ArchiveProgressPanel(

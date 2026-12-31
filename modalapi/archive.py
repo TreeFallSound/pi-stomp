@@ -31,6 +31,7 @@ import signal
 import subprocess
 import threading
 import zipfile
+import zlib
 
 import msgspec
 
@@ -50,7 +51,7 @@ def _config_fits(zf: zipfile.ZipFile, version: float | None) -> bool:
         return True
     try:
         theirs = config.hardware_version(config.parse(msgspec.yaml.decode(zf.read(_CONFIG_ENTRY)), _CONFIG_ENTRY))
-    except (config.ConfigError, msgspec.DecodeError):
+    except (config.ConfigError, msgspec.DecodeError, zipfile.BadZipFile, zlib.error, OSError):
         return False
     return theirs is not None and version is not None and int(theirs) == int(version)
 
