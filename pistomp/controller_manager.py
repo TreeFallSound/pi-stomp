@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from common.contexts import (
@@ -38,6 +39,7 @@ from common.contexts import (
     RawMidiCcEffect,
     RelayEffect,
     ShadowState,
+    SnapshotEffect,
     TapTempoEffect,
 )
 from pistomp.config.model import (
@@ -46,14 +48,16 @@ from pistomp.config.model import (
     LongpressBoard,
     LongpressMidiCC,
     LongpressPreset,
+    SnapshotName,
 )
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, TTL_INTEGER, Type
 from modalapi.external_midi import EXTERNAL_INSTANCE_ID
 from pistomp.analogmidicontrol import AnalogMidiControl
-from pistomp.controller import AnalogDisplayInfo
+from pistomp.controller import AnalogDisplayInfo, Controller
 from pistomp.current import Current
-from pistomp.encoder_controller import ENCODER_FALLBACK_DEFAULT, EncoderController
+from pistomp.encoder_controller import ENCODER_FALLBACK_DEFAULT, EncoderController, encoder_longpress_key
 from pistomp.footswitch import Footswitch
+from pistomp.footswitch_chords import chord_key
 
 if TYPE_CHECKING:
     from pistomp.hardware import Hardware
@@ -94,6 +98,7 @@ class ControllerManager:
         if current.pedalboard:
             self._surface_external_expression(current)
         self._bind_encoder_longpress(layer)
+        self._bind_footswitch_longpress(layer)
         self._bind_footswitch_actions(layer)
         self.effective_table = ContextStack(layers=[layer])
         self._binding_revision += 1
@@ -266,131 +271,112 @@ class ControllerManager:
 
     def _bind_encoder_longpress(self, pedalboard_layer: ContextLayer) -> None:
         """Encoders with a configured longpress callback get a LONGPRESS row keyed
-        by their "channel:CC" identity — the same key the ROTATE rows use, so the
-        resolver finds the callback by control + event_kind. VOLUME encoders and
-        encoders without a midi_CC have no table presence and are skipped."""
+        by encoder_longpress_key: "channel:CC", the same key the ROTATE rows use,
+        or the slot of an encoder without a CC."""
         for enc in self._hw.encoders:
             if not isinstance(enc, EncoderController):
                 continue
-            if enc.midi_CC is None or enc.longpress is None:
+            if enc.longpress is None:
                 continue
-            key = f"{enc.midi_channel}:{enc.midi_CC}"
             pedalboard_layer.add(
                 BindingDecl(
-                    control=ControlRef(cls=ControlClass.ANALOG, id=key),
+                    control=ControlRef(cls=ControlClass.ANALOG, id=encoder_longpress_key(enc)),
                     event_kind=EventKind.LONGPRESS,
-                    effects=(CallbackEffect(name=enc.longpress),),
+                    effects=(self._longpress_effect(enc.longpress, enc),),
                     context=pedalboard_layer.ref,
                 )
             )
 
+    def _bind_footswitch_longpress(self, pedalboard_layer: ContextLayer) -> None:
+        """A LONGPRESS row for each footswitch held alone and for each chord.
+        FootswitchChords decides which key a longpress resolves against. The
+        relay row comes first, so it wins over a configured longpress."""
+
+        def add(key: str, effects: tuple[Effect, ...]) -> None:
+            pedalboard_layer.add(
+                BindingDecl(
+                    control=ControlRef(cls=ControlClass.FOOTSWITCH, id=key),
+                    event_kind=EventKind.LONGPRESS,
+                    effects=effects,
+                    context=pedalboard_layer.ref,
+                )
+            )
+
+        for fs in self._hw.footswitches:
+            # One relay today; the relays tuple is future schema.
+            if fs.relay_list:
+                add(fs.longpress_key, (RelayEffect(relays=("LEFT",)),))
+            spec = self._hw.longpress(fs)
+            if spec is not None:
+                actions = spec if isinstance(spec, tuple) else (spec,)
+                add(fs.longpress_key, tuple(self._longpress_effect(a, fs) for a in actions))
+
+        for chord, members in self._hw.chords.items():
+            add(chord_key(chord.switches), (self._longpress_effect(chord.action, members[0]),))
+
     def _bind_footswitch_actions(self, pedalboard_layer: ContextLayer) -> None:
         """Footswitch short-press actions (other than plugin-:bypass, which
         _bind_plugin_parameters already rows) become table rows so dispatch and
-        badges share one authority. Config is mutually exclusive — a footswitch
-        has at most one of preset / taptempo / midi_CC-toggle — so each gets
-        exactly one PRESS row. External footswitches are rowed in
+        badges share one authority. External footswitches are rowed in
         _bind_external_controllers and skipped here.
 
         A footswitch with midi_CC is keyed by "channel:CC" (the same identity
         the ParamEffect PRESS rows use). A preset footswitch whose midi_CC was
         cleared by config is keyed by "fs:<slot>" — the dispatcher builds the
-        same fallback from fs.id.
-
-        Relay longpress is independent of the short-press action: a relay
-        footswitch has both a PRESS row (CC toggle or plugin :bypass) and a
-        LONGPRESS row (RelayEffect). It's added for any footswitch with a
-        relay_list, regardless of its PRESS binding.
-
-        Mapping-form longpress (`longpress: {midi_CC: 64}` etc., exclusive with
-        the chord string/list form) rows a single LONGPRESS decl. The relay row
-        is added first so it keeps precedence if both are present."""
+        same fallback from fs.id."""
         for fs in self._hw.footswitches:
             if self._hw.is_external(fs):
                 continue  # owned by _bind_external_controllers
 
-            key = fs.dispatch_key
-
-            # Relay longpress: one relay today; the relays tuple is future schema.
-            # Added before the PRESS-row skip so a plugin-bound relay footswitch
-            # still gets its LONGPRESS row.
-            if fs.relay_list:
-                pedalboard_layer.add(
-                    BindingDecl(
-                        control=ControlRef(cls=ControlClass.FOOTSWITCH, id=key),
-                        event_kind=EventKind.LONGPRESS,
-                        effects=(RelayEffect(relays=("LEFT",)),),
-                        context=pedalboard_layer.ref,
-                    )
-                )
-
-            lp = self._hw.longpress_action(fs)
-            if lp is not None:
-                pedalboard_layer.add(
-                    BindingDecl(
-                        control=ControlRef(cls=ControlClass.FOOTSWITCH, id=key),
-                        event_kind=EventKind.LONGPRESS,
-                        effects=self._longpress_action_effects(lp, fs),
-                        context=pedalboard_layer.ref,
-                    )
-                )
-
-            if fs.taptempo is not None:
-                # Taptempo footswitch has two modes: stamp when enabled, CC toggle
-                # when disabled. Two rows, gated by enabled_when so the resolver
-                # picks the active one. The CC-toggle row carries the same midi_CC.
-                # Must come before the plugin-:bypass guard so a footswitch with
-                # both taptempo and a plugin binding still gets its TapTempoEffect row
-                _tap = fs.taptempo
+            def add(effect: Effect, enabled_when: Callable[[], bool] | None = None, key: str = fs.dispatch_key) -> None:
                 pedalboard_layer.add(
                     BindingDecl(
                         control=ControlRef(cls=ControlClass.FOOTSWITCH, id=key),
                         event_kind=EventKind.PRESS,
-                        effects=(TapTempoEffect(),),
+                        effects=(effect,),
                         context=pedalboard_layer.ref,
-                        enabled_when=_tap.is_enabled,
+                        enabled_when=enabled_when,
                     )
                 )
-                if fs.midi_CC is not None:
-                    pedalboard_layer.add(
-                        BindingDecl(
-                            control=ControlRef(cls=ControlClass.FOOTSWITCH, id=key),
-                            event_kind=EventKind.PRESS,
-                            effects=(MidiCcEffect(cc_ref=key, toggle=True),),
-                            context=pedalboard_layer.ref,
-                            enabled_when=lambda _tap=_tap: not _tap.is_enabled(),  # noqa: E731
-                        )
-                    )
-                continue  # taptempo owns both rows; skip the elif chain below
+
+            press = self._press_effect(fs)
+            if fs.taptempo is not None:
+                # Two modes: stamp while tap tempo is on, the ordinary press while
+                # it is off. Must come before the plugin-:bypass guard so a
+                # footswitch with both still gets its TapTempoEffect row.
+                tap = fs.taptempo
+                add(TapTempoEffect(), tap.is_enabled)
+                if press is not None:
+                    add(press, lambda tap=tap: not tap.is_enabled())
+                continue
 
             if fs.parameter is not None:
                 continue  # plugin :bypass — _bind_plugin_parameters rowed it
 
-            if fs.preset_direction is not None:
-                pedalboard_layer.add(
-                    BindingDecl(
-                        control=ControlRef(cls=ControlClass.FOOTSWITCH, id=key),
-                        event_kind=EventKind.PRESS,
-                        effects=(PresetEffect(direction=fs.preset_direction),),
-                        context=pedalboard_layer.ref,
-                    )
-                )
-            elif fs.midi_CC is not None:
-                pedalboard_layer.add(
-                    BindingDecl(
-                        control=ControlRef(cls=ControlClass.FOOTSWITCH, id=key),
-                        event_kind=EventKind.PRESS,
-                        effects=(MidiCcEffect(cc_ref=key, toggle=True),),
-                        context=pedalboard_layer.ref,
-                    )
-                )
+            if press is not None:
+                add(press)
 
     @staticmethod
-    def _longpress_action_effects(lp: LongpressAction, fs: Footswitch) -> tuple[Effect, ...]:
-        match lp:
+    def _press_effect(fs: Footswitch) -> Effect | None:
+        if fs.preset_direction is not None:
+            return PresetEffect(direction=fs.preset_direction)
+        if isinstance(fs.preset_callback_arg, str):
+            return SnapshotEffect(name=fs.preset_callback_arg)
+        if fs.midi_CC is not None:
+            return MidiCcEffect(cc_ref=fs.dispatch_key, toggle=True)
+        return None
+
+    @staticmethod
+    def _longpress_effect(action: str | LongpressAction, control: Controller) -> Effect:
+        match action:
+            case str():
+                return CallbackEffect(name=action)
             case LongpressMidiCC():
-                return (RawMidiCcEffect(channel=fs.midi_channel, cc=lp.cc),)
+                channel = action.midi_channel if action.midi_channel is not None else control.midi_channel
+                return RawMidiCcEffect(channel=channel, cc=action.cc, port=action.midi_port)
+            case LongpressPreset(preset=SnapshotName(name)):
+                return SnapshotEffect(name=name)
             case LongpressPreset():
-                return (PresetEffect(direction=str(lp.preset)),)
+                return PresetEffect(direction=str(action.preset))
             case LongpressBoard():
-                return (PedalboardEffect(direction=lp.direction),)
+                return PedalboardEffect(direction=action.direction)

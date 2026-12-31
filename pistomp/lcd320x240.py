@@ -975,8 +975,9 @@ class Lcd:
         """Label for a footswitch bound to a snapshot index or a plugin param."""
         width = slot_width if slot_width is not None else self.footswitch_width
         if footswitch.preset_callback_arg is not None:
-            name = self.current.presets.get(footswitch.preset_callback_arg) if self.current else None
-            return self.shorten_name(name, width) if name else str(footswitch.preset_callback_arg)
+            arg = footswitch.preset_callback_arg
+            name = arg if isinstance(arg, str) else self.current.presets.get(arg) if self.current else None
+            return self.shorten_name(name, width) if name else str(arg)
         param = footswitch.parameter
         if param is None:
             return None
@@ -988,6 +989,12 @@ class Lcd:
         else:
             name = param.instance_id
         return self.shorten_name(name, width)
+
+    def _is_current_snapshot(self, snapshot: int | str) -> bool:
+        if self.current is None:
+            return False
+        index = self.current.preset_index
+        return snapshot == (self.current.presets.get(index) if isinstance(snapshot, str) else index)
 
     def draw_footswitches(self):
         # One slot-ordered pass over the physical switches, so selection order is
@@ -1008,7 +1015,7 @@ class Lcd:
                 # would drop the label to the near-black unbound tone.
                 color = FootswitchWidget.DEFAULT_COLOR
                 action = None
-                active = self.current is not None and self.current.preset_index == fs.preset_callback_arg
+                active = self._is_current_snapshot(fs.preset_callback_arg)
                 fs.toggled = active
                 fs.set_led(active)  # a press never touches toggled for preset switches
             elif fs.parameter is not None:
@@ -1040,7 +1047,7 @@ class Lcd:
                 slot_w = wfs.box.width if wfs.box is not None else self.footswitch_width
                 if footswitch.preset_callback_arg is not None:
                     footswitch.set_display_label(self.footswitch_label(footswitch, slot_w))
-                    active = self.current is not None and self.current.preset_index == footswitch.preset_callback_arg
+                    active = self._is_current_snapshot(footswitch.preset_callback_arg)
                     footswitch.toggled = active
                     footswitch.set_led(active)
                     wfs.color = FootswitchWidget.DEFAULT_COLOR

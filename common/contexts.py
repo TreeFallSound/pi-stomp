@@ -112,6 +112,11 @@ class PresetEffect(Effect):
 
 
 @dataclass(frozen=True)
+class SnapshotEffect(Effect):
+    name: str
+
+
+@dataclass(frozen=True)
 class PedalboardEffect(Effect):
     direction: str  # "UP" | "DOWN" — next/prev pedalboard within the current bank
 
@@ -121,6 +126,7 @@ class RawMidiCcEffect(Effect):
     # No owning controller; mod-ui's echo reconciles a MIDI-learned plugin.
     channel: int  # 0-15
     cc: int
+    port: str | None = None  # external device; None is the virtual port
 
 
 @dataclass(frozen=True)

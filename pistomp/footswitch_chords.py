@@ -15,52 +15,37 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Instance-scoped footswitch longpress/chord resolver.
-
-The handler owns one instance, rebuilt on each pedalboard change. A "group" is
-a named longpress action shared by one or more footswitches: a lone member is a
-solo action, several members are a chord.
-
-Resolution is synchronous — a longpress fires the moment the switch matures,
-never after a wait. It can be, because the chord question is answered by
-physical hold state rather than by the partners' own longpresses: when the
-first member of a chord reaches its hold threshold, every other member is
-already held, so the chord is decided right there and the partners' later
-longpresses are redundant. `PRESSED` (held, hasn't matured yet) is what marks a
-genuine simultaneous stomp; a member sitting in `LONGPRESSED` is a foot parked
-on a switch that already spent its own longpress, and forms no chord.
-"""
-
 from __future__ import annotations
 
-import logging
-from typing import Callable, Protocol
+from collections.abc import Iterable
+from typing import Protocol
 
 import pistomp.switchstate as switchstate
+
+
+def chord_key(switches: Iterable[int]) -> str:
+    """The identity a chord's LONGPRESS row is keyed by."""
+    return "fs:" + "+".join(str(i) for i in sorted(switches))
 
 
 class LongpressMember(Protocol):
     """Structural view of a Footswitch. Keeps this module off the Footswitch
     import, the way pistomp.input.dispatch keeps PanelOps off uilib.Panel."""
 
-    id: int | None
-    longpress_groups: list[str]
+    @property
+    def longpress_key(self) -> str: ...
 
     @property
     def press_state(self) -> switchstate.Value: ...
 
 
-class LongpressGroup:
-    def __init__(self, name: str):
-        self.name = name
-        self.members: list[LongpressMember] = []
-        # Set when this group fires; silences the members that have yet to
-        # mature, cleared once the whole group is released.
+class _Chord:
+    def __init__(self, key: str, members: list[LongpressMember]):
+        self.key = key
+        self.members = members
+        # Set when this chord fires; silences the members that have yet to
+        # mature, cleared once the whole chord is released.
         self.spent = False
-
-    @property
-    def is_chord(self) -> bool:
-        return len(self.members) > 1
 
     @property
     def any_held(self) -> bool:
@@ -69,55 +54,50 @@ class LongpressGroup:
     def satisfied_by(self, fs: LongpressMember) -> bool:
         """True when every member other than the one maturing is held and has
         not spent its own longpress. All members, not any — a partly-stomped
-        group fires nothing."""
+        chord fires nothing."""
         return all(m.press_state is switchstate.Value.PRESSED for m in self.members if m is not fs)
 
 
 class FootswitchChords:
+    """Decides which LONGPRESS row a matured footswitch longpress fires: a
+    chord's, its own, or none.
+
+    The handler owns one instance, rebuilt on each pedalboard change.
+    Resolution is synchronous — a longpress fires the moment the switch matures,
+    never after a wait. It can be, because the chord question is answered by
+    physical hold state rather than by the partners' own longpresses: when the
+    first member of a chord reaches its hold threshold, every other member is
+    already held, so the chord is decided right there and the partners' later
+    longpresses are redundant. `PRESSED` (held, hasn't matured yet) is what marks
+    a genuine simultaneous stomp; a member sitting in `LONGPRESSED` is a foot
+    parked on a switch that already spent its own longpress, and forms no chord.
+    """
+
     def __init__(self):
-        self.groups: dict[str, LongpressGroup] = {}
-        self.callbacks: dict[str, Callable] = {}
+        self._chords: list[_Chord] = []
 
-    def rebuild(self, callbacks: dict[str, Callable]) -> None:
-        """Reset for a new pedalboard. Only names with a callback participate."""
-        self.callbacks = callbacks
-        self.groups = {}
-
-    def register(self, fs: LongpressMember) -> None:
-        """Record a footswitch's membership in each of its longpress groups."""
-        for name in fs.longpress_groups:
-            if name not in self.callbacks:
-                logging.warning(
-                    "footswitch %s: longpress group '%s' names no known action; ignored",
-                    fs.id,
-                    name,
-                )
-                continue
-            self.groups.setdefault(name, LongpressGroup(name)).members.append(fs)
+    def rebuild(self, chords: dict[str, list[LongpressMember]]) -> None:
+        """Replace the chords, by key, for a new pedalboard."""
+        self._chords = [_Chord(key, members) for key, members in chords.items()]
 
     def poll(self):
         """Release reconciliation. Call once per poll cycle. No timing — a
-        spent group re-arms only once every one of its members is up, which is
-        what stops a chord from firing twice off one gesture."""
-        for group in self.groups.values():
-            if group.spent and not group.any_held:
-                group.spent = False
+        spent chord re-arms only once every one of its members is up, which is
+        what stops it from firing twice off one gesture."""
+        for chord in self._chords:
+            if chord.spent and not chord.any_held:
+                chord.spent = False
 
-    def observe(self, fs: LongpressMember) -> list[str]:
-        """Resolve a matured longpress. Returns the callback names to fire: the
-        chord when one of this switch's groups is fully held, otherwise its solo
-        groups, or nothing when it's a remaining member of a chord that already
-        fired."""
-        mine = [g for g in self.groups.values() if any(m is fs for m in g.members)]
+    def observe(self, fs: LongpressMember) -> str | None:
+        """The key of the row to fire for a matured longpress, or None for a
+        remaining member of a chord that already fired."""
+        mine = [c for c in self._chords if any(m is fs for m in c.members)]
 
-        satisfied = [g for g in mine if g.is_chord and not g.spent and g.satisfied_by(fs)]
+        satisfied = [c for c in mine if not c.spent and c.satisfied_by(fs)]
         if satisfied:
             # Most specific wins: a 3-chord outranks a pair drawn from it.
-            winner = max(satisfied, key=lambda g: len(g.members))
+            winner = max(satisfied, key=lambda c: len(c.members))
             winner.spent = True
-            return [winner.name]
+            return winner.key
 
-        if any(g.spent for g in mine):
-            return []
-
-        return [g.name for g in mine if not g.is_chord]
+        return None if any(c.spent for c in mine) else fs.longpress_key

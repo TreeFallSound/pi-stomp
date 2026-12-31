@@ -14,16 +14,9 @@ from common.contexts import (
     PresetEffect,
     RawMidiCcEffect,
 )
-from pistomp.footswitch import Footswitch
 from pistomp.input.event import SwitchEvent, SwitchEventKind
 from tests.types import SystemFixture
 from tests.v3.test_hardware_config import _cfg
-
-
-def _fs_key(fs: Footswitch) -> str:
-    if fs.midi_CC is not None:
-        return f"{fs.midi_channel}:{fs.midi_CC}"
-    return f"fs:{fs.id}"
 
 
 def _longpress_rows(handler, key):
@@ -45,7 +38,7 @@ def test_longpress_raw_midi_cc(v3_system: SystemFixture):
     handler.bind_current_pedalboard()
     fs = hw.footswitches[0]
 
-    rows = _longpress_rows(handler, _fs_key(fs))
+    rows = _longpress_rows(handler, fs.longpress_key)
     assert len(rows) == 1
     effs = [e for e in rows[0].effects if isinstance(e, RawMidiCcEffect)]
     assert len(effs) == 1 and effs[0].cc == 64 and effs[0].channel == fs.midi_channel
@@ -95,7 +88,7 @@ def test_longpress_snapshot_specific_index(v3_system: SystemFixture, monkeypatch
     handler.bind_current_pedalboard()
     fs = hw.footswitches[0]
 
-    rows = _longpress_rows(handler, _fs_key(fs))
+    rows = _longpress_rows(handler, fs.longpress_key)
     assert any(isinstance(e, PresetEffect) and e.direction == "2" for e in rows[0].effects)
 
     called: list[int] = []

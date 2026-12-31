@@ -23,14 +23,17 @@ differently. UNSET does not cross this boundary.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TypeVar
 
-from msgspec import UNSET, UnsetType
+from msgspec import UNSET, Struct, UnsetType
+from msgspec.structs import asdict
 
 from modalapi.external_midi import ExternalMidiConfig
 from pistomp.config import schema_v1 as v1
 from pistomp.config.model import (
     AnalogBinding,
+    ChordBinding,
     ControlType,
     EncoderBinding,
     FootswitchBinding,
@@ -44,6 +47,7 @@ from pistomp.config.model import (
 )
 
 _T = TypeVar("_T")
+_B = TypeVar("_B", FootswitchBinding, EncoderBinding, AnalogBinding)
 
 RELAY_BYPASS = ("LEFT", "LEFT_RIGHT")
 
@@ -82,13 +86,59 @@ def _longpress(value: v1.Longpress | None | UnsetType) -> LongpressSpec | None:
     return LongpressBoard(direction=str(value.pedalboard))
 
 
+def _hold(
+    chords: tuple[ChordBinding, ...], layer: dict[int, v1.Longpress | None]
+) -> tuple[tuple[ChordBinding, ...], dict[int, LongpressSpec | None]]:
+    """Read one layer's longpresses over the chords below it.
+
+    In this format a chord is a name that several footswitches list. Each layer
+    is grouped alone: a board that changes one footswitch must neither break the
+    chord it is in nor form one with a footswitch the board never mentions.
+    """
+    specs = {control_id: _longpress(value) for control_id, value in layer.items()}
+    groups: dict[str, set[int]] = {}
+    for control_id, spec in specs.items():
+        for name in spec if isinstance(spec, tuple) else ():
+            groups.setdefault(name, set()).add(control_id)
+
+    kept: list[ChordBinding] = []
+    for chord in chords:
+        members = set(chord.switches)
+        named = groups.get(chord.action, set()) if isinstance(chord.action, str) else set()
+        if members < named:
+            continue  # the layer lists the same chord with more footswitches
+        if members <= specs.keys() and not named & members:
+            continue  # the layer changes every member and leaves the chord out
+        kept.append(chord)
+
+    in_chord: dict[int, set[str]] = {}
+    for chord in kept:
+        if isinstance(chord.action, str):
+            for control_id in chord.switches:
+                in_chord.setdefault(control_id, set()).add(chord.action)
+    for name, members in groups.items():
+        if len(members) > 1 and not any(name in in_chord.get(m, ()) for m in members):
+            kept.append(ChordBinding(switches=tuple(sorted(members)), action=name))
+            for control_id in members:
+                in_chord.setdefault(control_id, set()).add(name)
+
+    solo: dict[int, LongpressSpec | None] = {}
+    for control_id, spec in specs.items():
+        if isinstance(spec, tuple):
+            spec = tuple(name for name in spec if name not in in_chord.get(control_id, ())) or None
+        solo[control_id] = spec
+    return tuple(kept), solo
+
+
 def _preset(value: int | str | None | UnsetType) -> PresetAction | None:
     if value is UNSET or value is None:
         return None
     return PresetStep(value) if isinstance(value, str) else value
 
 
-def _footswitch(entry: v1.FootswitchEntry, midi_channel: int) -> FootswitchBinding:
+def _footswitch(
+    entry: v1.FootswitchEntry, midi_channel: int, longpress: LongpressSpec | None = None
+) -> FootswitchBinding:
     return FootswitchBinding(
         id=entry.id,
         adc_input=_nullable(entry.adc_input),
@@ -100,7 +150,7 @@ def _footswitch(entry: v1.FootswitchEntry, midi_channel: int) -> FootswitchBindi
         midi_CC=_midi_cc(entry.midi_CC),
         midi_channel=_value(entry.midi_channel, midi_channel),
         midi_port=_nullable(entry.midi_port),
-        longpress=_longpress(entry.longpress),
+        longpress=longpress,
         preset=_preset(entry.preset),
         uses_relay=_nullable(entry.bypass) in RELAY_BYPASS,
         color=_nullable(entry.color),
@@ -143,17 +193,79 @@ def _external_midi(section: v1.ExternalMidiSection) -> ExternalMidiConfig:
     )
 
 
+def _wire_channel(file_channel: int) -> int:
+    """hardware.midi.channel shipped as 1-based; adapt it to the 0-based wire value."""
+    return file_channel - 1 if file_channel > 0 else 0
+
+
 def adapt(document: v1.MergedDocument) -> PedalboardConfig:
     """Apply the built-in defaults and normalise the file vocabulary."""
-    file_channel = _value(document.midi_channel, 1)
-    # hardware.midi.channel shipped as 1-based; adapt it to the 0-based wire value.
-    midi_channel = file_channel - 1 if file_channel > 0 else 0
+    midi_channel = _wire_channel(_value(document.midi_channel, 1))
+    chords: tuple[ChordBinding, ...] = ()
+    holds: dict[int, LongpressSpec | None] = {}
+    for layer in document.longpress_layers:
+        chords, solo = _hold(chords, layer)
+        holds.update(solo)
     return PedalboardConfig(
         version=_value(document.version, 0.0),
         midi_channel=midi_channel,
         external_midi=_external_midi(document.external_midi),
         blend_snapshots=tuple(document.blend_snapshots),
-        footswitches=tuple(_footswitch(e, midi_channel) for e in document.footswitches),
+        footswitches=tuple(_footswitch(e, midi_channel, holds.get(e.id)) for e in document.footswitches),
+        chords=chords,
         encoders=tuple(_encoder(e, midi_channel) for e in document.encoders),
         analog_controls=tuple(_analog_control(e, midi_channel) for e in document.analog_controllers),
+    )
+
+
+# File keys whose model field has another name.
+_MODEL_FIELD = {"bypass": "uses_relay"}
+
+
+def _overlaid(binding: _B, entry: Struct, read: _B) -> _B:
+    """`binding` with the fields that `entry` sets, taken from its reading `read`."""
+    values = vars(read)
+    fields = (_MODEL_FIELD.get(k, k) for k, v in asdict(entry).items() if v is not UNSET)
+    return replace(binding, **{f: values[f] for f in fields})
+
+
+def overlay(config: PedalboardConfig, document: v1.ConfigDocument) -> PedalboardConfig:
+    """Lay a board's config.yml over a config that came from another format."""
+    section = document.hardware
+    if section is UNSET:
+        return config
+
+    old_channel = channel = config.midi_channel
+    if section.midi is not UNSET:
+        channel = _wire_channel(section.midi.channel)
+
+    def moved(binding: _B) -> _B:
+        if binding.midi_port is None and binding.midi_channel == old_channel:
+            return replace(binding, midi_channel=channel)
+        return binding
+
+    footswitches = {b.id: moved(b) for b in config.footswitches}
+    encoders = {b.id: moved(b) for b in config.encoders}
+    analog = {b.id: moved(b) for b in config.analog_controls}
+
+    chords, holds = _hold(config.chords, v1.longpress_layer(section, footswitches))
+    for entry in _value(section.footswitches, []):
+        if entry.id in footswitches:
+            read = _footswitch(entry, channel, holds.get(entry.id))
+            footswitches[entry.id] = _overlaid(footswitches[entry.id], entry, read)
+    for entry in _value(section.encoders, []):
+        if entry.id in encoders:
+            encoder = _overlaid(encoders[entry.id], entry, _encoder(entry, channel))
+            encoders[entry.id] = replace(encoder, midi_CC=None) if encoder.type is ControlType.VOLUME else encoder
+    for entry in _value(section.analog_controllers, []):
+        if entry.id in analog:
+            analog[entry.id] = _overlaid(analog[entry.id], entry, _analog_control(entry, channel))
+
+    return replace(
+        config,
+        midi_channel=channel,
+        footswitches=tuple(footswitches.values()),
+        chords=chords,
+        encoders=tuple(encoders.values()),
+        analog_controls=tuple(analog.values()),
     )

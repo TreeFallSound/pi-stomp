@@ -49,12 +49,11 @@ class Footswitch(controller.StatefulController):
         self.led = None
         self.refresh_callback = refresh_callback
         self.relay_list = []
-        self.preset_callback_arg = None
+        self.preset_callback_arg: int | str | None = None  # snapshot index or name
         self.preset_direction: str | None = None
         self.lcd_color = None
         self.category = None
         self.pixel = pixel
-        self.longpress_groups: list[str] = []
         self.disabled = False
         self.taptempo = taptempo
 
@@ -105,6 +104,12 @@ class Footswitch(controller.StatefulController):
         config."""
         if self.midi_CC is not None:
             return f"{self.midi_channel}:{self.midi_CC}"
+        return f"fs:{self.id}"
+
+    @property
+    def longpress_key(self) -> str:
+        """Keyed by slot, not CC: two footswitches may send the same CC and
+        still have a longpress each."""
         return f"fs:{self.id}"
 
     @override
@@ -224,7 +229,7 @@ class Footswitch(controller.StatefulController):
     def clear_relays(self):
         self.relay_list.clear()
 
-    def add_preset(self, direction=None, callback_arg=None):
+    def add_preset(self, direction: str | None = None, callback_arg: int | str | None = None):
         self.preset_direction = direction
         self.preset_callback_arg = callback_arg
 

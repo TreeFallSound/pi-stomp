@@ -18,7 +18,7 @@ It runs with `--delete`: files edited or added on the device are lost. Prefer it
 | Skipped | To test a change to it |
 |---|---|
 | `pyproject.toml`, `uv.lock` | Install the package into the device venv: see the root `README.md` |
-| `setup/`, `*.yml`, `*.yaml` | Copy it by hand; the live config is `~/data/config/default_config.yml` |
+| `setup/`, `*.yml`, `*.yaml` (except `pistomp/config/standard/`, which it sends) | Copy it by hand; the live config is `~/data/config/default_config.yml` |
 | `*.json`, including `ui/config.json` | `scp` it to the same path |
 | `debian/` (service unit, `postinst`, Depends) | Build and install the `.deb`: see `releasing.md` |
 

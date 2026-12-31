@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../../schemas/device.json
+
+footswitches:
+  A: {press: parameter, hold: previous_snapshot}
+  B: {press: parameter, hold: next_snapshot}
+  C: {press: parameter, hold: tuner}
+  D: {press: parameter, hold: tap_tempo}
+  A+B: {hold: previous_pedalboard}
+  C+D: {hold: next_pedalboard}
+
+knobs:
+  tweak1: {turn: parameter, hold: previous_snapshot}
+  tweak2: {turn: parameter, hold: next_snapshot}
+  tweak3: {turn: volume}
+
+pedals:
+  # The jack is an add-on, and an open input floats.
+  exp1: {enabled: false, sweep: parameter}

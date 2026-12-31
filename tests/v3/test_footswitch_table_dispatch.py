@@ -349,12 +349,10 @@ def test_relay_footswitch_longpress_toggles_relay(v3_system: SystemFixture):
     fs.add_relay(relay)
     handler.bind_current_pedalboard()
 
-    key = _fs_key(fs)
     rows = handler._controller_manager.effective_table.layers[0].rows.get(
         (ControlClass.FOOTSWITCH, EventKind.LONGPRESS), []
     )
-    by_id = [r for r in rows if r.control.id == key]
-    assert len(by_id) == 1
+    by_id = [r for r in rows if r.control.id == fs.longpress_key]
     assert any(isinstance(e, RelayEffect) for e in by_id[0].effects)
 
     fs.toggled = False
@@ -365,29 +363,18 @@ def test_relay_footswitch_longpress_toggles_relay(v3_system: SystemFixture):
     assert relay.get() is True
 
 
-def test_chord_footswitch_longpress_falls_through_to_chord_helper(v3_system: SystemFixture):
-    """A non-relay footswitch longpress (no RelayEffect row) falls through to
-    chord_helper.observe — the documented exception that stays as code."""
+def test_chord_helper_decides_which_longpress_row_fires(v3_system: SystemFixture, monkeypatch):
     handler = v3_system.handler
     handler.bind_current_pedalboard()
-
+    fired: list[str] = []
+    handler.callbacks = {name: (lambda n=name: fired.append(n)) for name in handler.callbacks}
     fs0 = v3_system.hw.footswitches[0]
-    assert not fs0.relay_list  # no relay
-
-    observed: list = []
-    original = handler.chord_helper.observe
-
-    def _spy(fs):
-        observed.append(fs)
-        return []
-
-    handler.chord_helper.observe = _spy
-
     event = SwitchEvent(controller=fs0, kind=SwitchEventKind.LONGPRESS, timestamp=99.0)
-    assert handler.handle(event) is True
-    assert observed == [fs0]
 
-    handler.chord_helper.observe = original
+    for key in (fs0.longpress_key, "fs:0+1", None):
+        monkeypatch.setattr(handler.chord_helper, "observe", lambda _fs, key=key: key)
+        assert handler.handle(event) is True
+    assert fired == ["previous_snapshot", "previous_pedalboard"]
 
 
 def test_relay_footswitch_short_press_still_toggles(v3_system: SystemFixture):

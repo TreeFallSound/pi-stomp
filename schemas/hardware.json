@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pi-Stomp hardware.yml",
+  "type": "object",
+  "properties": {
+    "midi_channel": {
+      "description": "MIDI channel that every control sends on, 1-16",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16
+    },
+    "footswitches": {
+      "type": "object",
+      "patternProperties": {
+        "^[ABCDEFGH]$": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SwitchWiring"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "knobs": {
+      "type": "object",
+      "patternProperties": {
+        "^tweak[1-3]$": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KnobWiring"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "pedals": {
+      "type": "object",
+      "patternProperties": {
+        "^exp[12]$": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PedalWiring"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "SwitchWiring": {
+      "title": "SwitchWiring",
+      "type": "object",
+      "properties": {
+        "adc_input": {
+          "description": "ADC channel it is wired to",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "debounce_input": {
+          "description": "Debounced input it is wired to",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "gpio_output": {
+          "description": "GPIO pin of its LED",
+          "type": "integer",
+          "minimum": 0
+        },
+        "ledstrip_position": {
+          "description": "Its LED's place on the strip",
+          "type": "integer",
+          "minimum": 0
+        },
+        "color": {
+          "description": "Colour of its LED, as drawn on the screen",
+          "type": "string"
+        },
+        "cc": {
+          "description": "MIDI CC it sends",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "KnobWiring": {
+      "title": "KnobWiring",
+      "type": "object",
+      "properties": {
+        "adc_input": {
+          "description": "ADC channel it is wired to",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "cc": {
+          "description": "MIDI CC it sends",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "PedalWiring": {
+      "title": "PedalWiring",
+      "type": "object",
+      "properties": {
+        "adc_input": {
+          "description": "ADC channel it is wired to",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "cc": {
+          "description": "MIDI CC it sends",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

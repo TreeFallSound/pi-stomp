@@ -18,12 +18,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING
 
-from pistomp.config.model import (
-    FootswitchBinding,
-    MINUS,
-)
+from pistomp.config.model import MINUS, LongpressAction, PedalboardConfig
 from plugins.chrome import BTN_GAP, BTN_H
 from uilib import Box, Config, Dialog, TextWidget, WidgetAlign, get_text_size
 from uilib.paint import PaintContext
@@ -52,38 +49,23 @@ _ACTION_LABELS = {
 }
 
 
-def _label_for_action(name: str) -> str:
-    return _ACTION_LABELS.get(name, name)
-
-def _rows_from_bindings(bindings: Sequence[FootswitchBinding], id_to_letter: dict[int, str]) -> list[tuple[str, str]]:
-    """(letters, label) rows: footswitches that share a longpress name chord
-    together. A mapping-form longpress is always its own row."""
-    groups: dict[object, list[int]] = {}
-    labels: dict[object, str] = {}
-    for binding in bindings:
-        longpress = binding.longpress
-        if longpress is None:
-            continue
-        if isinstance(longpress, tuple):
-            for name in longpress:
-                groups.setdefault(name, []).append(binding.id)
-                labels[name] = _label_for_action(name)
-        else:
-            groups.setdefault(binding.id, []).append(binding.id)
-            labels[binding.id] = longpress.label()
-
-    rows = []
-    for key, ids in groups.items():
-        ids.sort()
-        letters = "+".join(id_to_letter[i] for i in ids)
-        rows.append((tuple(ids), letters, labels[key]))
-    rows.sort(key=lambda r: r[0])
-    return [(letters, label) for _, letters, label in rows]
+def _label(action: str | LongpressAction) -> str:
+    return _ACTION_LABELS.get(action, action) if isinstance(action, str) else action.label()
 
 
-def _partition_rows(rows: list[tuple[str, str]]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-    singles = [r for r in rows if "+" not in r[0]]
-    chords = [r for r in rows if "+" in r[0]]
+def _rows(config: PedalboardConfig, id_to_letter: dict[int, str]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """(letters, label) rows for footswitches held alone, and for chords."""
+    singles = [
+        (id_to_letter[b.id], _label(action))
+        for b in config.footswitches
+        if b.longpress is not None
+        for action in (b.longpress if isinstance(b.longpress, tuple) else (b.longpress,))
+    ]
+    chords = [
+        ("+".join(id_to_letter[i] for i in c.switches), _label(c.action))
+        for c in sorted(config.chords, key=lambda c: c.switches)
+        if all(i in id_to_letter for i in c.switches)
+    ]
     return singles, chords
 
 
@@ -105,9 +87,9 @@ class FootswitchMenu:
         self._panel: Dialog | None = None
 
     def open(self) -> None:
-        bindings = self.lcd.handler.hardware.config.footswitches
-        id_to_letter = {b.id: chr(ord("A") + b.id) for b in bindings}
-        single_rows, chord_rows = _partition_rows(_rows_from_bindings(bindings, id_to_letter))
+        config = self.lcd.handler.hardware.config
+        id_to_letter = {b.id: chr(ord("A") + b.id) for b in config.footswitches}
+        single_rows, chord_rows = _rows(config, id_to_letter)
 
         show_divider = bool(single_rows) and bool(chord_rows)
         num_rows = len(single_rows) + len(chord_rows)

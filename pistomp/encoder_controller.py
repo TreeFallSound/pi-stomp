@@ -24,6 +24,7 @@ import pistomp.controller as controller
 import pistomp.adcswitch as adcswitch
 import pistomp.gpioswitch as gpioswitch
 import pistomp.switchstate as switchstate
+from pistomp.config.model import LongpressAction
 from pistomp.controller import ControlType
 from pistomp.encoder import Encoder
 from pistomp.input.event import EncoderEvent, SwitchEvent, SwitchEventKind
@@ -43,6 +44,11 @@ def encoder_key(controller: "EncoderController") -> str:
     return f"{controller.midi_channel}:{controller.midi_CC}"
 
 
+def encoder_longpress_key(controller: "EncoderController") -> str:
+    """Handler key for an encoder's LONGPRESS row. A volume encoder has no CC."""
+    return encoder_key(controller) if controller.midi_CC is not None else f"enc:{controller.id}"
+
+
 class EncoderController(controller.Controller):
     """Rotary encoder Controller. Owns a hardware Encoder and an optional
     absorbed button. Dispatches events via self.sink.
@@ -56,8 +62,7 @@ class EncoderController(controller.Controller):
 
     Button: if sw_pin is provided, owns a GpioSwitch that emits SwitchEvent
     via self.sink. If sw_adc_chan is provided, owns an AdcSwitch instead.
-    Longpress is stored as a string callback name resolved by the handler at
-    dispatch time.
+    ControllerManager turns its longpress into a table row.
     """
 
     # Speed amplification: at this per-detent interval, multiplier = 1×.
@@ -81,7 +86,7 @@ class EncoderController(controller.Controller):
         sw_pin: Optional[int] = None,
         sw_adc_chan: Optional[int] = None,
         spi: Optional[object] = None,
-        longpress: Optional[str] = None,  # string name; resolved by handler at dispatch
+        longpress: str | LongpressAction | None = None,  # a string names a handler callback
         max_drain: int = Encoder.DEFAULT_MAX_DRAIN,
     ):
         controller.Controller.__init__(self, midi_channel, midi_CC)
@@ -94,7 +99,7 @@ class EncoderController(controller.Controller):
 
         # Absorbed button (GPIO or ADC)
         self._button: Optional[gpioswitch.GpioSwitch | adcswitch.AdcSwitch] = None
-        self.longpress: Optional[str] = longpress  # string name; resolved at dispatch
+        self.longpress: str | LongpressAction | None = longpress
         if sw_pin is not None:
             self._button = gpioswitch.GpioSwitch(
                 sw_pin,
@@ -169,10 +174,9 @@ class EncoderController(controller.Controller):
 
     # ── Button ───────────────────────────────────────────────────────────
 
-    def set_longpress(self, name: Optional[str]) -> None:
-        """Set the longpress callback name. Called from Hardware.__init_encoders
-        on pedalboard load to overlay per-pedalboard config."""
-        self.longpress = name
+    def set_longpress(self, longpress: str | LongpressAction | None) -> None:
+        """Called on pedalboard load to overlay per-pedalboard config."""
+        self.longpress = longpress
 
     def _on_button(self, state, timestamp: float) -> None:
         if state == switchstate.Value.LONGPRESSED:
