@@ -1640,11 +1640,17 @@ class Modhandler(Handler):
             self.bypass_right = self.audiocard.get_bypass_right()
             self.lcd.update_bypass(self.bypass_left, self.bypass_right)
 
+    def hold_lcd_for_welcome(self) -> None:
+        """If the welcome screen is due, keep the boot splash up until it draws."""
+        if not self.settings.get_setting(Token.WELCOME_SEEN):
+            self.lcd.pstack.freeze()
+
     def maybe_show_welcome(self):
         if self.settings.get_setting(Token.WELCOME_SEEN):
             return
         from ui.welcome import WelcomePanel
 
+        self.lcd.pstack.thaw()
         self.lcd.pstack.push_panel(WelcomePanel(self))
 
     def get_software_version(self) -> str:
