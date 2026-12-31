@@ -79,6 +79,7 @@ import modalapi.external_midi as ExternalMidi
 from modalapi.ethernet import EthernetManager
 from modalapi.jack_mute import JackMute
 from pistomp.lcd320x240 import Lcd
+from uilib.dialog import ConfirmDialog
 from uilib.menu import row_label
 from pistomp.hardware import Hardware
 import pistomp.settings as Settings
@@ -1707,7 +1708,7 @@ class Modhandler(Handler):
             return drive.name
         return f"{drive.name} · {self._human_size(usage.free)} free of {self._human_size(usage.total)}"
 
-    def _archive_detail(self, drive: usb.UsbDrive) -> str:
+    def _archive_detail(self, drive: usb.UsbDrive, separator: str = " · ") -> str:
         """Drive name plus the archive's size and age — restore overwrites data/,
         so which vintage is about to land matters more than free space."""
         if drive.archive is None:
@@ -1717,7 +1718,7 @@ class Modhandler(Handler):
         except OSError:
             return drive.name
         when = datetime.datetime.fromtimestamp(st.st_mtime).strftime("%d %b %H:%M")
-        return f"{drive.name} · {self._human_size(st.st_size)} from {when}"
+        return f"{drive.name}{separator}{self._human_size(st.st_size)} from {when}"
 
     def _drive_label(self, drive: usb.UsbDrive) -> str:
         try:
@@ -1752,7 +1753,22 @@ class Modhandler(Handler):
 
     def user_backup_data(self, arg):
         choices = [(d, None if d.writable else "read-only") for d in self.usb_drives()]
-        self._choose_usb_drive(choices, "No writable USB drive", self._do_backup_data)
+        self._choose_usb_drive(choices, "No writable USB drive", self._confirm_backup)
+
+    def _confirm_backup(self, drive: usb.UsbDrive) -> None:
+        if drive.archive is None:
+            self._do_backup_data(drive)
+            return
+        self.lcd.pstack.push_panel(
+            ConfirmDialog(
+                self.lcd.pstack,
+                self._archive_detail(drive, separator="\n"),
+                title="Replace this backup?",
+                on_confirm=lambda: self._do_backup_data(drive),
+                width=300,
+                confirm_text="Replace",
+            )
+        )
 
     def _do_backup_data(self, drive: usb.UsbDrive):
         from modalapi.archive import ArchiveJob

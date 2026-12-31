@@ -3,13 +3,16 @@ with two USB sticks mounted so the selection menu actually appears."""
 
 from unittest.mock import patch
 
+import datetime
+import os
 import time
 
 from pistomp.input.event import SwitchEvent, SwitchEventKind
-from tests.v3.nav_helpers import nav_click, nav_encoder
+from tests.v3.nav_helpers import nav_click, nav_encoder, nav_step
 from uilib.misc import InputEvent
 
 from modalapi.archive import JobState
+from modalapi.usb import UsbDrive
 from tests.archive_fake import fake_jobs
 from tests.types import SystemFixture
 from tests.usb_fake import backup_dirs_exist, drive
@@ -55,6 +58,11 @@ def _click_selected(handler):
     menu.sel_ref.input_event(InputEvent.CLICK)
 
 
+def _confirm_replace(handler):
+    nav_step(handler, 1)
+    nav_click(handler)
+
+
 def test_v3_backup_shows_usb_drive_selection_menu(v3_system: SystemFixture, snapshot):
     """user_backup_data() with two sticks mounted lets the user pick one first, labeled with size."""
     handler = v3_system.handler
@@ -90,6 +98,7 @@ def test_v3_backup_completes_after_drive_chosen(v3_system: SystemFixture, snapsh
         backup_dirs_exist(),
     ):
         _click_selected(handler)
+        _confirm_replace(handler)
         _tick(handler)
         snapshot("in_progress")
 
@@ -114,6 +123,7 @@ def test_v3_backup_cancel_leaves_previous_archive(v3_system: SystemFixture, snap
         fake_jobs() as jobs,
     ):
         handler.user_backup_data(None)
+        _confirm_replace(handler)
         panel = handler.lcd.pstack.find_panel_type(ArchiveProgressPanel)
         assert panel is not None
 
@@ -124,6 +134,28 @@ def test_v3_backup_cancel_leaves_previous_archive(v3_system: SystemFixture, snap
 
     assert jobs[0].cancelled
     snapshot("cancelled")
+
+
+def test_v3_backup_asks_before_replacing_a_backup(v3_system: SystemFixture, snapshot, tmp_path):
+    handler = v3_system.handler
+    _setup_main_panel(v3_system)
+    archive = tmp_path / "pistomp_backup.zip"
+    archive.touch()
+    os.truncate(archive, 344_000_000)
+    saved = datetime.datetime(2026, 12, 30, 17, 41).timestamp()
+    os.utime(archive, (saved, saved))
+    stick = UsbDrive(mount="/media/STAGE_LEFT", writable=True, archive=str(archive))
+
+    with patch.object(handler, "usb_drives", return_value=[stick]), backup_dirs_exist(), fake_jobs() as jobs:
+        handler.user_backup_data(None)
+        snapshot("asks")
+
+        nav_click(handler)
+        assert jobs == []
+
+        handler.user_backup_data(None)
+        _confirm_replace(handler)
+        assert len(jobs) == 1
 
 
 def test_v3_backup_failure_shows_error(v3_system: SystemFixture, snapshot):
@@ -138,6 +170,7 @@ def test_v3_backup_failure_shows_error(v3_system: SystemFixture, snapshot):
         fake_jobs() as jobs,
     ):
         handler.user_backup_data(None)
+        _confirm_replace(handler)
         jobs[0].finish(JobState.FAILED, error="zip I/O error: No space left on device")
         _tick(handler)
 
@@ -230,7 +263,9 @@ def test_v3_running_job_swallows_footswitches(v3_system: SystemFixture):
         fake_jobs() as jobs,
     ):
         handler.user_restore_data(None)
-        fs = SwitchEvent(controller=v3_system.hw.footswitches[0], kind=SwitchEventKind.PRESS, timestamp=time.monotonic())
+        fs = SwitchEvent(
+            controller=v3_system.hw.footswitches[0], kind=SwitchEventKind.PRESS, timestamp=time.monotonic()
+        )
         nav = SwitchEvent(controller=nav_encoder(handler), kind=SwitchEventKind.PRESS, timestamp=time.monotonic())
 
         assert handler.lcd.handle(fs) is True
