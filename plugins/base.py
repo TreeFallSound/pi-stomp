@@ -61,7 +61,7 @@ from common.contexts import ControlClass, ControlRef, EventKind
 from common.param_roles import ParamRole
 from common.param_source import ParamSource
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
-from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
+from common.parameter_editing import EditContext, ParameterSteps
 from modalapi.plugin import Plugin
 from pistomp.controller import ControlType
 from pistomp.input.dispatch import MultiSelectable, Selectable, fire, resolve_local
@@ -281,13 +281,9 @@ class PluginPanel(Panel, Generic[TState], ABC):
         p = self.plugin.parameters.get(symbol)
         if p is None:
             return False
-        extents = (p.declared_minimum, p.declared_maximum)
-        steps = ParameterSteps.for_parameter(p, extents)
-        delta = int(round(rotations * effective_multiplier(multiplier, p, *extents)))
-        if delta == 0:
-            return False
-        new_val = steps.move(delta)
-        if new_val == p.value:
+        steps = ParameterSteps.for_parameter(p, p.declared_extents)
+        new_val = steps.turn(rotations, multiplier)
+        if new_val is None or new_val == p.value:
             return False
         self.set_param(symbol, new_val)
         return True

@@ -99,8 +99,11 @@ def effective_multiplier(
     so a full-speed spin covers the same fraction of any grid in roughly the
     same number of detents.
     """
-    res = resolution(parameter, minimum, maximum)
-    cap = res / FULL_SWEEP_DETENTS
+    return _grid_multiplier(multiplier, resolution(parameter, minimum, maximum))
+
+
+def _grid_multiplier(multiplier: float, num_steps: int) -> float:
+    cap = num_steps / FULL_SWEEP_DETENTS
     if cap <= 1.0:
         return multiplier  # small grid: precision floor, no scaling
     if multiplier <= 1.0:
@@ -150,6 +153,11 @@ class ParameterSteps:
             self.index = idx - 1
         else:
             self.index = idx
+
+    def turn(self, rotations: int, multiplier: float = 1.0) -> float | None:
+        """A zero delta must leave off-grid values untouched."""
+        delta = round(rotations * _grid_multiplier(multiplier, self.num_steps))
+        return self.move(delta) if delta else None
 
     def move(self, delta_steps: int) -> float:
         self.index = max(0, min(self.index + delta_steps, len(self.values) - 1))

@@ -36,7 +36,7 @@ from common.contexts import (
 )
 import common.util as util
 from common.parameter import Parameter, Symbol
-from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
+from common.parameter_editing import EditContext, ParameterSteps
 from pistomp.input.dispatch import resolve_local, fire
 from pistomp.input.event import ControllerEvent, EncoderEvent
 
@@ -329,23 +329,15 @@ class Parameterdialog(Dialog):
         self.reset_timeout()
         self.parameter.preview(new_value)
 
-    def parameter_value_change(self, direction, count: int = 1, multiplier: float = 1.0, *, tweak: bool = False):
+    def parameter_value_change(self, direction, count: int = 1, multiplier: float = 1.0):
+        self._turn(self.steps, direction * count, multiplier)
+
+    def _turn(self, steps: ParameterSteps, rotations: int, multiplier: float) -> None:
         self.reset_timeout()
-
-        minimum, maximum = self.minimum, self.maximum
-        steps = self.steps
-        if tweak and self.edit_context.grid_range is None:
-            minimum, maximum = self.parameter.minimum, self.parameter.maximum
-            if (minimum, maximum) != (self.minimum, self.maximum):
-                steps = ParameterSteps.for_parameter(self.parameter)
-
-        delta = int(round(effective_multiplier(multiplier, self.parameter, minimum, maximum) * direction * count))
         if self.edit_context.inverted:
-            delta = -delta
-        if delta == 0:
-            return
-        new_value = steps.move(delta)
-        if new_value == self.parameter.value:
+            rotations = -rotations
+        new_value = steps.turn(rotations, multiplier)
+        if new_value is None or new_value == self.parameter.value:
             return
 
         self.parameter.preview(new_value)
@@ -407,7 +399,8 @@ class Parameterdialog(Dialog):
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
         if symbol != self.parameter.symbol:
             return False
-        self.parameter_value_change(rotations, multiplier=multiplier, tweak=True)
+        steps = self.steps if self.edit_context.grid_range is not None else ParameterSteps.for_parameter(self.parameter)
+        self._turn(steps, rotations, multiplier)
         return True
 
     def pop(self):

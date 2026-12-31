@@ -18,7 +18,9 @@ The plugin keeps its declared range; the sub-range controls physical MIDI conver
 and step grids only.
 """
 
-from common.parameter import MidiCC, Parameter, PortInfo
+import pytest
+
+from common.parameter import MidiCC, Parameter, PortInfo, resolve_port_info
 from modalapi.pedalboard import Pedalboard
 
 
@@ -125,3 +127,33 @@ def test_binding_range_none_when_unmapped():
 def test_binding_range_none_when_degenerate():
     cc = MidiCC(channel=0, control=70, hasRanges=True, minimum=0.5, maximum=0.5)
     assert Pedalboard._binding_range(cc) is None
+
+
+def test_sample_rate_bounds_scale_without_touching_default():
+    info: PortInfo = {
+        "shortName": "Frequency",
+        "symbol": "freq",
+        "ranges": {"minimum": 0.000001, "maximum": 0.5, "default": 440.0},
+        "properties": ["logarithmic", "sampleRate"],
+    }
+    resolved = resolve_port_info(info, 96000.0)
+    ranges = resolved.get("ranges") or {}
+    assert ranges.get("minimum") == pytest.approx(0.096)
+    assert ranges.get("maximum") == pytest.approx(48000.0)
+    assert ranges.get("default") == 440.0
+    p = Parameter(resolved, 440.0, None, "osc")
+    assert (p.declared_minimum, p.declared_maximum) == (pytest.approx(0.096), pytest.approx(48000.0))
+    assert p.default == 440.0
+
+
+def test_sample_rate_bounds_preserve_absolute_midi_subrange():
+    info: PortInfo = {
+        "shortName": "Frequency",
+        "symbol": "freq",
+        "ranges": {"minimum": 0.000001, "maximum": 0.5, "default": 440.0},
+        "properties": ["sampleRate"],
+    }
+    p = Parameter(resolve_port_info(info, 48000.0), 440.0, "0:70", "osc", binding_range=(1000.0, 8000.0))
+    assert (p.minimum, p.maximum) == (1000.0, 8000.0)
+    p.clear_binding_range()
+    assert (p.minimum, p.maximum) == (pytest.approx(0.048), pytest.approx(24000.0))

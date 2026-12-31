@@ -111,3 +111,30 @@ def test_tweak_and_nav_resync_after_each_turn(monkeypatch: pytest.MonkeyPatch):
         assert len(commits) == 7
     finally:
         unsubscribe()
+
+
+def test_dialog_turn_resets_timeout_and_previews_before_commit(monkeypatch: pytest.MonkeyPatch):
+    param = Parameter(
+        {"shortName": "gain", "symbol": "gain", "ranges": {"minimum": 0.0, "maximum": 1.0}},
+        0.153,
+        binding="0:70",
+        binding_range=(0.1, 0.2),
+    )
+    events: list[tuple[str, float]] = []
+    dialog = _dialog(EditContext(param, lambda p, value: events.append(("commit", p.value)), inverted=True))
+    dialog.timeout = 5
+    monkeypatch.setattr("time.time", lambda: 100.0)
+    unsubscribe = param.subscribe(lambda p: events.append(("preview", p.value)))
+    try:
+        assert dialog.edit_symbol(param.symbol, 0)
+        assert dialog.input_step(1, 0)
+        assert dialog.edit_symbol(param.symbol, 1, 0.1)
+        assert param.value == 0.153
+        assert not events
+        dialog.expiry_time = 0
+        expected = ParameterSteps.for_parameter(param).move(-3)
+        assert dialog.edit_symbol(param.symbol, 3)
+        assert dialog.expiry_time == 105
+        assert events == [("preview", expected), ("commit", expected)]
+    finally:
+        unsubscribe()

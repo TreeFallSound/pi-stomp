@@ -411,10 +411,13 @@ class Modhandler(Handler):
         # anything reaching here is a tweak/volume encoder the panel didn't take.
         # Volume encoder bypasses the mod-host commit path — there is no
         # backing plugin parameter, just the audio card.
-        delta = int(round(event.rotations * effective_multiplier(event.multiplier, c.parameter)))
+        if not event.rotations:
+            return True
 
         if c.type == ControlType.VOLUME and c.parameter is not None:
-            new_value = ParameterSteps.for_parameter(c.parameter).move(delta)
+            new_value = ParameterSteps.for_parameter(c.parameter).turn(event.rotations, event.multiplier)
+            if new_value is None:
+                return True
             c.parameter.commit(new_value, self._sink_for(c.parameter))
             context = EditContext(c.parameter, lambda p, value: self.audio_parameter_commit(p.symbol, value))
             d = self.lcd.open_audio_parameter_dialog(context)
@@ -432,7 +435,9 @@ class Modhandler(Handler):
         if c.parameter is not None:
             # One transport per bound turn: the sink (CC to mod-host for a mapped
             # encoder, the WebSocket for :bpm) owns the send.
-            new_value = ParameterSteps.for_parameter(c.parameter).move(delta)
+            new_value = ParameterSteps.for_parameter(c.parameter).turn(event.rotations, event.multiplier)
+            if new_value is None:
+                return True
             c.parameter.commit(new_value, self._sink_for(c.parameter))
             context = EditContext(
                 c.parameter,
@@ -445,6 +450,7 @@ class Modhandler(Handler):
         # Unbound: no sink, no row. This fallback CC is the only way mod-ui sees
         # the encoder to MIDI-learn it. Emission is hardware-level, below the
         # table (see input/README.md).
+        delta = round(event.rotations * effective_multiplier(event.multiplier, None))
         self._emit_midi(c, self._advance_encoder_fallback(c, delta))
         return True
 
@@ -1040,7 +1046,7 @@ class Modhandler(Handler):
         assert self._current is not None
         info = self.current.pedalboard.get_plugin_data(msg.uri)
         plugin = self.current.pedalboard._build_plugin(
-            msg.instance, msg.uri, msg.x, msg.y, info, msg.instance_number
+            msg.instance, msg.uri, msg.x, msg.y, info, self.audiocard.get_sample_rate(), msg.instance_number
         )
         if plugin is None:
             logging.warning(f"Dynamic plugin add: no metadata for URI {msg.uri}, skipping")
@@ -1194,7 +1200,7 @@ class Modhandler(Handler):
 
         # create a new one
         pedalboard = Pedalboard.Pedalboard(title, bundle, root_uri=self.root_uri, customizer=plugin_lookup)
-        pedalboard.hydrate(self.plugin_dict)
+        pedalboard.hydrate(self.plugin_dict, self.audiocard.get_sample_rate())
         self.pedalboards[bundle] = pedalboard
 
         # replace the pedalboard in pedalboard_list with the new one
@@ -1212,7 +1218,8 @@ class Modhandler(Handler):
         return read_pedalboard_bundle(self.last_json_monitor.path)
 
     def set_current_pedalboard(self, pedalboard):
-        pedalboard.hydrate(self.plugin_dict)
+        if not pedalboard.hydrated:
+            pedalboard.hydrate(self.plugin_dict, self.audiocard.get_sample_rate())
 
         # Pop non-persisting panels above the first persister (e.g. a parameter
         # dialog or plugin panel is dismissed; the tuner survives).

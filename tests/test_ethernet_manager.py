@@ -16,7 +16,7 @@ from unittest.mock import mock_open, patch
 import pytest
 
 from modalapi.ethernet.manager import EthernetManager, LinkStatus
-from pistomp.alsa_pcm import read_hw_params
+from pistomp.alsa_pcm import read_active_hw_params, read_hw_params
 
 # _refresh calls read_hw_params through the manager's namespace.
 _HW = "modalapi.ethernet.manager.read_hw_params"
@@ -291,3 +291,26 @@ def test_read_hw_params_empty_when_pcm_closed():
 def test_read_hw_params_empty_off_device():
     with patch("builtins.open", side_effect=FileNotFoundError()):
         assert read_hw_params() == {}
+
+
+def test_read_active_hw_params_uses_pcm_owned_by_jackd():
+    files = {
+        "/proc/asound/card0/pcm0p/sub0/status": "state: RUNNING\nowner_pid: 100\n",
+        "/proc/asound/card0/pcm0p/sub0/hw_params": _HW_PARAMS,
+        "/proc/asound/card1/pcm0p/sub0/status": "state: RUNNING\nowner_pid: 200\n",
+        "/proc/asound/card1/pcm0p/sub0/hw_params": _HW_PARAMS.replace("48000", "96000"),
+        "/proc/100/comm": "other\n",
+        "/proc/200/comm": "jackd\n",
+    }
+    from io import StringIO
+
+    def fake_open(path, *args, **kwargs):
+        if str(path) in files:
+            return StringIO(files[str(path)])
+        raise FileNotFoundError(path)
+
+    with (
+        patch("pistomp.alsa_pcm.glob.glob", return_value=list(files)[0:1] + list(files)[2:3]),
+        patch("builtins.open", side_effect=fake_open),
+    ):
+        assert read_active_hw_params()["rate"] == "96000"
