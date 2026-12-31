@@ -164,13 +164,12 @@ def test_v3_backup_failure_shows_error(v3_system: SystemFixture, snapshot):
     _setup_main_panel(v3_system)
 
     with (
-        patch.object(handler, "usb_drives", return_value=[_TWO_DRIVES[0]]),
+        patch.object(handler, "usb_drives", return_value=[drive("STAGE_LEFT", archive=False)]),
         patch("shutil.disk_usage", return_value=_FakeUsage(58_000_000_000, 57_000_000_000)),
         backup_dirs_exist(),
         fake_jobs() as jobs,
     ):
         handler.user_backup_data(None)
-        _confirm_replace(handler)
         jobs[0].finish(JobState.FAILED, error="zip I/O error: No space left on device")
         _tick(handler)
 
