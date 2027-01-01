@@ -244,7 +244,7 @@ def _inked(coverage: np.ndarray, color: tuple[int, int, int, int], ground: Color
     alpha = pygame.surfarray.pixels_alpha(surface)
     alpha[:] = coverage
     del alpha  # release the surface lock
-    coverage_to_alpha(surface, ground, ink=color[:3])
+    coverage_to_alpha(surface, color[:3], ground)
     if color[3] < 255:
         surface.fill((255, 255, 255, color[3]), special_flags=pygame.BLEND_RGBA_MULT)
     return surface

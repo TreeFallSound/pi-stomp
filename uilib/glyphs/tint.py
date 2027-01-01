@@ -40,7 +40,7 @@ def _tinted(mask: pygame.Surface, color: ColorRGB, correct: bool) -> pygame.Surf
     color_surf = pygame.Surface(mask.get_size(), pygame.SRCALPHA)
     color_surf.fill(color)
     tinted.blit(color_surf, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-    return coverage_to_alpha(tinted, ink=color) if correct else tinted
+    return coverage_to_alpha(tinted, color) if correct else tinted
 
 
 def tint_mask(mask: pygame.Surface, color: ColorLike) -> pygame.Surface:

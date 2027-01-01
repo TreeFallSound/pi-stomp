@@ -17,6 +17,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 import pygame
 
@@ -60,15 +62,17 @@ def ink_alpha(coverage: np.ndarray, ink: np.ndarray, ground: np.ndarray | None =
     return np.clip(np.where(flat, coverage, (mixed - base) / np.where(flat, 1.0, contrast)), 0.0, 1.0)
 
 
-def coverage_to_alpha(
-    surface: pygame.Surface, ground: ColorRGB | None = None, *, ink: ColorRGB | None = None
-) -> pygame.Surface:
-    """Convert a surface whose alpha holds coverage into one to blit, in place.
+@lru_cache(maxsize=256)
+def _alpha_table(ink: ColorRGB, ground: ColorRGB | None) -> np.ndarray:
+    """Alpha for each coverage 0..255. Fewer, coarser steps show: the curve is steepest at faint coverage."""
+    coverage = np.arange(256) / np.float32(255)
+    alpha = ink_alpha(coverage, np.array(ink), None if ground is None else np.array(ground)) * 255 + 0.5
+    return alpha.astype(np.uint8)
 
-    Pass ``ink`` when the surface is all one colour: reading it back per pixel is slower.
-    """
+
+def coverage_to_alpha(surface: pygame.Surface, ink: ColorRGB, ground: ColorRGB | None = None) -> pygame.Surface:
+    """Convert a surface of one colour, whose alpha holds coverage, into one to blit, in place."""
     alpha = pygame.surfarray.pixels_alpha(surface)
-    inks = pygame.surfarray.array3d(surface) if ink is None else np.array(ink)
-    alpha[:] = ink_alpha(alpha / np.float32(255), inks, None if ground is None else np.array(ground)) * 255 + 0.5
+    alpha[:] = _alpha_table(ink, ground)[alpha]
     del alpha  # release the surface lock
     return surface
