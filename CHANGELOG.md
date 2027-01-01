@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
 - Text is smoother and its letters are evenly spaced. Dials, handles and rounded corners are smoother too.
+- Letters have smoother edges, and screens with new text draw faster.
 - Plugin names sit in the middle of their tiles. Many were 1 pixel too far right.
 - Messages and prompts share one compact dialog.
 - About lists each fact on its own row and has room for the long versions of unstable builds.

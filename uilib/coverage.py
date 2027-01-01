@@ -33,6 +33,11 @@ def edge_coverage(depth: np.ndarray, fade: float = 1.0) -> np.ndarray:
     return np.clip(depth / fade + 0.5, 0.0, 1.0)
 
 
+def level(color: ColorRGB | np.ndarray) -> np.ndarray:
+    """How bright a raw colour, or one per pixel, is on the 0..1 scale SDL mixes in."""
+    return np.asarray(color, dtype=np.float32) @ _LUMA
+
+
 def ink_alpha(coverage: np.ndarray, ink: np.ndarray, ground: np.ndarray | None = None) -> np.ndarray:
     """The alpha at which SDL's blit of ``ink`` over ``ground`` looks ``coverage`` covered.
 
@@ -42,16 +47,16 @@ def ink_alpha(coverage: np.ndarray, ink: np.ndarray, ground: np.ndarray | None =
     ``ink`` is one RGB or one per pixel. Without a ``ground``, black ink is exact on anything and
     any other ink is exact on black, which is nearly all this UI draws.
     """
-    level = np.asarray(ink, dtype=np.float32) @ _LUMA
+    top = level(ink)
     if ground is None:
-        if level.ndim == 0:
-            return np.sqrt(coverage) if level > 0.0 else 1.0 - np.sqrt(1.0 - coverage)
-        return np.where(level > 0.0, np.sqrt(coverage), 1.0 - np.sqrt(1.0 - coverage))
-    base = np.asarray(ground, dtype=np.float32) @ _LUMA
-    contrast = level - base
+        if top.ndim == 0:
+            return np.sqrt(coverage) if top > 0.0 else 1.0 - np.sqrt(1.0 - coverage)
+        return np.where(top > 0.0, np.sqrt(coverage), 1.0 - np.sqrt(1.0 - coverage))
+    base = level(ground)
+    contrast = top - base
     # Near-equal levels have no contrast to correct, and dividing by it would blow up.
     flat = np.abs(contrast) < 0.02
-    mixed = np.sqrt(np.square(base) + (np.square(level) - np.square(base)) * coverage)
+    mixed = np.sqrt(np.square(base) + (np.square(top) - np.square(base)) * coverage)
     return np.clip(np.where(flat, coverage, (mixed - base) / np.where(flat, 1.0, contrast)), 0.0, 1.0)
 
 

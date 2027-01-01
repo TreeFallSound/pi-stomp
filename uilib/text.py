@@ -23,7 +23,7 @@ from typing_extensions import override
 from collections.abc import Callable
 import pygame
 
-from uilib.paint import as_color
+from uilib.paint import as_color, opaque_rgb
 from uilib.pygame_init import font as _make_font
 from uilib.text_raster import draw_run
 from uilib.box import Box
@@ -373,7 +373,7 @@ class TextWidget(Widget):
             return
 
         # Build cache key from all parameters that affect rendered output.
-        cache_key = (self.text, self.fgnd_color, id(self.font), hroom, vroom, self.text_halign)
+        cache_key = (self.text, self.fgnd_color, self.bkgnd_color, id(self.font), hroom, vroom, self.text_halign)
         if self._text_cache is not None and self._text_cache_key == cache_key:
             assert self._text_cache is not None
             ctx.paste(self._text_cache, (h_margin, v_margin))
@@ -423,7 +423,7 @@ class TextWidget(Widget):
         if not text:
             return
         ink = as_color(color)
-        draw_run(surf, pos, text, self.font, (ink.r, ink.g, ink.b, ink.a))
+        draw_run(surf, pos, text, self.font, (ink.r, ink.g, ink.b, ink.a), opaque_rgb(self.bkgnd_color))
 
     def tick(self):
         """Override in subclasses for animation."""
@@ -678,6 +678,11 @@ class ScrollingText(TextWidget):
     def set_foreground(self, color) -> None:
         self._clear_cache_and_restart()
         super().set_foreground(color)
+
+    @override
+    def set_background(self, color) -> None:
+        self._clear_cache_and_restart()
+        super().set_background(color)
 
     @override
     def set_text(self, text: str) -> None:
