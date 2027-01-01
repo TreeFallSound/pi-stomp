@@ -9,7 +9,7 @@ import pytest
 
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
-from uilib.dialog import ConfirmDialog, MessageDialog
+from uilib.dialog import MessageDialog
 
 
 def _light_and_open_menu(sys: SystemFixture) -> None:
@@ -153,7 +153,7 @@ def test_a_prompt_lasts_as_long_as_the_edits_it_asks_about(v3_system: SystemFixt
     v3_system.ws_bridge.inject("pedalboard_edited 1")
     _choose_another(v3_system, nav_handler, menu, "snapshot_edited 1")
     prompt = lcd.pstack.current
-    assert isinstance(prompt, ConfirmDialog)
+    assert isinstance(prompt, MessageDialog)
 
     v3_system.ws_bridge.inject("snapshot_edited 0")
     handler.poll_ws_messages()

@@ -15,10 +15,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import functools
-import textwrap
 from typing_extensions import override
 
 import pygame
@@ -26,16 +25,18 @@ import pygame
 from uilib.box import Box
 from uilib.radius import Radius
 from uilib.config import Config
-from uilib.footer import FooterButton, build_footer, button_top, footer_height
+from uilib.footer import FooterButton, FooterSlot, build_footer, footer_height
 from uilib.glyphs import render_rounded_fill, render_rounded_mask, render_rounded_outline
 from uilib.panel import PanelDecorator, RoundedPanel
 from uilib.text import TextWidget
-from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace
+from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace, truncate_middle, wrap_text
 
 
 _TITLE_RULE_HEIGHT = 2
 
-Choices = list[tuple[str, Callable[[], None] | None]]
+Choices = Sequence[tuple[str, Callable[[], None] | None]]
+
+BODY_PAD = 20  # above and below a dialog's text, together
 
 
 @dataclass(frozen=True)
@@ -158,78 +159,33 @@ class Dialog(RoundedPanel):
 
 
 class MessageDialog(Dialog):
-    def __init__(self, panelstack, message, title="Error", width=200, height=90, on_dismiss=None, dismissable=True):
-        super(MessageDialog, self).__init__(
-            width=width,
-            height=height,
-            title=title,
-            auto_destroy=True,
-            dismissable=dismissable,
-        )
-        font = Config().get_font("default_title")
-        char_w = font.get_rect("a").width if font else 0
-        chars_per_line = width // max(1, int(char_w))
-        chunks = textwrap.wrap(message, width=chars_per_line)
-        wrapped = "\n".join(chunks)
-
-        line_h = get_text_size("", font)[1]
-        num_lines = wrapped.count("\n") + 1
-        text_h = line_h * num_lines
-        text_box_h = max(0, min(text_h, height - 34))
-        # No Ok button — center the message in the body instead of leaving a
-        # top-heavy block above the empty button slot.
-        y_offset = (height - text_box_h) // 2 if not dismissable else 0
-        t = TextWidget(
-            box=Box.xywh(5, y_offset, width - 10, text_box_h),
-            text=wrapped,
-            parent=self,
-            outline=0,
-            sel_width=0,
-            align=WidgetAlign.NONE,
-        )
-        self.add_widget(t)
-
-        def _dismiss(x, y):
-            panelstack.pop_panel(self)
-            if on_dismiss:
-                on_dismiss()
-
-        if dismissable:
-            b = TextWidget(
-                box=Box.xywh(int((width / 2) - 20), height - 30, 0, 0),
-                text="Ok",
-                parent=self,
-                outline=1,
-                sel_width=3,
-                outline_radius=5,
-                action=_dismiss,
-                align=WidgetAlign.NONE,
-                name="ok_btn",
-            )
-            self.add_sel_widget(b)
-            self.sel_widget(b)
-
-
-class ConfirmDialog(Dialog):
     """A message over a row of choices. The first has focus, so make it the safe one;
-    ``None`` just dismisses."""
+    ``None`` just dismisses. With no choices the player cannot dismiss it."""
 
-    _WIDTH = 240
-    _MIN_HEIGHT = 104
+    _MAX_TEXT_WIDTH = 232
+    _MIN_TEXT_WIDTH = 100  # keeps a lone button easy to see
     _MAX_LINES = 8  # the most that fits the screen
-    _PAD = 8
+    _SIDE_MARGIN = 20
+    _ONE_LINE_PAD = 10  # a lone line looks cramped at BODY_PAD alone
 
-    def __init__(self, panelstack, message: str, choices: Choices, title: str):
+    def __init__(self, panelstack, message: str, title: str, choices: Choices = (("Ok", None),)):
         font = Config().get_font("default")
-        tw, _ = get_text_size(message, font)
-        chars_per_line = max(1, (self._WIDTH - 2 * self._PAD) * len(message) // max(1, tw))
-        lines = textwrap.wrap(message, width=chars_per_line, max_lines=self._MAX_LINES, placeholder="…")
+        lines = wrap_text(message, font, self._MAX_TEXT_WIDTH) or [""]
+        if len(lines) > self._MAX_LINES:
+            lines = [*lines[: self._MAX_LINES - 1], lines[self._MAX_LINES - 1] + "…"]
+        title_font = Config().get_font("default_title")
+        title = truncate_middle(title, title_font, self._MAX_TEXT_WIDTH)
+        title_w = get_text_size(title, title_font)[0]
+        line_ws = [get_text_size(line, font)[0] for line in lines]
+        min_text_w = self._MIN_TEXT_WIDTH if len(choices) < 2 else self._MAX_TEXT_WIDTH
+        width = max(min_text_w, title_w, *line_ws) + 2 * self._SIDE_MARGIN
         text_h = get_text_size("", font)[1] * len(lines)
-        height = max(self._MIN_HEIGHT, text_h + self._PAD + footer_height(rule=False))
-        super().__init__(width=self._WIDTH, height=height, title=title, auto_destroy=True)
+        body_h = text_h + BODY_PAD + (self._ONE_LINE_PAD if len(lines) == 1 else 0)
+        height = body_h + (footer_height(rule=False) if choices else 0)
+        super().__init__(width=width, height=height, title=title, auto_destroy=True)
         self.add_widget(
             TextWidget(
-                box=Box.xywh(0, (button_top(height) - text_h) // 2, self._WIDTH, text_h),
+                box=Box.xywh(0, (body_h - text_h) // 2, width, text_h),
                 text="\n".join(lines),
                 font=font,
                 text_halign=TextHAlign.CENTRE,
@@ -239,14 +195,18 @@ class ConfirmDialog(Dialog):
                 align=WidgetAlign.NONE,
             )
         )
+        if not choices:
+            return
 
         def choose(action: Callable[[], None] | None) -> None:
             panelstack.pop_panel(self)
             if action is not None:
                 action()
 
-        slots = [FooterButton(label, functools.partial(choose, action)) for label, action in choices]
-        buttons = build_footer(parent=self, width=self._WIDTH, bottom=height, slots=slots)
+        slots: list[FooterSlot] = [FooterButton(label, functools.partial(choose, action)) for label, action in choices]
+        if len(slots) == 1:
+            slots = [None, *slots, None]
+        buttons = build_footer(parent=self, width=width, bottom=height, slots=slots)
         for b in buttons:
             self.add_sel_widget(b)
         self.sel_widget(buttons[0])

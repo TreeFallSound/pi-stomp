@@ -732,9 +732,9 @@ class NamCapturePanel(Panel):
             # No display (e.g. unit tests) — abort immediately.
             self._on_confirmed_abort()
             return
-        from uilib.dialog import ConfirmDialog
+        from uilib.dialog import MessageDialog
 
-        d = ConfirmDialog(
+        d = MessageDialog(
             self.parent,
             message="Discard this recording?",
             title="Abort Capture",

@@ -1604,7 +1604,7 @@ class Modhandler(Handler):
                     ]
                 )
                 if output:
-                    self.software_version = output.decode()
+                    self.software_version = output.decode().strip()
                     logging.info("pi-Stomp Software Version: %s" % self.software_version)
             except subprocess.CalledProcessError:
                 logging.error("Cannot obtain git software version info")
@@ -2041,8 +2041,7 @@ class Modhandler(Handler):
 
         if not _REAMP_WAV.exists():
             self.lcd.draw_message_dialog(
-                f"Reamp WAV not found:\n{_REAMP_WAV}\n\n"
-                "Download T3K-sweep-v3.wav from the NAM trainer and place it there.",
+                f"{_REAMP_WAV.name} is missing.\nDownload it from the NAM trainer into\n{'/'.join(_REAMP_WAV.parent.parts[-3:])}",
                 title="NAM Capture Unavailable",
             )
             return

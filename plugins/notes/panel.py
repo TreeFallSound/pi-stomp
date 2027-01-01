@@ -31,7 +31,7 @@ from plugins.customization import PluginCustomization, register
 from plugins.notes import NOTES_URI
 from uilib.box import Box
 from uilib.config import Config
-from uilib.misc import TextHAlign, get_text_size
+from uilib.misc import TextHAlign, get_text_size, wrap_text
 from uilib.paint import PaintContext
 from uilib.text import TextWidget
 from uilib.widget import Widget
@@ -110,30 +110,6 @@ class _ScrollbarWidget(Widget):
         )
 
 
-def _wrap_lines(text: str, font, max_w: int) -> list[str]:
-    """Word-wrap `text` to fit within `max_w` pixels, preserving blank lines."""
-    out: list[str] = []
-    for raw in text.splitlines():
-        stripped = raw.strip()
-        if not stripped:
-            out.append("")
-            continue
-        words = stripped.split()
-        buf = ""
-        for word in words:
-            candidate = (buf + " " + word).lstrip() if buf else word
-            w, _ = get_text_size(candidate, font)
-            if w <= max_w:
-                buf = candidate
-            else:
-                if buf:
-                    out.append(buf)
-                buf = word
-        if buf:
-            out.append(buf)
-    return out
-
-
 class NotesPanel(FullscreenPluginPanel[None]):
     """Read-only text viewer for Notes plugin instances.
 
@@ -161,7 +137,7 @@ class NotesPanel(FullscreenPluginPanel[None]):
 
         raw = _notes_text(self.plugin)
         text_w = _W - 2 * _MARGIN - _SB_W - 2
-        self._lines = _wrap_lines(raw, font, text_w)
+        self._lines = wrap_text(raw, font, text_w)
         self._top = 0
 
         self._text_widget = TextWidget(
