@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- Filter Order dials show the correct order even when a MIDI mapping narrows the knob's range.
 - LV2 controls whose bounds are relative to the audio sample rate, such as BLOP Sawtooth and Square frequency, now show and edit their actual range.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.

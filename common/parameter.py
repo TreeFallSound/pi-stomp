@@ -299,14 +299,14 @@ class Parameter:
         return self.get_enum_value_list()
 
     def is_ordered_enum(self) -> bool:
-        """An enumeration that reads as a magnitude rather than a categorical
-        pick: its scale points are a contiguous ascending integer ramp (Filter
-        Order 1/2/3, Compressor Mode Light/Mild/Heavy). Only these map cleanly
-        onto an arc ring — and ParameterSteps' even spacing across [min,max]
-        assumes exactly this shape."""
-        if self.type != Type.ENUMERATION or len(self.enum_values) < 2:
+        """Contiguous integer scale points spanning the declared linear dial grid."""
+        count = len(self.enum_values)
+        if self.type != Type.ENUMERATION or count < 2 or self.is_logarithmic:
             return False
-        return all(v["value"] == self.minimum + i for i, v in enumerate(self.enum_values))
+        lo, hi = self.declared_extents
+        return lo.is_integer() and hi == lo + count - 1 and all(
+            point["value"] == lo + i for i, point in enumerate(self.enum_values)
+        )
 
     def format_value(self, value) -> str:
         """The numeric text alone. Callers that lay value and unit out
