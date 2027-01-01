@@ -215,8 +215,10 @@ def test_edited_mark(lcd, snapshot):
     assert mark not in panel.sel_children()
 
     instance.draw_edited(EditedFlags(pedalboard=True))
+    assert mark.describe() == "Pedalboard changed"
     snapshot("board")
     instance.draw_edited(EditedFlags(pedalboard=True, snapshot=True))
+    assert mark.describe() == "Snapshot changed"
     snapshot("snapshot")
 
     flat = panel.sel_children()
@@ -224,10 +226,29 @@ def test_edited_mark(lcd, snapshot):
     panel.sel_widget(mark)
     snapshot("selected")
 
+    panel.sel_widget(instance.w_preset)
+    instance._poll_updates()
+    snapshot("subtitle_beside_mark")
+    instance.draw_edited_menu(None, None)
+    snapshot("menu")
+    instance.pstack.pop_panel(instance.pstack.current)
+
+    panel.sel_widget(mark)
     instance.draw_edited(EditedFlags())
     assert panel.sel_ref is instance.w_wifi
     assert mark not in panel.sel_children()
+    instance._poll_updates()
     snapshot("clean")
+
+
+def test_choice_dialog_grows_with_its_text(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    names = "Ambient Shimmer Wash For Sunday Morning Service and its snapshot Second Verse Swell Into Chorus"
+    for name, message in (("grown", f"{names} have unsaved edits."), ("shortened", " ".join([names] * 4))):
+        instance.draw_choice_dialog(message, [("Back", None), ("Save", None), ("Discard", None)])
+        snapshot(name)
+        instance.pstack.pop_panel(instance.pstack.current)
 
 
 def test_the_mark_leaves_the_subtitle_alone(lcd):
