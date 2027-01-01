@@ -142,6 +142,7 @@ def main():
         factory = Hardwarefactory.Hardwarefactory()
         hw = factory.create(cfg, handler, midiout)
         handler.add_hardware(hw)
+        handler.hold_lcd_for_welcome()
 
         # Load all pedalboard info (titles/bundles; graphs hydrate on selection)
         handler.load_banks()

@@ -31,6 +31,7 @@ import pistomp.httpclient as req
 from pistomp.httpclient import Response
 import subprocess
 import sys
+import zipfile
 from collections import namedtuple
 from collections.abc import Callable
 from dataclasses import replace
@@ -80,11 +81,12 @@ import modalapi.external_midi as ExternalMidi
 from modalapi.ethernet import EthernetManager
 from modalapi.jack_mute import JackMute
 from pistomp.lcd320x240 import Lcd
+from uilib.dialog import MessageDialog
 from uilib.menu import row_label
 from pistomp.hardware import Hardware
 import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
-from modalapi.edit_actions import EditActions
+from modalapi.edit_actions import Action, EditActions
 from modalapi.edited_state import EditedFlags
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
@@ -222,7 +224,7 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
-        self.edit_actions = EditActions(self.root_uri, self._rest_post)
+        self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.draw_message_dialog(text))
         self._rebuild_on_load = False
         self._revert_snapshot_name: str | None = None
         self._user_files = UserFileLister(self.root_uri)
@@ -1063,6 +1065,7 @@ class Modhandler(Handler):
         Must not touch next_pedalboard_preset_index (owned by the file-watch path).
         A drain's param_set burst collapses to the last per (instance, symbol)
         before dispatch, so a fast scrub repaints once, not once per echo."""
+        self.edit_actions.poll()
         raw = self.ws_bridge.get_received_messages()
         parsed: list[WebSocketMessage] = []
         for msg in raw:
@@ -1546,7 +1549,7 @@ class Modhandler(Handler):
         logging.debug("toggle_plugin_bypass")
         param = plugin.parameters.get(BYPASS_SYMBOL)
         if param is not None:
-            plugin.toggle_bypass(self._sink_for(param))
+            plugin.toggle_bypass(self._ui_sink_for(param))
 
     def update_lcd_fs(self, footswitch=None):
         self.lcd.update_footswitch(footswitch)
@@ -1607,7 +1610,7 @@ class Modhandler(Handler):
                     ]
                 )
                 if output:
-                    self.software_version = output.decode()
+                    self.software_version = output.decode().strip()
                     logging.info("pi-Stomp Software Version: %s" % self.software_version)
             except subprocess.CalledProcessError:
                 logging.error("Cannot obtain git software version info")
@@ -1644,11 +1647,17 @@ class Modhandler(Handler):
             self.bypass_right = self.audiocard.get_bypass_right()
             self.lcd.update_bypass(self.bypass_left, self.bypass_right)
 
+    def hold_lcd_for_welcome(self) -> None:
+        """If the welcome screen is due, keep the boot splash up until it draws."""
+        if not self.settings.get_setting(Token.WELCOME_SEEN):
+            self.lcd.pstack.freeze()
+
     def maybe_show_welcome(self):
         if self.settings.get_setting(Token.WELCOME_SEEN):
             return
         from ui.welcome import WelcomePanel
 
+        self.lcd.pstack.thaw()
         self.lcd.pstack.push_panel(WelcomePanel(self))
 
     def get_software_version(self) -> str:
@@ -1719,7 +1728,7 @@ class Modhandler(Handler):
             return drive.name
         return f"{drive.name} · {self._human_size(usage.free)} free of {self._human_size(usage.total)}"
 
-    def _archive_detail(self, drive: usb.UsbDrive) -> str:
+    def _archive_detail(self, drive: usb.UsbDrive, separator: str = " · ") -> str:
         """Drive name plus the archive's size and age — restore overwrites data/,
         so which vintage is about to land matters more than free space."""
         if drive.archive is None:
@@ -1729,7 +1738,7 @@ class Modhandler(Handler):
         except OSError:
             return drive.name
         when = datetime.datetime.fromtimestamp(st.st_mtime).strftime("%d %b %H:%M")
-        return f"{drive.name} · {self._human_size(st.st_size)} from {when}"
+        return f"{drive.name}{separator}{self._human_size(st.st_size)} from {when}"
 
     def _drive_label(self, drive: usb.UsbDrive) -> str:
         try:
@@ -1764,7 +1773,20 @@ class Modhandler(Handler):
 
     def user_backup_data(self, arg):
         choices = [(d, None if d.writable else "read-only") for d in self.usb_drives()]
-        self._choose_usb_drive(choices, "No writable USB drive", self._do_backup_data)
+        self._choose_usb_drive(choices, "No writable USB drive", self._confirm_backup)
+
+    def _confirm_backup(self, drive: usb.UsbDrive) -> None:
+        if drive.archive is None:
+            self._do_backup_data(drive)
+            return
+        self.lcd.pstack.push_panel(
+            MessageDialog(
+                self.lcd.pstack,
+                self._archive_detail(drive, separator="\n"),
+                title="Replace this backup?",
+                choices=(("Cancel", None), ("Replace", lambda: self._do_backup_data(drive))),
+            )
+        )
 
     def _do_backup_data(self, drive: usb.UsbDrive):
         from modalapi.archive import ArchiveJob
@@ -1803,7 +1825,13 @@ class Modhandler(Handler):
         assert drive.archive is not None
         logging.info("Restoring data backup...")
         cmd = os.path.join(self.homedir, "util", "data-restore.sh")
-        job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir)
+        version = config.hardware_version(self.hardware.default_cfg)
+        try:
+            job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir, version)
+        except (zipfile.BadZipFile, OSError) as e:
+            logging.error(f"Cannot read {drive.archive}: {e}")
+            self.lcd.draw_message_dialog(f"Cannot read the backup on {drive.name}", title="Restore failed")
+            return
         self._restoring = True
         self.lcd.pstack.push_panel(
             ArchiveProgressPanel(
@@ -1846,10 +1874,10 @@ class Modhandler(Handler):
 
         self.save_edits()
 
-    def save_edits(self, _arg: None = None) -> None:
-        self.edit_actions.save(self.current.pedalboard.title)
+    def save_edits(self, then: Action | None = None) -> None:
+        self.edit_actions.save(self.current.pedalboard.title, then)
 
-    def revert_edits(self, _arg: None = None) -> None:
+    def revert_edits(self) -> None:
         # The reload returns to the snapshot saved as current; the player may be on another.
         self._revert_snapshot_name = self.current.presets.get(self.current.preset_index)
         self.pedalboard_change(self.current.pedalboard)
@@ -2052,8 +2080,7 @@ class Modhandler(Handler):
 
         if not _REAMP_WAV.exists():
             self.lcd.draw_message_dialog(
-                f"Reamp WAV not found:\n{_REAMP_WAV}\n\n"
-                "Download T3K-sweep-v3.wav from the NAM trainer and place it there.",
+                f"{_REAMP_WAV.name} is missing.\nDownload it from the NAM trainer into\n{'/'.join(_REAMP_WAV.parent.parts[-3:])}",
                 title="NAM Capture Unavailable",
             )
             return

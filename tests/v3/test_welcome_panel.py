@@ -57,10 +57,28 @@ def test_welcome_saga(v3_system: SystemFixture, snapshot):
         handler.settings.set_setting.assert_called_with(Token.WELCOME_SEEN, True)  # pyright: ignore[reportAttributeAccessIssue]
 
 
-def test_not_shown_when_seen(v3_system: SystemFixture):
-    """Welcome panel is not pushed when WELCOME_SEEN is True."""
+def test_nothing_is_drawn_before_the_welcome_screen(v3_system: SystemFixture, fake_lcd, snapshot):
     handler = v3_system.handler
+    fake_lcd.frames.clear()
+    handler.hold_lcd_for_welcome()
+    handler.lcd.draw_main_panel()
+    handler.poll_lcd_updates()
+    assert fake_lcd.frames == []
+
+    handler.maybe_show_welcome()
+    assert len(fake_lcd.frames) == 1
+
+    nav_click(handler)
+    snapshot("interface_after_start")
+
+
+def test_not_shown_or_held_when_seen(v3_system: SystemFixture, fake_lcd):
+    handler = v3_system.handler
+    fake_lcd.frames.clear()
     with patch.object(handler.settings, "get_setting", return_value=True):
+        handler.hold_lcd_for_welcome()
+        handler.lcd.draw_main_panel()
+        assert fake_lcd.frames
         handler.maybe_show_welcome()
     assert handler.lcd.pstack.find_panel_type(WelcomePanel) is None
 

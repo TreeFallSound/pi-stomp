@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 
 ### Changed
+- Messages and prompts share one compact dialog.
+- About lists each fact on its own row and has room for the long versions of unstable builds.
+- A Back, Save or Discard prompt now appears when you choose another pedalboard from the menu with unsaved edits. For another snapshot, it appears only if you changed a parameter or bypass in the current one. There is no prompt when you use a footswitch.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
 - Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
@@ -34,16 +37,21 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Turning a knob in a plugin's window is several times quicker to show on a Pi 3: only what moved is redrawn.
 - Bypassing or resetting a plugin from its window, or changing snapshot while the window is open, updates the window in one go, about 40% sooner on a Pi 3.
 - Moving the selection a long way, such as wrapping from the first item to the last, is about a third quicker on a Pi 3: what lies between is no longer redrawn.
+- Backup asks before it replaces a backup already on the USB stick, and shows that backup's size and date.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
+- Filter Order dials show the correct order even when a MIDI mapping narrows the knob's range.
 - LV2 controls whose bounds are relative to the audio sample rate, such as BLOP Sawtooth and Square frequency, now show and edit their actual range.
+- Dialogs and menus no longer show a stray pixel outside their top corners.
+- Long messages, such as Wi-Fi errors and NAM Capture's missing-file message, are no longer cut off.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.
 - pi-Stomp no longer sometimes crashes into Recovery with "GPIO busy" as it starts. The boot splash was still using the screen.
 - A control added by a plugin update, such as Neural Amp Modeler's Quality, now shows on boards saved before the update.
+- Restoring a v3 backup on a v2, or the reverse, no longer crashes pi-Stomp into an upside-down Recovery. The pedal keeps its own `default_config.yml`; everything else is restored.
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
 - Opening Recovery no longer blanks the screen while pi-Stomp closes.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.
@@ -54,6 +62,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - MDA Dynamics now shows signed ratios below Limit, and its transfer curve matches the plugin.
 - With an updated MOD-UI, the compressor panel's gain-reduction meter now works on boards saved with older versions, and on plugins you've just added.
+- On first boot the welcome screen comes straight after the boot splash. The pedalboard no longer flashes up before it.
 - pi-Stomp stops faster, most noticeably on a Pi 3A+ that has been on for a while.
 - The setup hotspot keeps its SSID and password across reboots. pi-Stomp delegates hotspot control to the `pistomp-wifi` package, and `~/extras/hotspot.sh` changes the credentials.
 - Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.

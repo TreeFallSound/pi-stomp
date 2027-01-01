@@ -138,6 +138,13 @@ def test_backup_page_follows_the_sticks(handler, snapshot, fake_clock):
         assert isinstance(page, Menu)
         assert page.selected_label() == "Restore Backup data"
 
+        drives.return_value = [drive("OTHER", archive=False)]
+        fake_clock.advance(USB_POLL_S)
+        handler.poll_lcd_updates()
+        page = handler.lcd.pstack.current
+        assert isinstance(page, Menu)
+        assert page.selected_label() == "⬅"
+
         drives.return_value = []
         fake_clock.advance(USB_POLL_S)
         handler.poll_lcd_updates()

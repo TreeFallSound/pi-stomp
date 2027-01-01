@@ -284,8 +284,6 @@ register(
         pinned_params=(
             PinnedParam(Symbol("TEMPO"), "Tempo"),
             PinnedParam(Symbol("WETDRY"), "Mix"),
-            PinnedParam(Symbol("DEL1"), "Time1"),
-            PinnedParam(Symbol("DEL2"), "Time2"),
             PinnedParam(Symbol("LRCr"), "L/R cross"),
             PinnedParam(Symbol("DAMP"), "Damping"),
         ),
@@ -363,7 +361,7 @@ register(
     customization=PluginCustomization(
         pinned_params=(
             PinnedParam(Symbol("Freq"), "Freq"),
-            PinnedParam(Symbol("Order"), "Order", allow_enum=True),
+            PinnedParam(Symbol("Order"), "Order"),
         )
     ),
 )

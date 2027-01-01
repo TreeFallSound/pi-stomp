@@ -4,6 +4,8 @@ import os
 from unittest.mock import patch
 
 from modalapi.archive import JobState
+from modalapi.usb import UsbDrive
+import pistomp.config as config
 from tests.archive_fake import fake_jobs
 from tests.types import SystemFixture
 from tests.usb_fake import backup_dirs_exist, drive
@@ -38,17 +40,17 @@ def test_shutdown_survives_polls_before_sigterm(modhandler_system: SystemFixture
     assert handler.lcd.pstack.current is not None  # dialog still up, not black-screened
 
 
-def test_uncancellable_message_dialog_has_no_ok_button(modhandler_system: SystemFixture):
-    """dismissable=False drops the Ok button and its selectable — nothing to
-    press, so the dialog swallows everything and can't be dismissed."""
+def test_dialog_without_choices_cannot_be_dismissed(modhandler_system: SystemFixture):
+    """Nothing to press, so the dialog swallows everything."""
     handler = modhandler_system.handler
     from pistomp.input.event import EncoderEvent
     from tests.v3.nav_helpers import nav_encoder
+    from uilib.dialog import MessageDialog
 
-    handler.lcd.draw_message_dialog("Please wait…", dismissable=False)
+    handler.lcd.pstack.push_panel(MessageDialog(handler.lcd.pstack, "Please wait…", title="", choices=()))
     d = handler.lcd.pstack.current
     assert d is not None
-    assert d.sel_ref is None  # no selectable Ok button
+    assert d.sel_ref is None
 
     assert d.handle(EncoderEvent(controller=nav_encoder(handler), rotations=1)) is True  # NAV swallowed
 
@@ -192,7 +194,7 @@ def test_backup_with_usb_starts_job_behind_progress_panel(modhandler_system: Sys
     rather than blocking the UI thread until zip finishes."""
     handler = modhandler_system.handler
     with (
-        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK")]),
+        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK", archive=False)]),
         backup_dirs_exist(),
         fake_jobs() as jobs,
     ):
@@ -210,7 +212,7 @@ class _FakeUsage:
 def test_backup_with_multiple_usb_shows_selection_menu(modhandler_system: SystemFixture):
     """With several sticks mounted, user_backup_data() lets the user pick one instead of guessing."""
     handler = modhandler_system.handler
-    drives = [drive("STICK_A"), drive("STICK_B")]
+    drives = [drive("STICK_A", archive=False), drive("STICK_B", archive=False)]
     with (
         patch.object(handler, "usb_drives", return_value=drives),
         patch("shutil.disk_usage", return_value=_FakeUsage(32_000_000_000)),
@@ -246,7 +248,23 @@ def test_restore_only_offers_drives_with_a_backup(modhandler_system: SystemFixtu
         handler.user_restore_data(None)
 
     mock_menu.assert_not_called()
-    assert jobs[0].argv[-2] == drives[1].archive
+    assert jobs[0].argv[2] == drives[1].archive
+    assert jobs[0].argv[4] == config.hardware_version(handler.hardware.default_cfg)
+
+
+def test_restore_reports_a_backup_it_cannot_open(modhandler_system: SystemFixture, tmp_path):
+    handler = modhandler_system.handler
+    archive = tmp_path / "pistomp_backup.zip"
+    archive.write_bytes(b"not a zip")
+    stick = UsbDrive(mount="/media/STICK", writable=True, archive=str(archive))
+    with (
+        patch.object(handler, "usb_drives", return_value=[stick]),
+        patch.object(handler.lcd, "draw_message_dialog") as mock_dialog,
+    ):
+        handler.user_restore_data(None)
+
+    mock_dialog.assert_called_once_with("Cannot read the backup on STICK", title="Restore failed")
+    assert handler.lcd.pstack.find_panel_type(ArchiveProgressPanel) is None
 
 
 def test_restore_defers_restart_until_the_button_is_pressed(modhandler_system: SystemFixture):
@@ -299,7 +317,7 @@ def test_backup_completion_shows_no_dialog(modhandler_system: SystemFixture):
     """Backup reports success in the panel itself — no popup to dismiss afterwards."""
     handler = modhandler_system.handler
     with (
-        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK")]),
+        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK", archive=False)]),
         backup_dirs_exist(),
         fake_jobs() as jobs,
         patch.object(handler.lcd, "draw_message_dialog") as mock_dialog,

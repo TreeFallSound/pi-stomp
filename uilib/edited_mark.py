@@ -44,6 +44,10 @@ class EditedMark(ImageWidget):
         self.refresh()
 
     @override
+    def describe(self) -> str | None:
+        return "Snapshot changed" if self._color == SNAPSHOT_COLOR else "Pedalboard changed"
+
+    @override
     def sel_children(self) -> list[Widget]:
         return [self] if self.lit else []
 

@@ -21,7 +21,7 @@ default_target_dir="/home/pistomp/data"
 
 # Check if an argument is passed
 if [ -z "$1" ]; then
-  echo "Usage: $0 <backup_file> [<target_directory>]"
+  echo "Usage: $0 <backup_file> [<target_directory> [<unzip option>...]]"
   exit 1
 fi
 
@@ -44,7 +44,7 @@ fi
 # Restore
 backup=$(realpath "$1")
 pushd "$target_dir" > /dev/null || exit 2
-unzip -o "$backup"
+unzip -o "$backup" "${@:3}"
 rc=$?
 popd > /dev/null
 exit $rc
