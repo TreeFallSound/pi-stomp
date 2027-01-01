@@ -47,7 +47,7 @@ from pistomp.config.model import (
     LongpressMidiCC,
     LongpressPreset,
 )
-from common.parameter import Parameter, PortInfo, Symbol, TTL_INTEGER
+from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol, TTL_INTEGER, Type
 from modalapi.external_midi import EXTERNAL_INSTANCE_ID
 from pistomp.analogmidicontrol import AnalogMidiControl
 from pistomp.controller import AnalogDisplayInfo
@@ -57,6 +57,10 @@ from pistomp.footswitch import Footswitch
 
 if TYPE_CHECKING:
     from pistomp.hardware import Hardware
+
+# MIDI Expression Controller; what an external expression pedal sends by default.
+EXTERNAL_EXPRESSION_CC = 11
+EXTERNAL_EXPRESSION_SLOT = 0
 
 
 class ControllerManager:
@@ -87,6 +91,8 @@ class ControllerManager:
             self._bind_volume_encoders(current)
 
         self._bind_external_controllers(current, layer)
+        if current.pedalboard:
+            self._surface_external_expression(current)
         self._bind_encoder_longpress(layer)
         self._bind_footswitch_actions(layer)
         self.effective_table = ContextStack(layers=[layer])
@@ -160,6 +166,36 @@ class ControllerManager:
                         enabled_when=enabled_when,
                     )
                 )
+
+    def _surface_external_expression(self, current: Current) -> None:
+        """With no expression pedal of ours, a continuous parameter that mod-ui
+        has MIDI-learned to CC 11 is an external pedal (e.g. a BLE EV-1-WL) whose
+        CC goes straight to mod-host. Show it in the expression slot; display only."""
+        if any(c.type == ControlType.EXPRESSION and not c.disabled for c in self._hw.analog_controls):
+            return
+        slot_taken = any(
+            c.id == EXTERNAL_EXPRESSION_SLOT and c.type != ControlType.NAV and not c.disabled
+            for c in (*self._hw.analog_controls, *self._hw.encoders)
+        )
+        if slot_taken:
+            return
+        for plugin in current.pedalboard.plugins:
+            if plugin.parameters is None:
+                continue
+            for param in plugin.parameters.values():
+                if param.binding is None or param.binding in self._hw.controllers:
+                    continue
+                if param.symbol == BYPASS_SYMBOL or param.type in (Type.TOGGLED, Type.TAPTEMPO):
+                    continue
+                if param.binding.split(":")[1] != str(EXTERNAL_EXPRESSION_CC):
+                    continue
+                current.analog_controllers[f"{plugin.instance_id}:{param.name}"] = {
+                    "type": ControlType.EXPRESSION,
+                    "id": EXTERNAL_EXPRESSION_SLOT,
+                    "category": plugin.category,
+                    "parameter": param,
+                }
+                return
 
     def _bind_volume_encoders(self, current: Current) -> None:
         """Surface VOLUME-type encoders in the assignment display (v3 only in

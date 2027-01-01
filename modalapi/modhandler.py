@@ -83,7 +83,7 @@ from uilib.menu import row_label
 from pistomp.hardware import Hardware
 import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
-from modalapi.edit_actions import EditActions
+from modalapi.edit_actions import Action, EditActions
 from modalapi.edited_state import EditedFlags
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
@@ -218,7 +218,7 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
-        self.edit_actions = EditActions(self.root_uri, self._rest_post)
+        self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.draw_message_dialog(text))
         self._rebuild_on_load = False
         self._revert_snapshot_name: str | None = None
         self._user_files = UserFileLister(self.root_uri)
@@ -1040,7 +1040,7 @@ class Modhandler(Handler):
         assert self._current is not None
         info = self.current.pedalboard.get_plugin_data(msg.uri)
         plugin = self.current.pedalboard._build_plugin(
-            msg.instance, msg.uri, msg.x, msg.y, info, msg.instance_number
+            msg.instance, msg.uri, msg.x, msg.y, info, self.audiocard.get_sample_rate(), msg.instance_number
         )
         if plugin is None:
             logging.warning(f"Dynamic plugin add: no metadata for URI {msg.uri}, skipping")
@@ -1059,6 +1059,7 @@ class Modhandler(Handler):
         Must not touch next_pedalboard_preset_index (owned by the file-watch path).
         A drain's param_set burst collapses to the last per (instance, symbol)
         before dispatch, so a fast scrub repaints once, not once per echo."""
+        self.edit_actions.poll()
         raw = self.ws_bridge.get_received_messages()
         parsed: list[WebSocketMessage] = []
         for msg in raw:
@@ -1194,7 +1195,7 @@ class Modhandler(Handler):
 
         # create a new one
         pedalboard = Pedalboard.Pedalboard(title, bundle, root_uri=self.root_uri, customizer=plugin_lookup)
-        pedalboard.hydrate(self.plugin_dict)
+        pedalboard.hydrate(self.plugin_dict, self.audiocard.get_sample_rate())
         self.pedalboards[bundle] = pedalboard
 
         # replace the pedalboard in pedalboard_list with the new one
@@ -1212,7 +1213,8 @@ class Modhandler(Handler):
         return read_pedalboard_bundle(self.last_json_monitor.path)
 
     def set_current_pedalboard(self, pedalboard):
-        pedalboard.hydrate(self.plugin_dict)
+        if not pedalboard.hydrated:
+            pedalboard.hydrate(self.plugin_dict, self.audiocard.get_sample_rate())
 
         # Pop non-persisting panels above the first persister (e.g. a parameter
         # dialog or plugin panel is dismissed; the tuner survives).
@@ -1541,7 +1543,7 @@ class Modhandler(Handler):
         logging.debug("toggle_plugin_bypass")
         param = plugin.parameters.get(BYPASS_SYMBOL)
         if param is not None:
-            plugin.toggle_bypass(self._sink_for(param))
+            plugin.toggle_bypass(self._ui_sink_for(param))
 
     def update_lcd_fs(self, footswitch=None):
         self.lcd.update_footswitch(footswitch)
@@ -1602,7 +1604,7 @@ class Modhandler(Handler):
                     ]
                 )
                 if output:
-                    self.software_version = output.decode()
+                    self.software_version = output.decode().strip()
                     logging.info("pi-Stomp Software Version: %s" % self.software_version)
             except subprocess.CalledProcessError:
                 logging.error("Cannot obtain git software version info")
@@ -1833,10 +1835,10 @@ class Modhandler(Handler):
 
         self.save_edits()
 
-    def save_edits(self, _arg: None = None) -> None:
-        self.edit_actions.save(self.current.pedalboard.title)
+    def save_edits(self, then: Action | None = None) -> None:
+        self.edit_actions.save(self.current.pedalboard.title, then)
 
-    def revert_edits(self, _arg: None = None) -> None:
+    def revert_edits(self) -> None:
         # The reload returns to the snapshot saved as current; the player may be on another.
         self._revert_snapshot_name = self.current.presets.get(self.current.preset_index)
         self.pedalboard_change(self.current.pedalboard)
@@ -2039,8 +2041,7 @@ class Modhandler(Handler):
 
         if not _REAMP_WAV.exists():
             self.lcd.draw_message_dialog(
-                f"Reamp WAV not found:\n{_REAMP_WAV}\n\n"
-                "Download T3K-sweep-v3.wav from the NAM trainer and place it there.",
+                f"{_REAMP_WAV.name} is missing.\nDownload it from the NAM trainer into\n{'/'.join(_REAMP_WAV.parent.parts[-3:])}",
                 title="NAM Capture Unavailable",
             )
             return

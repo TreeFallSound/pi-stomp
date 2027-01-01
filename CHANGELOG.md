@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Added
+- With no expression pedal configured, a continuous parameter MIDI-learned to CC 11 (e.g. from a Bluetooth EV-1-WL) now shows as the expression pedal in the first control slot, with a live value bar.
 - An asterisk beside the Wi-Fi icon shows unsaved edits: orange when the pedalboard differs from its saved file, cyan when the knob values also differ from the current snapshot. Select it to Save or Revert. It needs a MOD-UI that reports edits; an older one shows nothing.
 - Compressor panels now include Attack and Release plus plugin-specific controls such as Mix, Limiter, Gate, Slew, Sidechain, RMS and Stereo Link. The panel shows a live gain-reduction dot and bar on the transfer graph and a pinned GR readout with peak hold.
 - Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
@@ -15,6 +16,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
 - Text is smoother and its letters are evenly spaced. Dials, handles and rounded corners are smoother too.
 - Plugin names sit in the middle of their tiles. Many were 1 pixel too far right.
+- Messages and prompts share one compact dialog.
+- About lists each fact on its own row and has room for the long versions of unstable builds.
+- A Back, Save or Discard prompt now appears when you choose another pedalboard from the menu with unsaved edits. For another snapshot, it appears only if you changed a parameter or bypass in the current one. There is no prompt when you use a footswitch.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
 - Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.
 - Ethernet Audio Interface shows the state of the link to your Mac: wired ports, dropouts, and a warning when something is wrong. Enable and Disable are gone; start and stop audio from the Companion on the Mac.
@@ -40,6 +44,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - A dialog's corners no longer turn jagged as you use it.
+- Filter Order dials show the correct order even when a MIDI mapping narrows the knob's range.
+- LV2 controls whose bounds are relative to the audio sample rate, such as BLOP Sawtooth and Square frequency, now show and edit their actual range.
+- Dialogs and menus no longer show a stray pixel outside their top corners.
+- Long messages, such as Wi-Fi errors and NAM Capture's missing-file message, are no longer cut off.
 - Saving a pedalboard from the LCD no longer undoes a rename made in the browser.
 - Saving a pedalboard from the LCD keeps the current snapshot's edits. This needs MOD-UI 3.1-1 or later.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.

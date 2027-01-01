@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import pytest
+
 from common.parameter import Parameter, PortInfo, Symbol, Type
 from modalapi.plugin import Plugin
 from plugins.parameter_window import ParameterWindow
 
 
-def _enum(symbol: str, minimum: float, maximum: float, points: list[tuple[str, float]]) -> Parameter:
+def _enum(
+    symbol: str,
+    minimum: float,
+    maximum: float,
+    points: list[tuple[str, float]],
+    *,
+    binding_range: tuple[float, float] | None = None,
+) -> Parameter:
     info: PortInfo = {
         "symbol": symbol,
         "shortName": symbol,
@@ -15,7 +24,7 @@ def _enum(symbol: str, minimum: float, maximum: float, points: list[tuple[str, f
         "properties": ["enumeration", "integer"],
         "scalePoints": [{"label": lbl, "value": val} for lbl, val in points],
     }
-    return Parameter(info, minimum, None, "P")
+    return Parameter(info, minimum, "0:21" if binding_range else None, "P", binding_range=binding_range)
 
 
 def _cont(symbol: str) -> Parameter:
@@ -81,17 +90,28 @@ def test_heuristic_skips_categorical_enum():
     assert slots == []
 
 
-def test_pinned_ordered_enum_shows_scalepoint_label():
-    params = {Symbol("Order"): _enum("Order", 0, 2, [("1", 0), ("2", 1), ("3", 2)])}
-    window = _window(params)
-    window.plugin.uri = "http://moddevices.com/plugins/mod-devel/LowPassFilter"
-    from plugins.customization import lookup
+_FILTER_URI = "http://moddevices.com/plugins/mod-devel/LowPassFilter"
 
-    window.plugin.customization = lookup(window.plugin.uri)
-    (slot,) = window.build_slots()
-    assert slot.display_fn is not None
-    assert slot.display_fn(0.0) == ("1", "")
-    assert slot.display_fn(2.0) == ("3", "")
+
+@pytest.mark.parametrize("binding_range", [None, (1.0, 2.0)], ids=["unbound", "narrowed-midi"])
+def test_filter_order_dial_shows_scale_point_labels(v3_system, make_plugin, binding_range):
+    order = _enum("Order", 0, 2, [("1", 0), ("2", 1), ("3", 2)], binding_range=binding_range)
+    plugin = make_plugin("P", parameters={order.symbol: order}, uri=_FILTER_URI)
+    window = ParameterWindow(plugin=plugin, handler=v3_system.handler, on_dismiss=lambda: None)
+    (dial,) = window._slot_widgets
+    assert [dial.reading_text(value) for value in (0, 1, 2)] == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize(
+    ("maximum", "values"),
+    [(4, (0, 1, 4)), (3, (0, 1, 2))],
+    ids=["uneven-steps", "missing-endpoint"],
+)
+def test_explicit_enum_pin_that_does_not_fit_dial_stays_in_list(v3_system, make_plugin, maximum, values):
+    order = _enum("Order", 0, maximum, [(str(i), value) for i, value in enumerate(values, 1)])
+    plugin = make_plugin("P", parameters={order.symbol: order}, uri=_FILTER_URI)
+    window = ParameterWindow(plugin=plugin, handler=v3_system.handler, on_dismiss=lambda: None)
+    assert [row.symbol for row in window._list_rows] == [order.symbol]
 
 
 # ── toggles ────────────────────────────────────────────────────────────────

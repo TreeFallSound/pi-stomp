@@ -30,6 +30,7 @@ from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, 
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
 from modalapi.user_files import FileProperty
+from ui.about import AboutDialog
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
 from ui.footswitch_menu import FootswitchMenu
@@ -53,7 +54,6 @@ from uilib import (
     InputEvent,
     load_surface,
     Menu,
-    MessageDialog,
     Panel,
     PanelStack,
     Parameterdialog,
@@ -62,15 +62,17 @@ from uilib import (
 )
 from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
+from uilib.dialog import Choices, MessageDialog
 from uilib.footer import FooterButton
 from uilib.menu import row_label
-from uilib.misc import TextHAlign, truncate_middle
+from uilib.misc import TextHAlign
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
 from uilib.lcd_ili9341 import LcdIli9341, PanelGamma
 from uilib.text import PluginTile
 from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
+from modalapi.edit_actions import Action
 from modalapi.edited_state import EditedFlags
 from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
@@ -222,6 +224,7 @@ class Lcd:
         # widgets
         self.w_edited: EditedMark | None = None
         self._edited = EditedFlags()
+        self._snapshot_prompt: MessageDialog | None = None
         self.w_wifi = None
         self._wifi_frames: list[pygame.Surface] = [
             load_surface(os.path.join(self.imagedir, f"wifi_processing_{i}.png")) for i in range(1, 4)
@@ -457,7 +460,6 @@ class Lcd:
             box=Box.xywh(206, 0, 20, 20),
             parent=self.main_panel,
             action=self.draw_edited_menu,
-            subtitle="Unsaved edits",
         )
         self.main_panel.add_sel_widget(self.w_edited)
         self.w_wifi = ImageWidget(
@@ -500,6 +502,8 @@ class Lcd:
 
     def draw_edited(self, flags: EditedFlags):
         self._edited = flags
+        if not flags.snapshot and self._snapshot_prompt in self.pstack.stack:
+            self.pstack.pop_panel(self._snapshot_prompt)
         if self.w_edited is None:
             return
         if flags.snapshot:
@@ -520,8 +524,15 @@ class Lcd:
         self.main_panel.redraw_region(Box.xywh(self._TOOLBAR_X[0], 0, self.display_width - self._TOOLBAR_X[0], 20))
 
     def draw_edited_menu(self, event, widget):
-        items = [("Save", self.handler.save_edits, None), ("Revert", self.handler.revert_edits, None)]
-        self.draw_selection_menu(items, "Unsaved edits", auto_dismiss=True, dismiss_option=True)
+        board = self.current.pedalboard.title
+        if self._edited.snapshot:
+            snapshot = self.current.presets.get(self.current.preset_index, "")
+            message = f"{board} and its snapshot {snapshot} have unsaved edits."
+        else:
+            message = f"{board} has unsaved edits."
+        self.draw_choice_dialog(
+            message, [("Back", None), ("Save", self.handler.save_edits), ("Revert", self.handler.revert_edits)]
+        )
 
     def toggle_bypass(self, event, widget):
         if event == InputEvent.CLICK:
@@ -608,9 +619,13 @@ class Lcd:
         items = []
 
         def pedalboard_change(pb):
-            assert self.handler
-            self._is_pedalboard_load = True
-            self.handler.pedalboard_change(pb)
+            def go():
+                self._is_pedalboard_load = True
+                self.handler.pedalboard_change(pb)
+
+            self._ask_before_leaving(
+                self.current.pedalboard.title, self._edited.pedalboard, self.handler.save_edits, go
+            )
 
         # None → no bank; show all pedalboards as stored (alphabetically).
         pbs = self.handler.pedalboards_in_bank() or self.pedalboards
@@ -623,8 +638,18 @@ class Lcd:
 
     def draw_preset_menu(self, event, widget):
         items = []
+
+        def preset_change(index):
+            current = self.current.presets.get(self.current.preset_index, "")
+            self._snapshot_prompt = self._ask_before_leaving(
+                f"Snapshot {current}",
+                self._edited.snapshot,
+                self.handler.edit_actions.save_snapshot,
+                lambda: self.handler.preset_change(index),
+            )
+
         for i, name in self.current.presets.items():
-            items.append((name, self.handler.preset_change, i))
+            items.append((name, preset_change, i))
         self.draw_selection_menu(items, "Snapshots", auto_dismiss=True, dismiss_option=True)
 
     def draw_selection_menu(
@@ -676,17 +701,30 @@ class Lcd:
 
     def draw_final_message(self, text, title="Please wait"):
         """Last thing on the screen: the stack is frozen, so nothing repaints over it."""
-        self.draw_message_dialog(text, title=title, dismissable=False)
+        self.pstack.push_panel(MessageDialog(self.pstack, text, title=title, choices=()))
         self.pstack.freeze()
 
-    def draw_message_dialog(self, text, title="Error", on_dismiss=None, dismissable=True):
-        d = MessageDialog(self.pstack, text, title=title, on_dismiss=on_dismiss, dismissable=dismissable)
+    def _ask_before_leaving(
+        self, what: str, edited: bool, save: Callable[[Action], None], go: Action
+    ) -> MessageDialog | None:
+        if not edited:
+            go()
+            return None
+        return self.draw_choice_dialog(
+            f"{what} has unsaved edits.", [("Back", None), ("Save", lambda: save(go)), ("Discard", go)]
+        )
+
+    def draw_choice_dialog(self, message: str, choices: Choices) -> MessageDialog:
+        d = MessageDialog(self.pstack, message, title="Unsaved edits", choices=choices)
         self.pstack.push_panel(d)
+        return d
+
+    def draw_message_dialog(self, text, title="Error"):
+        self.pstack.push_panel(MessageDialog(self.pstack, text, title=title))
 
     def draw_file_load_error(self, path: str) -> None:
         name = os.path.splitext(os.path.basename(path))[0]
-        name = truncate_middle(name, Config().get_font("default_title"), 440)  # two lines of the dialog
-        self.pstack.push_panel(MessageDialog(self.pstack, f"Could not load file: {name}", width=300))
+        self.draw_message_dialog(f"Could not load file: {name}")
 
     def draw_plugins(self):
         with self.pstack.batch():
@@ -1176,26 +1214,23 @@ class Lcd:
         self.main_panel.refresh()
 
         # Show update stdout dialog
-        d = MessageDialog(self.pstack, str(result), title="Pedalboard Update", width=250, height=140)
-        self.pstack.push_panel(d)
+        self.draw_message_dialog(str(result), title="Pedalboard Update")
 
     def draw_about_dialog(self, arg):
-        lines = [
-            f"Software:{self.handler.get_software_version()}",
-            f"Build:{self.handler.build_version}",
-            f"SystemState:{self.handler.SystemState}",
-            f"Temperature:{self.handler.temperature}",
-            f"Throttled:{self.handler.throttled}",
+        facts = [
+            ("Software", self.handler.get_software_version()),
+            ("Build", self.handler.build_version),
+            ("State", self.handler.SystemState),
+            ("Temperature", self.handler.temperature),
+            ("Throttled", self.handler.throttled),
         ]
         wifi_ip = self.handler.wifi_ip
         if wifi_ip:
-            lines.append(f"WiFi:{wifi_ip}")
+            facts.append(("WiFi", wifi_ip))
         eth_ip = self.handler.ethernet_ip
         if eth_ip:
-            lines.append(f"Ethernet:{eth_ip}")
-        msg = "\n".join(lines)
-        d = MessageDialog(self.pstack, msg, title="About", width=300, height=170)
-        self.pstack.push_panel(d)
+            facts.append(("Ethernet", eth_ip))
+        self.pstack.push_panel(AboutDialog(self.pstack, facts))
 
     def draw_bank_menu(self, event):
         current_bank = self.handler.get_bank()
@@ -1447,6 +1482,13 @@ class Lcd:
             # param: the icon subscribes and re-renders its text on value echo.
             if control_label_fn is not None and control_param is not None and w is not None:
                 w.bind_label(control_param, control_label_fn)
+
+            # No control of ours backs this tile (an external pedal): follow the
+            # parameter mod-host echoes instead.
+            if k is not None and analog_control is None and w is not None:
+                display_param = util.DICT_GET(v, Token.PARAMETER)
+                if display_param is not None:
+                    w.bind_progress(display_param)
 
         # Rebuild path: widget create/destroy above marks regions dirty, but
         # the LCD push only fires on a refresh. Called standalone from

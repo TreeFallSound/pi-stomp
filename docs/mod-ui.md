@@ -5,7 +5,7 @@ How we send to mod-ui and mod-host, and what comes back. Read before touching `w
 ## Traps
 
 - **Snapshot loads broadcast only deltas** against mod-ui's own cache; pedalboard loads and connect dumps rebroadcast unconditionally. Reselecting a *board* is a full resync. Reselecting a *snapshot* is not.
-- **A UI bypass of a footswitch-less plugin gets no echo**, so that path must update local state itself. A footswitch-bound plugin does get one. The asymmetry is one of *transport*, chosen by `_sink_for`, and it is deliberate. Dispatch carries no such fork; never fake a press to reach the wire (see `_fire_row`). Details under *Outbound*.
+- **A UI bypass gets no echo**, so that path must update local state itself. A stomp does get one. mod-ui marks a WebSocket change as an unsaved edit and a CC as a performance, so a UI bypass takes the WebSocket even when a footswitch is bound; never fake a press from the UI (see `_fire_row`). Details under *Outbound*.
 - **A switch's CC carries only the two ends of the binding range.** A UI edit that lands between them has no CC code, so `_publish_switch_cc` sends it over the WebSocket — else mod-host answers an endpoint against a screen showing the real value. Pinned by the endpoint pair in `tests/v3/test_sink_routing.py`.
 - **Only mod-ui's `loading_start` may raise `_is_pedalboard_loading`.** An unclosed window silently refuses every send for the rest of the session, and `commit` then rolls each edit back on screen. Details under *Outbound suppression during a load*.
 - **Send form and echo form differ.** We send `param_set /graph/{id}/{sym} {v}`; both broadcast paths come back as `param_set /graph/{id} {sym} {v:%f}`.
@@ -50,7 +50,7 @@ MOD-UI stays authoritative for bypass/parameter state, but pi-Stomp updates its 
 
 Because the echo is absolute (not a delta), a wrong optimistic prediction is overwritten rather than compounded, and rapid presses stay correct since the CC alternates from locally-advancing `toggled`.
 
-The outlier is a **non-footswitch UI bypass** (e.g. tapping a plugin on the LCD):
+The outlier is a **UI bypass** (e.g. tapping a plugin on the LCD):
 
 1. WS `send_parameter`
 2. mod-ui calls `host.bypass()`
@@ -59,9 +59,9 @@ The outlier is a **non-footswitch UI bypass** (e.g. tapping a plugin on the LCD)
 
 As such, no echo arrives, and nothing will correct a local write that mod-ui never received. So this path commits (`Parameter.commit`): it writes and paints immediately, publishes over the WebSocket, and reverts if the send never left the box — during a pedalboard load, or while the bridge is not connected. A send that does leave confirms itself, so a later failed commit rolls back to it, not to the last echo.
 
-A footswitch-bound plugin differs only in transport: `_sink_for` finds the bound `Footswitch` and publishes the commit as MIDI CC, so mod-host's echo reconciles it. Both are one commit on `:bypass`, and the keycap and LED follow from `StatefulController`'s on_commit subscription rather than from having run a press. The UI never fakes a press — the row that wins that switch need not be the bypass.
+A footswitch-bound plugin takes the same path. The keycap and LED follow from `StatefulController`'s on_commit subscription rather than from having run a press. The UI never fakes a press — the row that wins that switch need not be the bypass.
 
-That CC has two codes, so it reaches only the two ends of the binding range (the min/max of mod-ui's advanced MIDI-learn menu, which is what a press alternates between). `_publish_switch_cc` sends anything between them over the WebSocket instead. The choice is made at publish time, not in `_sink_for`, which runs before the commit writes the value.
+A switch's CC has two codes, so it reaches only the two ends of the binding range (the min/max of mod-ui's advanced MIDI-learn menu, which is what a press alternates between). `_publish_switch_cc` sends anything between them over the WebSocket instead. The choice is made at publish time, not in `_sink_for`, which runs before the commit writes the value.
 
 ## Refused sends
 

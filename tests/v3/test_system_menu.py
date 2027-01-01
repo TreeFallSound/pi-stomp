@@ -105,7 +105,7 @@ def test_system_info_load_git_clean(v3_system: SystemFixture):
     with _patch_expanded(handler, True), patch("subprocess.check_output", return_value=b"v3.0.4-224-gd392af1\n"):
         handler.system_info_load()
 
-    assert handler.software_version == "v3.0.4-224-gd392af1\n"
+    assert handler.software_version == "v3.0.4-224-gd392af1"
 
 
 def test_system_info_load_git_dirty(v3_system: SystemFixture):
@@ -116,4 +116,4 @@ def test_system_info_load_git_dirty(v3_system: SystemFixture):
     with _patch_expanded(handler, True), patch("subprocess.check_output", return_value=b"v3.0.4-224-gd392af1*\n"):
         handler.system_info_load()
 
-    assert handler.software_version == "v3.0.4-224-gd392af1*\n"
+    assert handler.software_version == "v3.0.4-224-gd392af1*"
