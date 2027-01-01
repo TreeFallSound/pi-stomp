@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - NAM Capture no longer stops while its input is clean, or when the input it is not recording is loud. It stops when input 2 clips, however briefly.
 - MDA Dynamics now shows signed ratios below Limit, and its transfer curve matches the plugin.
 - With an updated MOD-UI, the compressor panel's gain-reduction meter now works on boards saved with older versions, and on plugins you've just added.
+- On first boot the welcome screen comes straight after the boot splash. The pedalboard no longer flashes up before it.
 - pi-Stomp stops faster, most noticeably on a Pi 3A+ that has been on for a while.
 - The setup hotspot keeps its SSID and password across reboots. pi-Stomp delegates hotspot control to the `pistomp-wifi` package, and `~/extras/hotspot.sh` changes the credentials.
 - Turning a knob mapped to a list parameter, such as a reverb type, moves the highlight and the check mark in its menu. Before, the sound changed but the menu didn't. The menu also opens on the current value.

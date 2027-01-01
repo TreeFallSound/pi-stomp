@@ -462,6 +462,10 @@ class PanelStack(ContainerWidget):
         self._frozen = True
         self.lcd_needs_update = False
 
+    def thaw(self):
+        """Push to the LCD again. This repaints nothing; the caller draws next."""
+        self._frozen = False
+
     @contextmanager
     def batch(self):
         """Compose everything changed inside, then push it, on exit.
