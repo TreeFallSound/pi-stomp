@@ -15,6 +15,7 @@ from uilib.coverage import ink_alpha
 from uilib.footer import footer_box
 from uilib.glyphs import render_rounded_fill, render_rounded_outline
 from uilib.glyphs.arc_ring import ArcRingGlyph
+from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import paint_bar
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.circle_handle import paint_circle_handle
@@ -315,3 +316,12 @@ def test_turning_a_selected_dial_repaints_its_whole_handle(radius):
 
 def test_widgets_that_come_and_go_share_one_open_font():
     assert font(font_path("DejaVuSans.ttf"), 9) is font(font_path("DejaVuSans.ttf"), 9)
+
+
+@pytest.mark.parametrize("char", ["A", "8", "H"])
+def test_a_symmetrical_badge_letter_balances_on_the_middle(char):
+    badge = BadgeGlyph(char)
+    chip = _opaque((badge.width, badge.height), (255, 255, 255))
+    chip.blit(badge.render(), (0, 0))
+    ink = (255.0 - pygame.surfarray.array_red(chip)).sum(axis=1)
+    assert np.average(np.arange(badge.width), weights=ink) == pytest.approx((badge.width - 1) / 2, abs=0.1)

@@ -189,24 +189,50 @@ def draw_run(
     surface.blit(run, (pos[0] + dx, pos[1] + dy))
 
 
+def _shift_off_the_rim(ink: np.ndarray, left: int, top: int, size: tuple[int, int]) -> int:
+    """How far right to move a letter so it looks centred in a round chip.
+
+    Square corners crowd the rim and round sides do not, so ink counts for more the nearer it is to the rim.
+    The power was fitted to shifts judged by eye; 2 would balance the ink's mass, which sends C and 3 the wrong way.
+    """
+    x = left + np.arange(ink.shape[0]) + 0.5 - size[0] / 2
+    y = np.arange(ink.shape[1]) + 0.5 - top + size[1] / 2
+    shifts = np.arange(-_PX, _PX + 1)
+    reach = (x + shifts[:, None] / _PX)[:, :, None] ** 2 + y**2
+    return int(shifts[np.argmin((ink * reach**4).sum(axis=(1, 2)))])
+
+
 def centred_letter(
     char: str,
     font: pygame._freetype.Font,
     size: tuple[int, int],
     color: ColorRGB,
-    nudge: float = 0.0,
     ground: ColorRGB | None = None,
+    *,
+    in_disc: bool = False,
+    hinted: bool = False,
+    bolder: float = 0.0,
+    nudge: float = 0.0,
 ) -> pygame.Surface:
-    """One letter centred to a fraction of a pixel, for chips too small to round to a whole one."""
+    """One letter centred to a fraction of a pixel, for chips too small to round to a whole one.
+
+    ``hinted`` snaps its height to whole pixels. ``bolder`` is px added to its strokes, and ``nudge`` px to the right.
+    """
     width, height = size
-    slot = _load(font, char, ft.FT_LOAD_NO_HINTING)
+    flags = 0 if hinted else ft.FT_LOAD_NO_HINTING
+    slot = _load(font, char, flags)
     letter = _measure(slot)
     face = _face(font.path, font.size)
     line_middle = (face.ascender + face.descender) / 2 / face.units_per_EM * font.size * _PX
-    x = (width * _PX - max(letter.right, letter.advance)) / 2 + nudge * _PX
+    x = (width * _PX - max(letter.right, letter.advance)) / 2
     y = height * _PX / 2 - line_middle
     ground = _known_ground(color, ground)
-    ink, left, top = _rasterize(slot, round(x), round(y), _weight(color, ground))
+    weight = _weight(color, ground) + round(bolder * _PX)
+    ink, left, top = _rasterize(slot, round(x), round(y), weight)
+    if in_disc:
+        x += _shift_off_the_rim(ink, left, top, size)
+    x += nudge * _PX
+    ink, left, top = _rasterize(_load(font, char, flags), round(x), round(y), weight)
     chip = pygame.Surface(size, pygame.SRCALPHA)
     chip.blit(_inked(ink, (*color, 255), ground), (left, height - top))
     return chip

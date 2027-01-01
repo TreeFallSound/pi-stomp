@@ -34,11 +34,9 @@ from uilib.text_raster import centred_letter
 
 _FILL = (255, 255, 255)
 _TEXT = (0, 0, 0)
-
-# Sub-pixel hinting at this font size leaves a few glyphs visibly off the
-# advance-width center; nudge those by eye, in half-pixel units (1 == 0.5px,
-# fractional values allowed — e.g. 0.5 == a quarter pixel).
-_X_NUDGE_HALF = {"A": 0.5, "C": -1, "D": 1, "3": 1}
+_BOLDER = 0.3
+# px right of the computed position, judged by eye.
+_NUDGE = {"1": 0.25, "B": -0.25}
 
 
 @lru_cache(maxsize=32)
@@ -48,8 +46,10 @@ def _badge_surface(char: str, radius: int) -> pygame.Surface:
     if font is None:
         return surf
     d = 2 * radius + 1
-    nudge = _X_NUDGE_HALF.get(char, 0) / 2
-    surf.blit(centred_letter(char, font, (d, d), _TEXT, nudge), (0, 0))
+    letter = centred_letter(
+        char, font, (d, d), _TEXT, in_disc=True, hinted=True, bolder=_BOLDER, nudge=_NUDGE.get(char, 0.0)
+    )
+    surf.blit(letter, (0, 0))
     return surf
 
 
