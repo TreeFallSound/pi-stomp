@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Tweak1, 2 and 3 keep their jobs in a plugin window or the Audio & MIDI menu while one of its value dialogs is open. Before, they moved whatever they control on the pedalboard.
 - pi-Stomp no longer sometimes crashes into Recovery with "GPIO busy" as it starts. The boot splash was still using the screen.
 - A control added by a plugin update, such as Neural Amp Modeler's Quality, now shows on boards saved before the update.
+- Restoring a v3 backup on a v2, or the reverse, no longer crashes pi-Stomp into an upside-down Recovery. The pedal keeps its own `default_config.yml`; everything else is restored.
 - Unplugging a USB MIDI device while pi-Stomp looks for one no longer causes an error.
 - Opening Recovery no longer blanks the screen while pi-Stomp closes.
 - pi-Stomp no longer holds the audio card open through SDL's mixer, so JACK can open the HAT while pi-Stomp is running.

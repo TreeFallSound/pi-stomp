@@ -4,6 +4,8 @@ import os
 from unittest.mock import patch
 
 from modalapi.archive import JobState
+from modalapi.usb import UsbDrive
+import pistomp.config as config
 from tests.archive_fake import fake_jobs
 from tests.types import SystemFixture
 from tests.usb_fake import backup_dirs_exist, drive
@@ -246,7 +248,23 @@ def test_restore_only_offers_drives_with_a_backup(modhandler_system: SystemFixtu
         handler.user_restore_data(None)
 
     mock_menu.assert_not_called()
-    assert jobs[0].argv[-2] == drives[1].archive
+    assert jobs[0].argv[2] == drives[1].archive
+    assert jobs[0].argv[4] == config.hardware_version(handler.hardware.default_cfg)
+
+
+def test_restore_reports_a_backup_it_cannot_open(modhandler_system: SystemFixture, tmp_path):
+    handler = modhandler_system.handler
+    archive = tmp_path / "pistomp_backup.zip"
+    archive.write_bytes(b"not a zip")
+    stick = UsbDrive(mount="/media/STICK", writable=True, archive=str(archive))
+    with (
+        patch.object(handler, "usb_drives", return_value=[stick]),
+        patch.object(handler.lcd, "draw_message_dialog") as mock_dialog,
+    ):
+        handler.user_restore_data(None)
+
+    mock_dialog.assert_called_once_with("Cannot read the backup on STICK", title="Restore failed")
+    assert handler.lcd.pstack.find_panel_type(ArchiveProgressPanel) is None
 
 
 def test_restore_defers_restart_until_the_button_is_pressed(modhandler_system: SystemFixture):
