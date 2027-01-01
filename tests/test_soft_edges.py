@@ -6,6 +6,7 @@ import numpy as np
 import pygame
 import pytest
 
+from common.fonts import font_path
 from uilib.arc_dial import ArcDialWidget
 from uilib.box import Box
 from uilib.config import Config
@@ -22,6 +23,7 @@ from uilib.glyphs.toggle import ToggleGlyph
 from uilib.misc import TextHAlign
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
+from uilib.pygame_init import font
 from uilib.text import Button, ScrollingText, TextWidget
 from uilib.text_raster import draw_run, text_extent
 from uilib.widget import Widget
@@ -167,6 +169,25 @@ def test_text_edges_follow_the_widgets_background(widget_type):
         np.testing.assert_array_equal(np.unique(_shown(widget_type, WHITE, start)), expected)
 
 
+class _Captioned(ContainerWidget):
+    """Draws its own text, rather than holding a text widget."""
+
+    def _draw(self, ctx: PaintContext) -> None:
+        ctx.draw_text((0, 0), "v3.0.0", (120, 120, 120), Config().get_font("default"))
+
+
+@pytest.mark.parametrize("route", ["refresh", "scrolling refresh", "parent's repaint"])
+def test_a_containers_own_text_is_corrected_for_its_background(route):
+    box = Box(0, 0, 100, 30)
+    outer = ContainerWidget(box=box)
+    inner = _Captioned(box=box, bkgnd_color=WHITE, parent=outer, virtual=route == "scrolling refresh")
+    (outer if route == "parent's repaint" else inner).refresh()
+    expected = _opaque((100, 30), WHITE)
+    draw_run(expected, (0, 0), "v3.0.0", Config().get_font("default"), (120, 120, 120, 255), WHITE)
+    assert inner.surface is not None
+    np.testing.assert_array_equal(pygame.surfarray.array3d(inner.surface), pygame.surfarray.array3d(expected))
+
+
 def test_letters_are_spaced_to_a_fraction_of_a_pixel():
     font = Config().get_font("arc_label")
     # Whole-pixel advances would make this 9.
@@ -290,3 +311,7 @@ def test_turning_a_selected_dial_repaints_its_whole_handle(radius):
         partial = pygame.surfarray.array3d(parent.surface)
         dial.refresh()
         np.testing.assert_array_equal(partial, pygame.surfarray.array3d(parent.surface), err_msg=f"step {step}")
+
+
+def test_widgets_that_come_and_go_share_one_open_font():
+    assert font(font_path("DejaVuSans.ttf"), 9) is font(font_path("DejaVuSans.ttf"), 9)

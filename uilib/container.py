@@ -23,7 +23,7 @@ import pygame
 from uilib.box import Box
 from uilib.misc import trace
 from uilib.widget import Widget
-from uilib.paint import PaintContext, _pg_rect
+from uilib.paint import PaintContext, _pg_rect, opaque_rgb
 
 
 class ContainerWidget(Widget):
@@ -142,7 +142,7 @@ class ContainerWidget(Widget):
         if self.virtual:
             viewport = self._viewport()
             local_frame = self._content_bounds()
-            ctx = PaintContext(self.surface, local_frame, frame=local_frame)
+            ctx = PaintContext(self.surface, local_frame, frame=local_frame, ground=opaque_rgb(self.bkgnd_color))
             self._draw_erase(ctx)
             self._draw(ctx)
             for c in self.children:
@@ -164,7 +164,7 @@ class ContainerWidget(Widget):
         else:
             local_clip = self.box.norm()
             local_frame = self.box.norm()
-            ctx = PaintContext(self.surface, local_clip, frame=local_frame)
+            ctx = PaintContext(self.surface, local_clip, frame=local_frame, ground=opaque_rgb(self.bkgnd_color))
             self._draw_erase(ctx)
             self._draw(ctx)
             for c in self.children:
@@ -213,7 +213,7 @@ class ContainerWidget(Widget):
             if not self.virtual and self._dirty_region is not None:
                 dirty = self._dirty_region
                 base_ctx = PaintContext(self.surface, dirty)
-                with base_ctx.painting(local_frame) as full_ctx:
+                with base_ctx.painting(local_frame, self.bkgnd_color) as full_ctx:
                     self._draw_erase(full_ctx)
                     self._draw(full_ctx)
                     for c in self.children:

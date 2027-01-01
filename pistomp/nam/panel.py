@@ -151,16 +151,11 @@ _KNOB_ARC_BG = (38, 30, 14)  # dim warm dark — empty arc track
 _KNOB_LABEL_FG = (115, 115, 125)
 _KNOB_VALUE_FG = (175, 175, 195)
 
-# Mute button active state
-
 # Misc
 _DIM = (75, 75, 82)
 _ERR_FG = (225, 85, 85)
 _HEADER_FG = (130, 130, 140)
 _HEADER_NAME_FG = (100, 100, 110)
-
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
 
 
 # ── Custom widgets ────────────────────────────────────────────────────────────

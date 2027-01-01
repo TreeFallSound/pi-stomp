@@ -1,5 +1,3 @@
-"""The gamma each board loads into its LCD panel."""
-
 from unittest.mock import MagicMock, call
 
 import pytest

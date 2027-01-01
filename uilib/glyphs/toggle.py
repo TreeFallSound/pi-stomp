@@ -18,9 +18,7 @@
 """ToggleGlyph: a filled rounded-rect chip with a single character centered
 inside — the S/M/A-style toggle marker. Like BadgeGlyph, the character is baked
 into the pixels (it can't be tinted at blit time), so the chip is cached per
-(char, size, colors). The letter is rendered supersampled and box-downscaled
-so its strokes stay crisp at this radius; the rounded-rect body underneath is
-itself cached by RoundedRectGlyph, so a draw is a single dict lookup."""
+(char, size, colors) and a draw is a single dict lookup."""
 
 from functools import lru_cache
 

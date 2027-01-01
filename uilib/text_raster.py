@@ -87,15 +87,19 @@ def _letter(font: pygame._freetype.Font, char: str) -> _Letter:
     return _measure(_load(font, char))
 
 
+@lru_cache(maxsize=2048)
+def _kerning(font: pygame._freetype.Font, left: str, right: str) -> int:
+    return _face(font.path, font.size).get_kerning(left, right, ft.FT_KERNING_UNFITTED).x
+
+
 @lru_cache(maxsize=1024)
 def _pens(font: pygame._freetype.Font, text: str) -> tuple[list[int], int]:
     """Where each letter's pen starts, and where the last one ends."""
-    face = _face(font.path, font.size)
     pens: list[int] = []
     pen = 0
     for i, char in enumerate(text):
         if i:
-            pen += face.get_kerning(text[i - 1], char, ft.FT_KERNING_UNFITTED).x
+            pen += _kerning(font, text[i - 1], char)
         pens.append(pen)
         pen += _letter(font, char).advance
     return pens, pen
