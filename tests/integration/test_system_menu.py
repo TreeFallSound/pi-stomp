@@ -192,7 +192,7 @@ def test_backup_with_usb_starts_job_behind_progress_panel(modhandler_system: Sys
     rather than blocking the UI thread until zip finishes."""
     handler = modhandler_system.handler
     with (
-        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK")]),
+        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK", archive=False)]),
         backup_dirs_exist(),
         fake_jobs() as jobs,
     ):
@@ -210,7 +210,7 @@ class _FakeUsage:
 def test_backup_with_multiple_usb_shows_selection_menu(modhandler_system: SystemFixture):
     """With several sticks mounted, user_backup_data() lets the user pick one instead of guessing."""
     handler = modhandler_system.handler
-    drives = [drive("STICK_A"), drive("STICK_B")]
+    drives = [drive("STICK_A", archive=False), drive("STICK_B", archive=False)]
     with (
         patch.object(handler, "usb_drives", return_value=drives),
         patch("shutil.disk_usage", return_value=_FakeUsage(32_000_000_000)),
@@ -299,7 +299,7 @@ def test_backup_completion_shows_no_dialog(modhandler_system: SystemFixture):
     """Backup reports success in the panel itself — no popup to dismiss afterwards."""
     handler = modhandler_system.handler
     with (
-        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK")]),
+        patch.object(handler, "usb_drives", return_value=[drive("MYSTICK", archive=False)]),
         backup_dirs_exist(),
         fake_jobs() as jobs,
         patch.object(handler.lcd, "draw_message_dialog") as mock_dialog,
