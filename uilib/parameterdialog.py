@@ -19,10 +19,11 @@ from __future__ import annotations
 
 from uilib.box import Box
 from uilib.config import Config
+from uilib.coverage import ink_alpha
 from uilib.dialog import Dialog
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.image import ImageWidget
-from uilib.misc import InputEvent, WidgetAlign, get_text_size
+from uilib.misc import InputEvent, WidgetAlign, get_text_size, shade_color
 from uilib.text import TextWidget
 from uilib.widget import Widget
 from common.contexts import (
@@ -71,7 +72,7 @@ def _render_bar_surface(
     graph_y0: int,
     graph_width: int,
     graph_height: int,
-    color: tuple,
+    color: tuple[int, int, int],
 ) -> pygame.Surface:
     x = np.linspace(1, num_points, num_points)
     p = x / len(x)
@@ -81,13 +82,23 @@ def _render_bar_surface(
         shape = (log_ratio**p - 1.0) / (log_ratio - 1.0)
         graph_points = MIN_BAR_PX + (num_points - MIN_BAR_PX) * shape
 
+    def on_black(coverage: float) -> tuple[int, int, int]:
+        return shade_color(color, float(ink_alpha(np.array(coverage), np.array(color))))
+
     surf = pygame.Surface((graph_width, graph_height), pygame.SRCALPHA)
     for idx in range(num_points):
-        g = int(graph_points[idx])
+        height = round(float(graph_points[idx]), 3)
+        g = int(height)
         if g <= 0:
             continue
         x0 = graph_x_offset + idx * bar_width
-        pygame.draw.rect(surf, color, pygame.Rect(x0, graph_y0 - g, bar_width, g), 1)
+        top = graph_y0 - g
+        pygame.draw.rect(surf, color, pygame.Rect(x0, top, bar_width, g), 1)
+        coverage = height - g
+        if coverage > 0.0:
+            # The top edge straddles two rows. Opaque, so that recolouring a bar needs no erase.
+            surf.fill(on_black(coverage), (x0, top - 1, bar_width, 1))
+            surf.fill(on_black(1.0 - coverage), (x0 + 1, top, bar_width - 2, 1))
     return surf
 
 

@@ -5,6 +5,7 @@ Run with --snapshot-update to accept new baselines.
 
 from unittest.mock import patch, MagicMock
 
+import numpy as np
 import pygame
 import pytest
 
@@ -33,6 +34,7 @@ from pistomp.taptempo import TapTempo
 import common.token as Token
 from pistomp.controller import ControlType
 from uilib.misc import InputEvent
+from uilib.parameterdialog import Parameterdialog
 from modalapi.connections import Connection, Endpoint, EndpointKind
 from modalapi.pedalboard import Pedalboard
 from modalapi.plugin import Plugin
@@ -397,6 +399,48 @@ def test_parameter_dialog_batches_detents(lcd):
     # 0.5 sits on step 63 of the 128-step grid; 3 detents → step 66.
     assert dialog.parameter.value == pytest.approx(dialog.steps.values[66])
     assert renders == 1
+
+
+def _open_log_dialog(instance: Lcd, value: float) -> Parameterdialog:
+    setup_main_ui(instance)
+    info: PortInfo = {
+        "shortName": "Freq",
+        "symbol": "freq",
+        "ranges": {"minimum": 20.0, "maximum": 20000.0},
+        "properties": ["logarithmic"],
+    }
+    param = Parameter(info, value, None, "eq")
+    dialog = instance.open_parameter_editor(EditContext(param, instance.handler.parameter_ui_value_commit))
+    assert isinstance(dialog, Parameterdialog)
+    return dialog
+
+
+def test_log_dialog_bar_tops_rise_evenly_and_give_off_equal_light(lcd):
+    instance, _ = lcd
+    dialog = _open_log_dialog(instance, 20.0)
+    assert dialog.surface is not None
+    # Blue only: the yellow value text and filled bars have none.
+    blue = pygame.surfarray.array3d(dialog.surface)[:, : dialog.GRAPH_Y0 - 1, 2].astype(float)
+    middles = dialog.GRAPH_X_OFFSET + dialog.bar_width * np.arange(1, dialog.num_points) + 1
+    light = (blue[middles] / dialog.BAR_UNFILLED[2]) ** 2
+
+    total = light.sum(axis=1)
+    assert total == pytest.approx(1.0, abs=0.02)
+    tops = light @ np.arange(light.shape[1]) / total
+    assert np.all(np.diff(tops) < 0.01)
+    assert len(np.unique(tops.round(2))) > 40
+
+
+def test_log_dialog_turn_leaves_no_trace_of_the_old_colour(lcd):
+    instance, _ = lcd
+    dialog = _open_log_dialog(instance, 632.0)
+    for detents in (3, -3, 20, -45, 125, -125):
+        _enc_step(instance, detents)
+        instance.poll_updates()
+        turned = pygame.image.tobytes(instance.pstack.surface, "RGB")
+        dialog.refresh()
+        instance.poll_updates()
+        assert pygame.image.tobytes(instance.pstack.surface, "RGB") == turned
 
 
 def test_parameter_dialog_applies_encoder_multiplier(lcd):
