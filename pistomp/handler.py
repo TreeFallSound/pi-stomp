@@ -200,10 +200,6 @@ class Handler(InputSink):
     def poll_wifi(self):
         raise NotImplementedError()
 
-    def poll_external_midi(self):
-        # No-op fallback; Modhandler owns the external MIDI ports.
-        pass
-
     def poll_ethernet(self):
         # No-op fallback; Modhandler runs the Ethernet/JackBridge integration.
         pass

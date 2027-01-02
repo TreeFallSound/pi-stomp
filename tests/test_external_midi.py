@@ -5,6 +5,7 @@ Config keys are ALSA client device names (e.g. 'Source Audio C4 Synth').
 Matching is case-insensitive against the client-name prefix of each rtmidi port string.
 """
 
+from queue import SimpleQueue
 from typing import cast
 from unittest.mock import MagicMock
 
@@ -32,6 +33,7 @@ def fake_ports(monkeypatch):
     def _factory(*args, **kwargs):
         m = MagicMock()
         m.get_ports.return_value = list(available_ports)
+        m.get_port_name.side_effect = lambda i: available_ports[i]
         created_outs.append(m)
         return m
 
@@ -297,22 +299,22 @@ class TestClose:
         assert mgr.midi_ports == {}
 
 
-def test_a_replugged_device_is_reopened(fake_ports):
+def test_a_replugged_device_is_reopened(fake_ports, monkeypatch):
+    """It can come back at the same address before the next send."""
     available, _ = fake_ports
+    available[:] = ["C4:C4 MIDI 1 20:0", "HX:HX MIDI 1 24:0"]
+    announced = SimpleQueue()
+    monkeypatch.setattr("modalapi.external_midi.alsa_announce.listen", lambda: announced)
     mgr = ExternalMidiManager()
     mgr.set_config({"enabled": True})
-    available[:] = ["C4:C4 MIDI 1 20:0"]
-    mgr.poll()
-    assert mgr.send_raw("C4", [0xB0, 1, 1]) is True
-    before = _port(mgr, "C4")
-    mgr.poll()
-    assert _port(mgr, "C4") is before
+    mgr.send_raw("C4", [0xB0, 1, 1])
+    mgr.send_raw("HX", [0xB0, 1, 1])
+    c4, hx = _port(mgr, "C4"), _port(mgr, "HX")
 
-    available[:] = []
-    mgr.poll()
-    assert mgr.send_raw("C4", [0xB0, 1, 1]) is False
+    announced.put((True, "20:0"))
+    announced.put((False, "20:0"))
 
-    available[:] = ["C4:C4 MIDI 1 20:0"]
-    mgr.poll()
     assert mgr.send_raw("C4", [0xB0, 1, 2]) is True
-    _port(mgr, "C4").send_message.assert_called_once_with([0xB0, 1, 2])
+    assert mgr.send_raw("HX", [0xB0, 1, 2]) is True
+    assert _port(mgr, "C4") is not c4
+    assert _port(mgr, "HX") is hx

@@ -216,7 +216,6 @@ def main():
                 handler.poll_lcd_updates()
             if period % 100 == 0:
                 handler.poll_modui_changes()
-                handler.poll_external_midi()
             if period % 200 == 0:
                 handler.poll_wifi()
                 handler.poll_bluetooth()
