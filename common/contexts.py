@@ -127,6 +127,7 @@ class RawMidiCcEffect(Effect):
     channel: int  # 0-15
     cc: int
     port: str | None = None  # external device; None is the virtual port
+    strict: bool = False  # send nothing when the port is missing
 
 
 @dataclass(frozen=True)

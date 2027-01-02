@@ -574,10 +574,10 @@ class Modhandler(Handler):
                         fs.toggle_relays(new_toggled)
                         fs.set_led(new_toggled)
                         self.update_lcd_fs()
-                case RawMidiCcEffect(channel=ch, cc=cc, port=port):
+                case RawMidiCcEffect(channel=ch, cc=cc, port=port, strict=strict):
                     key = LongpressCcKey(channel=ch, cc=cc, port=port)
                     on = self._longpress_cc_state[key] = not self._longpress_cc_state.get(key, False)
-                    self._emit_raw_cc(ch, cc, 127 if on else 0, port)
+                    self._emit_raw_cc(ch, cc, 127 if on else 0, port, strict)
                 case PedalboardEffect(direction=direction):
                     if direction == "DOWN":
                         self.previous_pedalboard()
@@ -585,23 +585,20 @@ class Modhandler(Handler):
                         self.next_pedalboard()
         return decl.consume
 
-    def _emit_raw_cc(self, channel: int, cc: int, value: int, port: str | None) -> None:
-        """Send to `port`, or to the virtual port if that is None or unavailable."""
+    def _emit_raw_cc(self, channel: int, cc: int, value: int, port: str | None, strict: bool) -> None:
+        """Send to `port`, or to MOD without one. A missing port sends to MOD too, unless `strict`."""
         message = [channel | CONTROL_CHANGE, cc, int(value)]
-        if port is not None and self.external_midi.send_raw(port, message):
+        if port is not None and (self.external_midi.send_raw(port, message) or strict):
             return
         self.hardware.midiout.send_message(message)
 
     def _emit_midi(self, controller, midi_value: int) -> None:
-        """Send a CC. Tries the external port if routed; falls back to virtual."""
+        """Send the controller's CC to where it is routed."""
         if controller.midi_CC is None:
             return
-        cc = [controller.midi_channel | CONTROL_CHANGE, controller.midi_CC, int(midi_value)]
-        port_name = self.hardware.external_port_name(controller)
-        if port_name is not None and self.external_midi is not None:
-            if self.external_midi.send_raw(port_name, cc):
-                return
-        self.hardware.midiout.send_message(cc)
+        route = self.hardware.external_routing.get(controller)
+        port, strict = (route.port_name, route.strict) if route is not None else (None, False)
+        self._emit_raw_cc(controller.midi_channel, controller.midi_CC, midi_value, port, strict)
 
     def add_lcd(self, lcd):
         self._lcd = lcd

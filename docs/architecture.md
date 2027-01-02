@@ -121,7 +121,7 @@ The new files hold one section per subject, and only what the player changed. `c
 
 **`exp1` is fitted when `device.yml` gives it a CC**, as in `exp1: {move: {cc: 75}}`, and not when it says `move: none`. A pedalboard can't add it, because an empty v3 input floats and sends noise. Restart pi-Stomp after adding it.
 
-**`device` is the ALSA client name** from `aconnect -l`, as `midi_port` was. Case doesn't matter; the rest must match.
+**`device` is the ALSA client name** from `aconnect -l`, as `midi_port` was. Case doesn't matter; the rest must match. If it isn't plugged in, nothing is sent. `midi_port` sends to MOD then, where a plugin that learned the CC would move.
 
 MOD-UI copies a board's top-level `.yml` files on Save As. pi-Stomp owns them; MOD-UI never reads them.
 

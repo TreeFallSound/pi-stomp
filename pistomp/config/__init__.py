@@ -72,17 +72,15 @@ def _read(path: Path) -> dict[Any, Any]:
     return raw
 
 
-def _gear(config: PedalboardConfig) -> set[str]:
+def _chose_gear(config: PedalboardConfig) -> bool:
     holds = (
         *(b.longpress for b in config.footswitches),
         *(b.longpress for b in config.encoders),
         *(c.action for c in config.chords),
     )
-    ports = (
-        *(h.midi_port for h in holds if isinstance(h, LongpressMidiCC)),
-        *(b.midi_port for b in (*config.footswitches, *config.encoders, *config.analog_controls)),
+    return any(h.strict_port for h in holds if isinstance(h, LongpressMidiCC)) or any(
+        b.strict_port for b in (*config.footswitches, *config.encoders, *config.analog_controls)
     )
-    return {port for port in ports if port is not None}
 
 
 def resolve(
@@ -94,7 +92,6 @@ def resolve(
 
     path = Path(directory) / DEVICE_FILE
     config = adapt_controls.apply(base, parse_controls(_read(path).get("controls"), "device", path), "device")
-    old = base
     if bundle is not None:
         document = read_bundle_config(bundle)
         if document is not None:
@@ -105,7 +102,7 @@ def resolve(
             config, parse_controls(_read(path).get("controls"), "pedalboard", path), "pedalboard"
         )
 
-    if not config.external_midi.get("enabled", False) and _gear(config) - _gear(old):
+    if not config.external_midi.get("enabled", False) and _chose_gear(config):
         # Enabling the gear must not also start the old on-load messages.
         config = replace(config, external_midi={**config.external_midi, "enabled": True, "messages": {}})
     return config

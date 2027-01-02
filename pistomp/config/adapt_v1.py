@@ -241,7 +241,7 @@ def on_channel(config: PedalboardConfig, channel: int) -> PedalboardConfig:
 
 
 # Keys that one gesture needs together. A board that sets one sets them all.
-_SENDS = {"midi_CC", "midi_channel", "midi_port"}
+_SENDS = {"midi_CC", "midi_channel", "midi_port", "strict_port"}
 _PRESS = _SENDS | {"preset"}
 _TURN = _SENDS | {"type"}
 _MODEL_FIELD = {"bypass": "uses_relay"}
