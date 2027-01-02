@@ -138,7 +138,7 @@ def test_overriding_a_member_leaves_its_partner_alone(v3_system: SystemFixture, 
 
 def test_pedalboard_yml_sets_a_chord_and_clears_another(v3_system: SystemFixture, chords, tmp_path):
     _load_board(
-        v3_system, tmp_path, pedalboard="footswitches: {B+C: {hold: tuner}, A+B: {hold: nothing}, C: {hold: bypass}}"
+        v3_system, tmp_path, pedalboard="controls: {B+C: {hold: tuner}, A+B: {hold: nothing}, C: {hold: bypass}}"
     )
     fs = v3_system.hw.footswitches
     _hold(fs[1])
@@ -164,7 +164,7 @@ def test_chord_sends_midi_to_gear(v3_system: SystemFixture, tmp_path, monkeypatc
     monkeypatch.setattr(handler.external_midi, "send_raw", lambda port, message: sent.append((port, message)) or True)
     monkeypatch.setattr(handler.external_midi, "open_port", lambda port: opened.append(port) or True)
     v3_system.hw.external_midi = handler.external_midi
-    _load_board(v3_system, tmp_path, pedalboard="footswitches: {A+B: {hold: {cc: 104, channel: 3, to: C4}}}")
+    _load_board(v3_system, tmp_path, pedalboard="controls: {A+B: {hold: {cc: 104, channel: 3, to: C4}}}")
     assert opened == ["C4"]
     assert handler.external_midi.enabled
 
@@ -180,7 +180,7 @@ def test_snapshots_by_name(v3_system: SystemFixture, tmp_path, monkeypatch):
     _load_board(
         v3_system,
         tmp_path,
-        pedalboard="footswitches: {A: {press: {snapshot: Lead}}, B: {hold: {snapshot: Lead}}, C: {hold: {snapshot: Gone}}}",
+        pedalboard="controls: {A: {press: {snapshot: Lead}}, B: {hold: {snapshot: Lead}}, C: {hold: {snapshot: Gone}}}",
     )
     handler.current.presets = {0: "Clean", 1: "Lead"}
     changed: list[int] = []

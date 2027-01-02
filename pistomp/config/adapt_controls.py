@@ -15,25 +15,18 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Turn device.yml, pedalboard.yml and hardware.yml into the types that the
-application reads.
-
-hardware.yml gives every control its wiring and its CC. The control files then
-change one gesture at a time, so a layer cannot disturb what it does not name.
-"""
+"""Lay the `controls` section of a file over a config, one gesture at a time,
+so a layer cannot disturb what it does not name."""
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
 from dataclasses import replace
 from typing import TypeVar
 
-from msgspec import UNSET, Struct, UnsetType
-from msgspec.structs import asdict
-from msgspec.structs import replace as with_fields
+from msgspec import UNSET, UnsetType
 
-from modalapi.external_midi import ExternalMidiConfig
+from pistomp.config.adapt_v1 import on_channel
 from pistomp.config.model import (
     AnalogBinding,
     ChordBinding,
@@ -52,13 +45,9 @@ from pistomp.config.schema_controls import (
     ActionSettings,
     Controls,
     KnobGestures,
-    KnobWiring,
     PedalGestures,
-    PedalWiring,
-    Wiring,
 )
 
-_S = TypeVar("_S", bound=Struct)
 _T = TypeVar("_T")
 _B = TypeVar("_B", FootswitchBinding, EncoderBinding, AnalogBinding)
 
@@ -83,92 +72,58 @@ def _switch_ids(name: str) -> tuple[int, ...]:
     return tuple(SWITCHES.index(letter) for letter in name.split("+"))
 
 
-def _merged(layers: Iterable[dict[str, _S | None]]) -> dict[str, _S]:
-    """Overlay the wiring of each control key by key. None removes a control."""
-    merged: dict[str, _S] = {}
-    for layer in layers:
-        for name, entry in layer.items():
-            if entry is None:
-                merged.pop(name, None)
-            elif name in merged:
-                merged[name] = with_fields(merged[name], **{k: v for k, v in asdict(entry).items() if v is not UNSET})
-            else:
-                merged[name] = entry
-    return merged
-
-
 def _optional(value: _T | UnsetType) -> _T | None:
     return None if value is UNSET else value
 
 
-def wire(version: float, layers: tuple[Wiring, ...]) -> PedalboardConfig:
-    """Every fitted control, sending its own CC and doing nothing when held."""
-    channel = next((w.midi_channel for w in reversed(layers) if w.midi_channel is not None), 1) - 1
+def _internal(binding: _B, channel: int) -> _B:
+    """`binding` sending to MOD, where default_config.yml routes it to other gear."""
+    return binding if binding.midi_port is None else replace(binding, midi_port=None, midi_channel=channel)
 
-    def analog(control_id: int, kind: ControlType, wiring: KnobWiring | PedalWiring) -> AnalogBinding:
-        return AnalogBinding(
-            id=control_id,
-            adc_input=_optional(wiring.adc_input),
-            type=kind,
-            threshold=16,
-            autosync=kind is ControlType.EXPRESSION,
-            midi_CC=_optional(wiring.cc),
-            midi_channel=channel,
-            midi_port=None,
-            disable=False,
+
+# What default_config.yml leaves out on a stock unit, by major hardware version.
+_TWEAK3_CC = {3: 72}
+_EXP1_WIRING = {2: (7, 77), 3: (5, 75)}  # ADC channel, CC
+
+
+def wiring(config: PedalboardConfig) -> PedalboardConfig:
+    """What every control is wired to send, from default_config.yml. It cannot
+    give the volume knob a CC, and has no entry for a pedal that is not fitted,
+    so those come from the stock unit unless another control uses them."""
+    taken = {b.midi_CC for b in (*config.footswitches, *config.encoders, *config.analog_controls)}
+    major = int(config.version)
+
+    encoders = config.encoders
+    cc = _TWEAK3_CC.get(major)
+    if cc not in taken:
+        encoders = tuple(
+            replace(e, midi_CC=cc) if e.id == KNOB_IDS["tweak3"] and e.type is ControlType.VOLUME else e
+            for e in encoders
         )
 
-    switches = _merged(w.switches for w in layers)
-    knobs = _merged(w.knobs for w in layers)
-    pedals = _merged(w.pedals for w in layers)
-    return PedalboardConfig(
-        version=version,
-        midi_channel=channel,
-        external_midi=ExternalMidiConfig(),
-        blend_snapshots=(),
-        footswitches=tuple(
-            FootswitchBinding(
-                id=SWITCHES.index(name),
-                adc_input=_optional(w.adc_input),
-                gpio_input=None,
-                debounce_input=_optional(w.debounce_input),
-                gpio_output=_optional(w.gpio_output),
-                ledstrip_position=_optional(w.ledstrip_position),
-                tap_tempo=None,
-                midi_CC=_optional(w.cc),
-                midi_channel=channel,
+    analog = config.analog_controls
+    if major in _EXP1_WIRING:
+        adc_input, cc = _EXP1_WIRING[major]
+        free = cc not in taken and all(a.id != PEDAL_IDS["exp1"] and a.adc_input != adc_input for a in analog)
+        if free:
+            pedal = AnalogBinding(
+                id=PEDAL_IDS["exp1"],
+                adc_input=adc_input,
+                type=ControlType.EXPRESSION,
+                threshold=16,
+                autosync=True,
+                midi_CC=cc,
+                midi_channel=config.midi_channel,
                 midi_port=None,
-                longpress=None,
-                preset=None,
-                uses_relay=False,
-                color=_optional(w.color),
-                disable=False,
+                disable=True,
             )
-            for name, w in sorted(switches.items())
-        ),
-        chords=(),
-        # A knob on an ADC channel is a pot; without one it is an encoder, whose pins are fixed in code.
-        encoders=tuple(
-            EncoderBinding(
-                id=KNOB_IDS[name],
-                type=ControlType.KNOB,
-                midi_CC=_optional(w.cc),
-                midi_channel=channel,
-                midi_port=None,
-                longpress=None,
-                disable=False,
-            )
-            for name, w in sorted(knobs.items())
-            if w.adc_input is UNSET
-        ),
-        analog_controls=(
-            *(analog(PEDAL_IDS[name], ControlType.EXPRESSION, w) for name, w in sorted(pedals.items())),
-            *(
-                analog(KNOB_IDS[name], ControlType.KNOB, w)
-                for name, w in sorted(knobs.items())
-                if w.adc_input is not UNSET
-            ),
-        ),
+            analog = (pedal, *analog)
+    channel = config.midi_channel
+    return replace(
+        config,
+        footswitches=tuple(_internal(b, channel) for b in config.footswitches),
+        encoders=tuple(_internal(b, channel) for b in encoders),
+        analog_controls=tuple(_internal(b, channel) for b in analog),
     )
 
 
@@ -270,6 +225,7 @@ def _pedal(binding: AnalogBinding, gestures: PedalGestures, wired: AnalogBinding
 def apply(config: PedalboardConfig, controls: Controls, wired: PedalboardConfig) -> PedalboardConfig:
     """Lay one file over `config`. `wired` holds the CC that each control sends
     when a layer sets it back to `parameter`."""
+    wired = on_channel(wired, config.midi_channel)
     knobs = {KNOB_IDS[name]: (name, gestures) for name, gestures in controls.knobs.items()}
     pedals = {PEDAL_IDS[name]: gestures for name, gestures in controls.pedals.items()}
 
@@ -280,8 +236,12 @@ def apply(config: PedalboardConfig, controls: Controls, wired: PedalboardConfig)
             binding = _encoder(binding, knobs[binding.id][1], own, config.midi_channel)
         encoders.append(binding)
 
+    fitted = {a.id for a in config.analog_controls}
+    added = [
+        a for a in wired.analog_controls if a.id not in fitted and a.id in pedals and pedals[a.id].enabled is True
+    ]
     analog: list[AnalogBinding] = []
-    for binding in config.analog_controls:
+    for binding in (*added, *config.analog_controls):
         own = wired.analog_control(binding.id)
         if own is not None and binding.type is ControlType.EXPRESSION and binding.id in pedals:
             binding = _pedal(binding, pedals[binding.id], own)

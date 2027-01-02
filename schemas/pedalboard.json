@@ -3,7 +3,7 @@
   "title": "pi-Stomp pedalboard.yml",
   "type": "object",
   "properties": {
-    "footswitches": {
+    "controls": {
       "type": "object",
       "patternProperties": {
         "^[ABCDEFGH]$": {
@@ -25,13 +25,7 @@
               "type": "null"
             }
           ]
-        }
-      },
-      "additionalProperties": false
-    },
-    "knobs": {
-      "type": "object",
-      "patternProperties": {
+        },
         "^tweak[1-3]$": {
           "anyOf": [
             {
@@ -41,13 +35,7 @@
               "type": "null"
             }
           ]
-        }
-      },
-      "additionalProperties": false
-    },
-    "pedals": {
-      "type": "object",
-      "patternProperties": {
+        },
         "^exp[12]$": {
           "anyOf": [
             {

@@ -23,16 +23,16 @@
 import json
 from pathlib import Path
 
-from pistomp.config.schema_controls import DEVICE_FILE, HARDWARE_FILE, PEDALBOARD_FILE, json_schema
+from pistomp.config.schema_controls import Scope, json_schema
 
 SCHEMAS_DIR = Path(__file__).resolve().parent.parent / "schemas"
 
 
+SCOPES: tuple[Scope, ...] = ("device", "pedalboard")
+
+
 def rendered() -> dict[Path, str]:
-    return {
-        SCHEMAS_DIR / Path(name).with_suffix(".json"): json.dumps(json_schema(name), indent=2) + "\n"
-        for name in (DEVICE_FILE, PEDALBOARD_FILE, HARDWARE_FILE)
-    }
+    return {SCHEMAS_DIR / f"{scope}.json": json.dumps(json_schema(scope), indent=2) + "\n" for scope in SCOPES}
 
 
 if __name__ == "__main__":

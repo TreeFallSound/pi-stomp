@@ -48,7 +48,6 @@ if [ "${NATIVE}" = install ]; then
 fi
 
 rsync -az --delete \
-    --include='/pistomp/config/standard/**' \
     --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='.pytest_cache' --exclude='.ruff_cache' --exclude='.coverage' \
     --exclude='.DS_Store' --exclude='.claude' --exclude='.github' \

@@ -218,54 +218,70 @@ def adapt(document: v1.MergedDocument) -> PedalboardConfig:
     )
 
 
-# File keys whose model field has another name.
-_MODEL_FIELD = {"bypass": "uses_relay"}
-
-
-def _overlaid(binding: _B, entry: Struct, read: _B) -> _B:
-    """`binding` with the fields that `entry` sets, taken from its reading `read`."""
-    values = vars(read)
-    fields = (_MODEL_FIELD.get(k, k) for k, v in asdict(entry).items() if v is not UNSET)
-    return replace(binding, **{f: values[f] for f in fields})
-
-
-def overlay(config: PedalboardConfig, document: v1.ConfigDocument) -> PedalboardConfig:
-    """Lay a board's config.yml over a config that came from another format."""
-    section = document.hardware
-    if section is UNSET:
-        return config
-
-    old_channel = channel = config.midi_channel
-    if section.midi is not UNSET:
-        channel = _wire_channel(section.midi.channel)
+def on_channel(config: PedalboardConfig, channel: int) -> PedalboardConfig:
+    """`config` with the global MIDI channel, and the controls that follow it, moved."""
 
     def moved(binding: _B) -> _B:
-        if binding.midi_port is None and binding.midi_channel == old_channel:
+        if binding.midi_port is None and binding.midi_channel == config.midi_channel:
             return replace(binding, midi_channel=channel)
         return binding
-
-    footswitches = {b.id: moved(b) for b in config.footswitches}
-    encoders = {b.id: moved(b) for b in config.encoders}
-    analog = {b.id: moved(b) for b in config.analog_controls}
-
-    chords, holds = _hold(config.chords, v1.longpress_layer(section, footswitches))
-    for entry in _value(section.footswitches, []):
-        if entry.id in footswitches:
-            read = _footswitch(entry, channel, holds.get(entry.id))
-            footswitches[entry.id] = _overlaid(footswitches[entry.id], entry, read)
-    for entry in _value(section.encoders, []):
-        if entry.id in encoders:
-            encoder = _overlaid(encoders[entry.id], entry, _encoder(entry, channel))
-            encoders[entry.id] = replace(encoder, midi_CC=None) if encoder.type is ControlType.VOLUME else encoder
-    for entry in _value(section.analog_controllers, []):
-        if entry.id in analog:
-            analog[entry.id] = _overlaid(analog[entry.id], entry, _analog_control(entry, channel))
 
     return replace(
         config,
         midi_channel=channel,
-        footswitches=tuple(footswitches.values()),
+        footswitches=tuple(moved(b) for b in config.footswitches),
+        encoders=tuple(moved(b) for b in config.encoders),
+        analog_controls=tuple(moved(b) for b in config.analog_controls),
+    )
+
+
+# The keys that decide together what a press or a turn does. Setting one sets them all.
+_SENDS = {"midi_CC", "midi_channel", "midi_port"}
+_PRESS = _SENDS | {"preset"}
+_TURN = _SENDS | {"type"}
+_MODEL_FIELD = {"bypass": "uses_relay"}
+
+
+def _overlaid(binding: _B, entry: Struct, old: _B | None, gesture: set[str]) -> _B:
+    """`binding` with the keys that `entry` sets, as `old` has them."""
+    if old is None:
+        return binding
+    keys = {k for k, v in asdict(entry).items() if v is not UNSET}
+    if keys & gesture:
+        keys |= gesture
+    values = vars(old)
+    fields = {_MODEL_FIELD.get(k, k) for k in keys}
+    return replace(binding, **{f: values[f] for f in fields})
+
+
+def overlay(config: PedalboardConfig, document: v1.ConfigDocument, old: PedalboardConfig) -> PedalboardConfig:
+    """Lay a board's config.yml over `config`, which a device.yml may have changed.
+    `old` is the same board read from the old files alone."""
+    config = replace(
+        on_channel(config, old.midi_channel), external_midi=old.external_midi, blend_snapshots=old.blend_snapshots
+    )
+    section = document.hardware
+    if section is UNSET:
+        return config
+
+    switches = {e.id: e for e in _value(section.footswitches, None) or ()}
+    knobs = {e.id: e for e in _value(section.encoders, None) or ()}
+    analog = {e.id: e for e in _value(section.analog_controllers, None) or ()}
+
+    chords, _ = _hold(config.chords, v1.longpress_layer(section, {b.id for b in config.footswitches}))
+    return replace(
+        config,
+        footswitches=tuple(
+            _overlaid(b, switches[b.id], old.footswitch(b.id), _PRESS) if b.id in switches else b
+            for b in config.footswitches
+        ),
         chords=chords,
-        encoders=tuple(encoders.values()),
-        analog_controls=tuple(analog.values()),
+        encoders=tuple(
+            _overlaid(b, knobs[b.id], old.encoder(b.id), _TURN) if b.id in knobs else b
+            for b in config.encoders
+        ),
+        analog_controls=tuple(
+            _overlaid(b, analog[b.id], old.analog_control(b.id), _SENDS) if b.id in analog else b
+            for b in config.analog_controls
+        ),
     )

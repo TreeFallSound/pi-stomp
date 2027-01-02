@@ -90,15 +90,29 @@ By default every control emits to the virtual Through port. A control can instea
 
 ## Configuration Overlay
 
-Layers merge at pedalboard load time, in `pistomp.config.resolve(default_cfg, bundle)`. Later ones win:
+`pistomp.config.resolve(default_cfg, bundle)` runs at pedalboard load. It lays each file over the ones before it, so later ones win:
 
-| Layer | New files | Old files |
+| | Old file | New file |
 |---|---|---|
-| Standard | `pistomp/config/standard/{v2,v3}/`, shipped, read-only | none |
-| Device | `~/data/config/hardware.yml` and `device.yml` | `~/data/config/default_config.yml`, written by firstboot from `setup/config_templates/` |
-| Pedalboard | `{bundle}/pedalboard.yml` | `{bundle}/config.yml` |
+| **Device** | 1. `~/data/config/default_config.yml`, written by firstboot from `setup/config_templates/` | 2. `~/data/config/device.yml` |
+| **Pedalboard** | 3. `{bundle}/config.yml` | 4. `{bundle}/pedalboard.yml` |
 
-The new files hold only changes, and each replaces its old one: a `device.yml` or `hardware.yml` replaces the controls and wiring in `default_config.yml`, a `pedalboard.yml` those in `config.yml`. Any mix of old and new works. The hardware version, blends and the MIDI sent on load have no place in the new files yet, so they always come from the old ones.
+A pedalboard always wins over the device, even when its file is the old one: a change for the whole pedal must not overwrite a board's own choice. `wiring()` fills in the little that `default_config.yml` cannot say.
+
+The new files hold one section per subject, and only what the player changed. `controls` is the first section. Everything else still comes from the old files, and moves one subject at a time.
+
+**Rules for the new files.** They have no version number and no migrations, so these keep an upgrade and a downgrade safe:
+
+1. **The old files are frozen.** We read them forever. New code never writes them or adds keys: releases 3.3.0 to 3.4.2 reject a whole file for one unknown key, and then do not start.
+2. **Only add.** Never remove or rename a key or an action, or change what it means. Files in `tests/config_samples/` must load forever; add one when a release can write something new.
+3. **Skip what you do not know, one setting at a time.** The layer below shows through. Never do half an action: a release that ignored `only_on` in `{cc: 20, only_on: Lead}` would send CC 20 all the time.
+4. **Left out means inherit.** Off is a word, such as `hold: nothing`.
+5. **Turn a file into model types, then layer.** Never merge the raw keys of two formats.
+6. **Use maps with names.** They merge by name. A list replaces the whole list below it.
+
+**To move a subject to the new files:** add its name to `_SECTIONS`, its types and parser, and a function that lays it over a `PedalboardConfig`; call that next to `adapt_controls.apply`. In the same release, change everything that writes the old setting, such as `expression-pedal.sh` in pi-gen-pistomp, or it will appear to do nothing.
+
+MOD-UI copies a board's top-level `.yml` files on Save As. pi-Stomp owns them; MOD-UI never reads them.
 
 `Hardware.reinit(PedalboardConfig)` applies the resolved config: MIDI routing, footswitch profiles, encoder type/longpress, external MIDI. It does not merge layers. A control that the resolved config does not name falls back to its base-config binding, so no state of the pedalboard before it can survive. `ControllerManager.bind(current)` builds the controller–parameter subscriptions onto the `Current`, which owns them; `current.close()` releases them.
 
@@ -114,7 +128,7 @@ The new files hold only changes, and each replaces its old one: a `device.yml` o
 
 Only the adapters change when a file format changes. The model is stable.
 
-**The new files have no version number, so their schema only grows.** Add keys and actions; never remove, rename or change the meaning of one. An entry this release doesn't know is skipped with a warning and the layer below shows through; the rest of the file still works. Editors read `schemas/*.json`; after changing `schema_controls.py`, run `uv run python -m tools.config_schemas`.
+Editors read `schemas/*.json`. They are stricter than the reader, so an editor marks a typo that the pedal would skip. After changing `schema_controls.py`, run `uv run python -m tools.config_schemas`.
 
 **Chords are explicit in the model** (`PedalboardConfig.chords`). The old format spells one as a longpress name that several footswitches list, so `adapt_v1` groups each layer alone. A board that redefines one footswitch neither breaks its chord nor pairs it with a footswitch the board never mentions.
 

@@ -1,0 +1,8 @@
+# Written by a released version. Add files; never edit one.
+controls:
+  A: {press: {snapshot: Lead}, hold: {snapshot: Clean}}
+  A+B: {hold: {snapshot: Solo}}
+  C+D: {hold: {cc: 23, channel: 16, to: C4 Synth}}
+  tweak1: {turn: {cc: 24}, hold: {snapshot: Lead}}
+  tweak3: {turn: parameter}
+  exp1: {sweep: {cc: 25}}

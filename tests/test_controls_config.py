@@ -1,31 +1,29 @@
-"""device.yml, pedalboard.yml and hardware.yml: reading, layering, and agreement
-with the files they replace."""
-
 import itertools
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import msgspec
 import pytest
 from jsonschema import Draft202012Validator
 
-from pistomp.config import STANDARD_DIR, load_cfg_from_file, parse, resolve
+from pistomp.config import load_cfg_from_file, parse, resolve
+from pistomp.config.adapt_v1 import adapt
 from pistomp.config.model import (
     ChordBinding,
     LongpressMidiCC,
     LongpressPreset,
     PedalboardConfig,
-    PresetStep,
     SnapshotName,
 )
-from pistomp.config.schema_controls import DEVICE_FILE, HARDWARE_FILE, PEDALBOARD_FILE, json_schema
+from pistomp.config.schema_controls import Scope, json_schema
+from pistomp.config.schema_v1 import merge
 from pistomp.controller import ControlType
 from tools.config_schemas import rendered
 
 V3 = "default_config_pistomptre.yml"
 V2 = "default_config_3fs_2knob_exp.yml"
-
-NO_PEDAL = "pedals: {exp1: {enabled: false}}"
+V2_NO_PEDAL = "default_config_3fs_2knob.yml"
 
 
 def _template(name: str):
@@ -57,21 +55,12 @@ def _chords(config: PedalboardConfig) -> dict:
 # --- agreement with the old files
 
 
-@pytest.mark.parametrize(
-    "template,files",
-    [
-        ("default_config.yml", {"device": ""}),
-        (V3, {"device": ""}),
-        (V2, {"device": ""}),
-        ("default_config_3fs_2knob.yml", {"device": NO_PEDAL}),
-        ("default_config_pistompcore.yml", {"hardware": "{knobs: {tweak1: , tweak2: }, pedals: {exp1: }}"}),
-    ],
-)
-def test_shipped_template_means_the_same_in_both_formats(load, template, files):
-    old = load(template)
-    new = load(template, **files)
-    in_use = tuple(a for a in new.analog_controls if not a.disable)
-    assert replace(new, analog_controls=in_use) == old
+TEMPLATES = sorted(p.name for p in Path("setup/config_templates").glob("default_config*.yml"))
+
+
+@pytest.mark.parametrize("template", TEMPLATES)
+def test_nothing_changes_without_the_new_files(load, template):
+    assert load(template) == adapt(merge(_template(template)))
 
 
 @pytest.mark.parametrize(
@@ -84,12 +73,11 @@ def test_shipped_template_means_the_same_in_both_formats(load, template, files):
         {"footswitches": [{"id": 0, "midi_CC": 5, "midi_port": "C4", "midi_channel": 2}], "midi": {"channel": 3}},
     ],
 )
-def test_old_board_file_means_the_same_over_a_device_file(load, board):
-    text = json.dumps({"hardware": board, "blend_snapshots": [{"name": "Blend", "input_id": 0, "stops": [0, 1]}]})
-    old = load(config=text)
-    new = load(config=text, device="")
-    external = replace(new, external_midi=old.external_midi)
-    assert replace(external, analog_controls=()) == old
+@pytest.mark.parametrize("template", TEMPLATES)
+def test_old_board_file_means_the_same_as_before(load, board, template):
+    document = {"hardware": board, "blend_snapshots": [{"name": "Blend", "input_id": 0, "stops": [0, 1]}]}
+    old = adapt(merge(_template(template), parse(document, "")))
+    assert load(template, config=json.dumps(document)) == old
 
 
 # --- chords in the old format (issue #230)
@@ -129,29 +117,63 @@ def test_old_board_file_and_chords(load, board, chords, hold):
 
 
 def test_a_file_changes_only_the_gesture_it_names(load):
-    before = load(device="")
-    config = load(device="", pedalboard="footswitches: {C: {hold: bypass}}")
+    before = load()
+    config = load(pedalboard="controls: {C: {hold: bypass}}")
     assert _switch(config, "C") == replace(_switch(before, "C"), longpress=("toggle_bypass",))
     assert replace(config, footswitches=before.footswitches) == before
 
 
-def test_pedalboard_wins_over_device(load):
-    config = load(
-        device="footswitches: {A: {hold: tuner}, B: {hold: tuner}, C+D: {hold: metronome}}",
-        pedalboard="footswitches: {A: {hold: nothing}, C+D: {hold: bypass}}",
-    )
+def _old_hold(control_id: int, longpress: str | list[str]) -> str:
+    return json.dumps({"hardware": {"footswitches": [{"id": control_id, "longpress": longpress}]}})
+
+
+@pytest.mark.parametrize(
+    "files,hold",
+    [
+        ({}, "previous_snapshot"),
+        ({"device": "controls: {A: {hold: tuner}}"}, "toggle_tuner_enable"),
+        ({"device": "controls: {A: {hold: tuner}}", "config": _old_hold(0, "toggle_bypass")}, "toggle_bypass"),
+        # Restating the default is still this board's own choice.
+        ({"device": "controls: {A: {hold: tuner}}", "config": _old_hold(0, "previous_snapshot")}, "previous_snapshot"),
+        (
+            {
+                "device": "controls: {A: {hold: tuner}}",
+                "config": _old_hold(0, "toggle_bypass"),
+                "pedalboard": "controls: {A: {hold: metronome}}",
+            },
+            "toggle_metronome_enable",
+        ),
+    ],
+)
+def test_the_board_wins_over_the_device_and_new_over_old(load, files, hold):
+    assert _switch(load(**files), "A").longpress == (hold,)
+
+
+def test_nothing_turns_a_gesture_off_and_leaving_it_out_does_not(load):
+    config = load(device="controls: {A: {hold: nothing}, A+B: {hold: nothing}, B: {}}")
     assert _switch(config, "A").longpress is None
-    assert _switch(config, "B").longpress == ("toggle_tuner_enable",)
-    assert _chords(config) == {(0, 1): "previous_pedalboard", (2, 3): "toggle_bypass"}
-
-
-def test_pedalboard_file_works_over_default_config(load):
-    config = load(pedalboard="footswitches: {A+B: {hold: nothing}, B: {press: next_snapshot}}")
+    assert _switch(config, "B").longpress == ("next_snapshot",)
     assert _chords(config) == {(2, 3): "next_pedalboard"}
-    assert _switch(config, "B").preset is PresetStep.UP
 
 
-def test_pedalboard_file_replaces_the_controls_of_config_yml_but_not_its_blends(load):
+def test_old_board_file_sets_a_press_whole(load):
+    """A CC from the board must not join the snapshot step of the device."""
+    config = load(
+        device="controls: {A: {press: next_snapshot}}",
+        config='{"hardware": {"footswitches": [{"id": 0, "midi_CC": 9}]}}',
+    )
+    assert (_switch(config, "A").midi_CC, _switch(config, "A").preset) == (9, None)
+
+
+def test_old_board_file_cannot_turn_a_chord_name_into_a_hold(load):
+    config = load(
+        device="controls: {A+B: {hold: nothing}}", config=_old_hold(0, ["previous_snapshot", "previous_pedalboard"])
+    )
+    assert _switch(config, "A").longpress == ("previous_snapshot",)
+    assert _chords(config) == {(2, 3): "next_pedalboard"}
+
+
+def test_old_board_file_keeps_its_blends_and_other_controls(load):
     config = load(
         config=json.dumps(
             {
@@ -159,33 +181,28 @@ def test_pedalboard_file_replaces_the_controls_of_config_yml_but_not_its_blends(
                 "blend_snapshots": [{"name": "Blend", "input_id": 0, "stops": [0, 1]}],
             }
         ),
-        pedalboard="footswitches: {B: {hold: tuner}}",
+        pedalboard="controls: {B: {hold: tuner}}",
     )
-    assert _switch(config, "A").longpress == ("previous_snapshot",)
+    assert _switch(config, "A").longpress == ("toggle_bypass",)
+    assert _switch(config, "B").longpress == ("toggle_tuner_enable",)
     assert len(config.blend_snapshots) == 1
 
 
 def test_parameter_goes_back_to_the_wired_cc(load):
     config = load(
-        hardware="footswitches: {A: {cc: 20}}",
-        device="{footswitches: {A: {press: {cc: 9, channel: 2, to: C4}}}, knobs: {tweak3: {turn: parameter}}}",
-        pedalboard="footswitches: {A: {press: parameter}}",
+        device="controls: {A: {press: {cc: 9, channel: 2, to: C4}}, tweak3: {turn: parameter}}",
+        config='{"hardware": {"midi": {"channel": 3}}}',
+        pedalboard="controls: {A: {press: parameter}}",
     )
     a = _switch(config, "A")
-    assert (a.midi_CC, a.midi_channel, a.midi_port) == (20, 13, None)
+    assert (a.midi_CC, a.midi_channel, a.midi_port) == (60, 2, None)
     tweak3 = config.encoder(3)
     assert tweak3 is not None
-    assert (tweak3.type, tweak3.midi_CC) == (ControlType.KNOB, 72)
-
-
-def test_volume_knob_gets_the_standard_cc_over_default_config(load):
-    tweak3 = load(pedalboard="knobs: {tweak3: {turn: parameter}}").encoder(3)
-    assert tweak3 is not None
-    assert (tweak3.type, tweak3.midi_CC) == (ControlType.KNOB, 72)
+    assert (tweak3.type, tweak3.midi_CC, tweak3.midi_channel) == (ControlType.KNOB, 72, 2)
 
 
 def test_volume_knob_gets_no_cc_that_another_control_sends(tmp_path):
-    (tmp_path / "pedalboard.yml").write_text("knobs: {tweak3: {turn: parameter}}")
+    (tmp_path / "pedalboard.yml").write_text("controls: {tweak3: {turn: parameter}}")
     default = parse(
         {"hardware": {"version": 3.0, "encoders": [{"id": 1, "midi_CC": 72}, {"id": 3, "type": "VOLUME"}]}}, "<test>"
     )
@@ -193,23 +210,19 @@ def test_volume_knob_gets_no_cc_that_another_control_sends(tmp_path):
     assert tweak3 is not None and tweak3.midi_CC is None
 
 
-def test_hardware_file_adds_and_removes_controls(load):
-    config = load(V2, hardware="{footswitches: {D: {debounce_input: 3, cc: 64}}, knobs: {tweak2: }}")
-    assert [f.id for f in config.footswitches] == [0, 1, 2, 3]
-    assert _switch(config, "D").longpress is None
-    assert [a.id for a in config.analog_controls] == [0, 1]
+def _pedals(config: PedalboardConfig) -> list[tuple[int | None, int | None, bool]]:
+    return [(a.adc_input, a.midi_CC, a.autosync) for a in config.analog_controls if a.id == 0 and not a.disable]
 
 
-def test_second_expression_pedal(load):
-    config = load(
-        hardware="{footswitches: {D: }, pedals: {exp2: {adc_input: 3, cc: 76}}}",
-        device="pedals: {exp1: {enabled: true}}",
-    )
-    pedals = [a for a in config.analog_controls if not a.disable]
-    assert [(p.adc_input, p.midi_CC, p.type) for p in pedals] == [
-        (5, 75, ControlType.EXPRESSION),
-        (3, 76, ControlType.EXPRESSION),
-    ]
+@pytest.mark.parametrize("template,pedal", [(V3, (5, 75, True)), (V2, (7, 77, True)), (V2_NO_PEDAL, (7, 77, True))])
+def test_expression_pedal_is_added_or_removed_for_the_device(load, template, pedal):
+    assert _pedals(load(template, device="controls: {exp1: {enabled: true}}")) == [pedal]
+    assert _pedals(load(template, device="controls: {exp1: {enabled: false}}")) == []
+
+
+def test_naming_a_pedal_that_is_not_fitted_does_not_add_it(load):
+    """An open input floats."""
+    assert _pedals(load(pedalboard="controls: {exp1: {sweep: {cc: 5}}}")) == []
 
 
 # --- actions
@@ -218,11 +231,10 @@ def test_second_expression_pedal(load):
 def test_actions_with_settings(load):
     config = load(
         pedalboard="""
-footswitches:
+controls:
   A: {press: {snapshot: Lead}, hold: {snapshot: "12"}}
   B: {hold: {cc: 64}}
   A+B: {hold: {cc: 104, channel: 3, to: C4}}
-knobs:
   tweak1: {turn: {cc: 5, channel: 1, to: C4}, hold: {snapshot: Lead}}
 """
     )
@@ -238,7 +250,7 @@ knobs:
 
 def test_choosing_gear_turns_external_midi_on_without_its_messages(tmp_path):
     default = parse({"hardware": {"footswitches": [{"id": 0}], "external_midi": {"messages": {"C4": [[192, 1]]}}}}, "")
-    (tmp_path / "pedalboard.yml").write_text("footswitches: {A: {press: {cc: 1, channel: 1, to: C4}}}")
+    (tmp_path / "pedalboard.yml").write_text("controls: {A: {press: {cc: 1, channel: 1, to: C4}}}")
     external = resolve(default, tmp_path, tmp_path).external_midi
     assert external.get("enabled") is True
     assert external.get("messages") == {}
@@ -249,8 +261,8 @@ def test_tap_tempo_moves_to_the_footswitch_that_turns_it_on(load):
         return [f.id for f in config.footswitches if f.tap_tempo is not None]
 
     assert tappers(load(device="")) == [3]
-    assert tappers(load(pedalboard="footswitches: {A: {hold: tap_tempo}, D: {hold: tuner}}")) == [0]
-    assert tappers(load(pedalboard="{footswitches: {D: {hold: tuner}}, knobs: {tweak1: {hold: tap_tempo}}}")) == [3]
+    assert tappers(load(pedalboard="controls: {A: {hold: tap_tempo}, D: {hold: tuner}}")) == [0]
+    assert tappers(load(pedalboard="controls: {D: {hold: tuner}, tweak1: {hold: tap_tempo}}")) == [3]
 
 
 # --- tolerance
@@ -261,6 +273,7 @@ def test_tap_tempo_moves_to_the_footswitch_that_turns_it_on(load):
     [
         "C: {hold: recording}",
         "C: {hold: {cc: 200}}",
+        "C: {hold: {cc: 5, only_on: Lead}}",
         "C: {hold: {cc: 5, to: C4}}",
         "C: {hold: {snapshot: Lead, cc: 5}}",
         "C: {hold: {snapshot: 12}}",
@@ -275,25 +288,25 @@ def test_tap_tempo_moves_to_the_footswitch_that_turns_it_on(load):
     ],
 )
 def test_a_bad_entry_leaves_the_rest_of_the_file_working(load, bad):
-    before = load(device="")
-    config = load(device="", pedalboard=f"{{footswitches: {{{bad}, D: {{hold: tuner}}}}, on_stage: 1}}")
+    before = load()
+    config = load(pedalboard=f"{{controls: {{{bad}, D: {{hold: tuner}}}}, stage: 1}}")
     assert _switch(config, "D").longpress == ("toggle_tuner_enable",)
     assert _switch(config, "C") == _switch(before, "C")
     assert config.chords == before.chords
 
 
-@pytest.mark.parametrize("text", ["", "[]", "footswitches: 3", "{unclosed", "footswitches: {A: [}"])
+@pytest.mark.parametrize("text", ["", "[]", "controls: 3", "{unclosed", "controls: {A: [}", "controls: "])
 def test_a_broken_file_falls_back_to_the_layer_below(load, text):
-    assert load(device="", pedalboard=text) == load(device="", pedalboard="")
+    assert load(device=text, pedalboard=text) == load(device="", pedalboard="")
 
 
 def test_settings_in_the_wrong_file_are_ignored(load, caplog):
     config = load(
-        device="footswitches: {A: {hold: {snapshot: Lead}}}",
-        pedalboard="pedals: {exp1: {enabled: true}}",
+        device="controls: {A: {hold: {snapshot: Lead}}}",
+        pedalboard="controls: {exp1: {enabled: true}}",
     )
     assert _switch(config, "A").longpress == ("previous_snapshot",)
-    assert [a.disable for a in config.analog_controls] == [True]
+    assert _pedals(config) == []
     assert "only a pedalboard can name a snapshot" in caplog.text
     assert "belongs in device.yml" in caplog.text
 
@@ -308,35 +321,38 @@ def test_published_schema_is_current(path, text):
     assert path.read_text() == text
 
 
-@pytest.mark.parametrize("path", sorted(STANDARD_DIR.glob("*/*.yml")), ids=lambda p: f"{p.parent.name}-{p.stem}")
-def test_standard_files_follow_the_schema(path, caplog):
-    Draft202012Validator(json_schema(path.name)).validate(msgspec.yaml.decode(path.read_bytes()))
+@pytest.mark.parametrize("path", sorted(Path("tests/config_samples").glob("*.yml")), ids=lambda p: p.stem)
+def test_files_from_released_versions_still_load_whole(load, path, caplog):
+    scope: Scope = "device" if path.stem.endswith("device") else "pedalboard"
+    assert _valid(scope, path.read_text())
+    load(**{scope: path.read_text()})
+    assert caplog.text == ""
 
 
-def _valid(file: str, text: str) -> bool:
-    return Draft202012Validator(json_schema(file)).is_valid(msgspec.yaml.decode(text))
+def _valid(scope: Scope, text: str) -> bool:
+    return Draft202012Validator(json_schema(scope)).is_valid(msgspec.yaml.decode(text))
 
 
 def test_schema_accepts_exactly_the_chords_in_letter_order():
     for size in range(2, 5):
         for letters in itertools.product("ABCD", repeat=size):
             ordered = all(a < b for a, b in itertools.pairwise(letters))
-            assert _valid(PEDALBOARD_FILE, f"footswitches: {{{'+'.join(letters)}: {{hold: tuner}}}}") == ordered
+            assert _valid("pedalboard", f"controls: {{{'+'.join(letters)}: {{hold: tuner}}}}") == ordered
 
 
 @pytest.mark.parametrize(
-    "file,text,valid",
+    "scope,text,valid",
     [
-        (PEDALBOARD_FILE, "footswitches: {A: {hold: {snapshot: Lead}}}", True),
-        (DEVICE_FILE, "footswitches: {A: {hold: {snapshot: Lead}}}", False),
-        (DEVICE_FILE, "footswitches: {A: {hold: {cc: 5, channel: 1, to: C4}}}", True),
-        (DEVICE_FILE, "footswitches: {A: {hold: {cc: 5, to: C4}}}", False),
-        (PEDALBOARD_FILE, "footswitches: {A: {hold: {snapshot: Lead, cc: 5}}}", False),
-        (PEDALBOARD_FILE, "footswitches: {A: {hold: recording}}", False),
-        (DEVICE_FILE, "pedals: {exp1: {enabled: true}}", True),
-        (PEDALBOARD_FILE, "pedals: {exp1: {enabled: true}}", False),
-        (HARDWARE_FILE, "footswitches: {A+B: {cc: 5}}", False),
+        ("pedalboard", "controls: {A: {hold: {snapshot: Lead}}}", True),
+        ("device", "controls: {A: {hold: {snapshot: Lead}}}", False),
+        ("device", "controls: {A: {hold: {cc: 5, channel: 1, to: C4}}}", True),
+        ("device", "controls: {A: {hold: {cc: 5, to: C4}}}", False),
+        ("pedalboard", "controls: {A: {hold: {snapshot: Lead, cc: 5}}}", False),
+        ("pedalboard", "controls: {A: {hold: recording}}", False),
+        ("device", "controls: {exp1: {enabled: true}}", True),
+        ("pedalboard", "controls: {exp1: {enabled: true}}", False),
+        ("device", "controls: {A: {squeeze: tuner}}", False),
     ],
 )
-def test_schema_agrees_with_the_reader(file, text, valid):
-    assert _valid(file, text) == valid
+def test_schema_agrees_with_the_reader(scope, text, valid):
+    assert _valid(scope, text) == valid
