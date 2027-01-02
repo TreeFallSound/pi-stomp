@@ -64,12 +64,13 @@ _SUBTITLE_Y = 34  # over the graph, where its bars are still short
 _SUBTITLE_W = 176
 _RULER_Y = _GRAPH_Y + GRAPH_H + 5
 _FRAME_H = 149
+_CLOSE_FRAME_H = _FRAME_H + 2  # with Close, the ruler needs more room above it
 _CLOSE_W = 68
 _CLOSE_H = 26
 _CLOSE_RADIUS = 4
 _CLOSE_X = (_WIDTH - _CLOSE_W) // 2
-_CLOSE_Y = _FRAME_H - _CLOSE_H // 2 - 1  # centred on the bottom border
-_TITLE_LIFT = 10  # the name row stands in for a title bar, which Dialog centres its body without
+_CLOSE_Y = _CLOSE_FRAME_H - _CLOSE_H // 2 - 1  # centred on the bottom border
+_TITLE_LIFT = 9  # the name row stands in for a title bar, which Dialog centres its body without
 
 _NAME_COLOR: ColorRGB = (255, 255, 255)
 
@@ -79,7 +80,8 @@ def _shape(edge: ColorRGB, has_close: bool) -> pygame.Surface:
     """The frame, plus the part of the Close button that hangs below it."""
     mask = pygame.Surface((_WIDTH, _CLOSE_Y + _CLOSE_H), pygame.SRCALPHA)
     mask.fill((255, 255, 255, 0))
-    mask.blit(render_rounded_mask(_WIDTH, _FRAME_H, Radius.uniform(_RADIUS), edge), (0, 0))
+    frame_h = _CLOSE_FRAME_H if has_close else _FRAME_H
+    mask.blit(render_rounded_mask(_WIDTH, frame_h, Radius.uniform(_RADIUS), edge), (0, 0))
     if has_close:
         button = render_rounded_mask(_CLOSE_W, _CLOSE_H, Radius.uniform(_CLOSE_RADIUS))
         mask.blit(button, (_CLOSE_X, _CLOSE_Y), special_flags=pygame.BLEND_RGBA_MAX)
@@ -242,7 +244,7 @@ class Parameterdialog(RoundedPanel):
     @override
     def _draw(self, ctx: PaintContext) -> None:
         # Painted before the children, so the button covers the border it straddles.
-        self._paint_outline(ctx, _FRAME_H)
+        self._paint_outline(ctx, _CLOSE_FRAME_H if self._has_close else _FRAME_H)
 
     @override
     def _draw_outline(self, ctx: PaintContext) -> None:
