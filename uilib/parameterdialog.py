@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections.abc import Callable
 import time
 
+from typing_extensions import override
+
 from common.contexts import (
     BindingDecl,
     ContextKind,
@@ -60,6 +62,7 @@ _CLOSE_W = 68
 _CLOSE_H = 26
 _CLOSE_PAD = 8
 _NO_FOOTER_PAD = 4
+_TITLE_LIFT = 10  # the name row stands in for a title bar, which Dialog centres its body without
 
 _NAME_COLOR: ColorRGB = (255, 255, 255)
 
@@ -68,14 +71,17 @@ class _Header(Widget):
     _VALUE_GAP = 10
     _BADGE_Y = 3
     _BADGE_GAP = 5
+    _LINE_PITCH = _SUBTITLE_Y - _HEADER_Y
 
-    def __init__(self, *, name: str, value: str, extremes: tuple[str, str], parent: Widget) -> None:
+    def __init__(self, *, name: str, value: str, extremes: tuple[str, str], wrap: bool, parent: Widget) -> None:
         self.name = name
         self.value = value
+        self._wrap = wrap
         self._font = Config().get_font("default")
         # Room for the widest value so far, so the name keeps its length as the value changes.
         self._value_room = max(get_text_size(text, self._font)[0] for text in (value, *extremes))
-        super().__init__(box=Box.xywh(_PAD, _HEADER_Y, GRAPH_W, _SUBTITLE_Y - _HEADER_Y), parent=parent)
+        height = self._LINE_PITCH + get_line_height(self._font)
+        super().__init__(box=Box.xywh(_PAD, _HEADER_Y, GRAPH_W, height), parent=parent)
 
     def set_value(self, value: str) -> None:
         if value == self.value:
@@ -84,25 +90,46 @@ class _Header(Widget):
         self.value = value
         if new_w > self._value_room:
             self._value_room = new_w
-            self.refresh()
+            self._repaint()
             return
         assert self.box is not None
         width = max(old_w, new_w)
         self.refresh(Box.xywh(GRAPH_W - width, 0, width, get_line_height(self._font)).offset(self.box))
 
-    def _title(self) -> str:
+    @override
+    def set_badge(self, badge: BadgeGlyph | None) -> None:
+        if badge != self._badge:
+            self._badge = badge
+            self._repaint()
+
+    def _repaint(self) -> None:
+        # The second line overlaps the graph, so only the whole dialog can redraw it.
+        assert self.parent is not None
+        self.parent.refresh()
+
+    def _lines(self) -> list[str]:
         badge_room = self._badge.width + self._BADGE_GAP if self._badge is not None else 0
-        return truncate_middle(self.name, self._font, GRAPH_W - self._value_room - self._VALUE_GAP - badge_room)
+        width = GRAPH_W - self._value_room - self._VALUE_GAP - badge_room
+        words = self.name.split()
+        n = len(words)
+        while self._wrap and n > 1 and get_text_size(" ".join(words[:n]), self._font)[0] > width:
+            n -= 1
+        lines = [truncate_middle(" ".join(words[:n]), self._font, width)]
+        if n < len(words):
+            lines.append(truncate_middle(" ".join(words[n:]), self._font, _SUBTITLE_W - badge_room))
+        return lines
 
     def _draw(self, ctx: PaintContext) -> None:
-        ctx.draw_text((0, 0), self._title(), fill=_NAME_COLOR, font=self._font)
+        for i, line in enumerate(self._lines()):
+            ctx.draw_text((0, i * self._LINE_PITCH), line, fill=_NAME_COLOR, font=self._font)
         value_x = GRAPH_W - get_text_size(self.value, self._font)[0]
         ctx.draw_text((value_x, 0), self.value, fill=LIT, font=self._font)
 
     def _draw_badge(self, ctx: PaintContext) -> None:
         if self._badge is not None:
-            x = get_text_size(self._title(), self._font)[0] + self._BADGE_GAP
-            ctx.paste(self._badge.render(), (x, self._BADGE_Y))
+            lines = self._lines()
+            x = get_text_size(lines[-1], self._font)[0] + self._BADGE_GAP
+            ctx.paste(self._badge.render(), (x, (len(lines) - 1) * self._LINE_PITCH + self._BADGE_Y))
 
 
 class Parameterdialog(RoundedPanel):
@@ -144,6 +171,7 @@ class Parameterdialog(RoundedPanel):
             name=title or self.parameter.name,
             value=edit_context.display(self.parameter.value),
             extremes=extremes,
+            wrap=source_name is None,
             parent=self,
         )
         self.graph = BarGraph(
@@ -186,6 +214,12 @@ class Parameterdialog(RoundedPanel):
             close.set_selected(True)
         self._show_value()
         self._unsub: Callable[[], None] | None = self.parameter.subscribe(self._on_param_changed)
+
+    def _adjust_box(self):
+        super()._adjust_box()
+        if self.parent is not None and self.box is not None:
+            self.box.y0 -= _TITLE_LIFT
+            self.box.y1 -= _TITLE_LIFT
 
     def _on_param_changed(self, param: Parameter) -> None:
         """Every redraw path runs through here: our own detents write

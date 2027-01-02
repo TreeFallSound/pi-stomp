@@ -28,7 +28,7 @@ from common.parameter_editing import EditContext
 from modalapi.external_midi import EXTERNAL_INSTANCE_ID
 from pistomp.encoder_controller import EncoderController
 from pistomp.footswitch import Footswitch
-from pistomp.lcd320x240 import Lcd
+from pistomp.lcd320x240 import Lcd, _TWEAK_BADGES
 from pistomp.taptempo import TapTempo
 import common.token as Token
 from common.color import accent_color_for
@@ -404,6 +404,28 @@ def test_parameter_dialog_shows_its_plugin(lcd, snapshot):
         instance.poll_updates()
         assert pygame.image.tobytes(instance.pstack.surface, "RGB") == turned
     snapshot("shorter_value")
+
+
+def test_parameter_dialog_wraps_a_long_name_without_a_source(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    param = _real_param(name="Sidechain High Pass Frequency", value=1.0, minimum=0.0, maximum=10.0)
+    context = EditContext(param, lambda p, v: None, format_value=lambda v: "-1234.5 dB" if v == 5 else f"{v:g} dB")
+    dialog = instance.open_parameter_editor(context, show_source=False)
+    instance.poll_updates()
+    snapshot("two_lines")
+
+    dialog.set_tweak_badge(1, _TWEAK_BADGES[1])
+    instance.poll_updates()
+    snapshot("badge_after_last_line")
+    dialog.set_tweak_badge(None, None)
+    instance.poll_updates()
+    snapshot("two_lines")
+
+    # A wider value than either end leaves less room, so the words move down.
+    param.preview(5.0)
+    instance.poll_updates()
+    snapshot("wider_value")
 
 
 def test_parameter_dialog_batches_detents(lcd):
