@@ -231,10 +231,11 @@ class ControllerManager:
                         ranges={"minimum": 0, "maximum": 127},
                         properties=[TTL_INTEGER],
                     )
-                    current.bind(
-                        controller,
-                        Parameter(ext_info, ENCODER_FALLBACK_DEFAULT, key, EXTERNAL_INSTANCE_ID),
-                    )
+                    value = ENCODER_FALLBACK_DEFAULT
+                    if isinstance(controller, Footswitch):
+                        midi = self._hw.external_midi
+                        value = midi.value_on_load(port_name, controller.midi_channel, controller.midi_CC) if midi else 0
+                    current.bind(controller, Parameter(ext_info, value, key, EXTERNAL_INSTANCE_ID))
 
             pedalboard_layer.add(
                 BindingDecl(

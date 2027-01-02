@@ -22,6 +22,7 @@ import time
 from typing import TypedDict
 
 import rtmidi
+from rtmidi.midiconstants import CONTROL_CHANGE
 
 MidiMessage = list[int]
 
@@ -185,6 +186,16 @@ class ExternalMidiManager:
             logging.error(f"Failed to send MIDI message to {port_name}: {e}")
             self._invalidate_port(port_name)
             return False
+
+    def value_on_load(self, port_name: str | None, channel: int, cc: int) -> int:
+        """The value that the pedalboard's messages give this CC, or 0."""
+        value = 0
+        for name, messages in self.messages.items() if self.enabled else ():
+            if port_name is not None and name.lower() == port_name.lower():
+                for message in messages:
+                    if message[:2] == [CONTROL_CHANGE | channel, cc]:
+                        value = message[-1]
+        return value
 
     def send_messages_for_pedalboard(self) -> bool:
         """Send the current pedalboard's external messages (config set earlier via update_config)."""
