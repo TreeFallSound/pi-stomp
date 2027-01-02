@@ -21,6 +21,8 @@ from functools import lru_cache
 import numpy as np
 import pygame
 
+from common.color import ColorRGB
+
 # The LCD's 5-6-5 levels are this far apart.
 _STEPS = (8, 4, 8)
 # Each channel reads the noise from elsewhere, so that they don't all step at the same pixels.
@@ -34,6 +36,12 @@ def _noise(width: int, height: int) -> np.ndarray:
     x = np.arange(width) * 0.06711056
     y = np.arange(height) * 0.00583715
     return (np.mod(52.9829189 * np.mod(x + y[:, None], 1.0), 1.0) * 256).astype(np.uint8)
+
+
+def fade_color(height: int, peak: tuple[float, float, float], y: int) -> ColorRGB:
+    """The colour ``render_fade`` averages on row ``y``, for what is drawn over it."""
+    r, g, b = (round(level * (1.0 - y / (height - 1)) ** _CURVE) for level in peak)
+    return r, g, b
 
 
 @lru_cache(maxsize=4)

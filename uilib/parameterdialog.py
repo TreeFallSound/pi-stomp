@@ -44,7 +44,7 @@ from uilib.box import Box
 from uilib.config import Config
 from uilib.coverage import lightness
 from uilib.glyphs.badge import BadgeGlyph
-from uilib.glyphs.fade import render_fade
+from uilib.glyphs.fade import fade_color, render_fade
 from uilib.glyphs.outline import render_rounded_outline
 from uilib.glyphs.rounded_rect import render_rounded_mask
 from uilib.misc import InputEvent, WidgetAlign, get_line_height, get_text_size, truncate_middle
@@ -93,6 +93,12 @@ def _paint_tint(ctx: PaintContext, tint: tuple[float, float, float] | None, x: i
     """Paint what of the dialog's background is behind a widget at ``x``, ``y`` in it."""
     if tint is not None:
         ctx.paste(render_fade(_WIDTH, _FRAME_H, tint), (-x, -y))
+
+
+def _see_through(color: ColorRGB, ground: ColorRGB) -> ColorRGB:
+    """What ``color`` becomes over ``ground``, if on black it is white that lets some of it through."""
+    r, g, b = (round(top + (255 - top) * below / 255) for top, below in zip(color, ground))
+    return r, g, b
 
 
 def _left_aligned(text: str, font: pygame._freetype.Font) -> int:
@@ -262,11 +268,14 @@ class Parameterdialog(RoundedPanel):
         if source_name is not None:
             font = Config().get_font("small")
             text = truncate_middle(source_name, font, _SUBTITLE_W)
+            height = get_line_height(font)
+            ground = fade_color(_FRAME_H, self._tint, _SUBTITLE_Y + height // 2) if self._tint is not None else (0, 0, 0)
             self.source_label = _Source(
-                box=Box.xywh(_TEXT_PAD + _left_aligned(text, font), _SUBTITLE_Y, get_text_size(text, font)[0], get_line_height(font)),
+                box=Box.xywh(_TEXT_PAD + _left_aligned(text, font), _SUBTITLE_Y, get_text_size(text, font)[0], height),
                 text=text,
                 font=font,
-                fgnd_color=LABEL_COLOR,
+                fgnd_color=_see_through(LABEL_COLOR, ground),
+                bkgnd_color=ground,
                 align=WidgetAlign.NONE,
                 parent=self,
             )
