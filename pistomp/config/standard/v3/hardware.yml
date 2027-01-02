@@ -11,7 +11,7 @@ footswitches:
 knobs:
   tweak1: {cc: 70}
   tweak2: {cc: 71}
-  tweak3: {}
+  tweak3: {cc: 72}
 
 pedals:
   exp1: {adc_input: 5, cc: 75}

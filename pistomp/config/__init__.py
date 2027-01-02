@@ -26,7 +26,7 @@ from pathlib import Path
 
 from pistomp.config import adapt_controls, adapt_v1
 from pistomp.config.adapt_v1 import adapt
-from pistomp.config.model import LongpressMidiCC, PedalboardConfig
+from pistomp.config.model import ControlType, EncoderBinding, LongpressMidiCC, PedalboardConfig
 from pistomp.config.schema_controls import (
     DEVICE_FILE,
     HARDWARE_FILE,
@@ -87,6 +87,22 @@ def _read_device(version: float, directory: Path) -> tuple[PedalboardConfig, Ped
     return wired, config
 
 
+def _with_knob_ccs(wired: PedalboardConfig) -> PedalboardConfig:
+    """default_config.yml cannot give the volume knob a CC, so a board that makes
+    it an ordinary knob takes the standard one, unless another control sends it."""
+    standard = STANDARD_DIR / ("v3" if wired.version >= 3.0 else "v2") / HARDWARE_FILE
+    ours = adapt_controls.wire(wired.version, (parse_wiring(read_yaml(standard), standard),))
+    taken = {b.midi_CC for b in (*wired.footswitches, *wired.encoders, *wired.analog_controls)}
+
+    def filled(binding: EncoderBinding) -> EncoderBinding:
+        own = ours.encoder(binding.id)
+        if binding.type is not ControlType.VOLUME or own is None or own.midi_CC in taken:
+            return binding
+        return replace(binding, midi_CC=own.midi_CC)
+
+    return replace(wired, encoders=tuple(filled(b) for b in wired.encoders))
+
+
 def _reaches_gear(config: PedalboardConfig) -> bool:
     holds = (
         *(b.longpress for b in config.footswitches),
@@ -116,7 +132,8 @@ def resolve(
         return old
 
     if device is None:
-        wired = config = adapt(merge(default))
+        config = adapt(merge(default))
+        wired = _with_knob_ccs(config)
     else:
         wired, config = device
         if board is None and old_board is not None:

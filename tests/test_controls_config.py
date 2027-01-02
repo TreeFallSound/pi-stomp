@@ -174,7 +174,23 @@ def test_parameter_goes_back_to_the_wired_cc(load):
     a = _switch(config, "A")
     assert (a.midi_CC, a.midi_channel, a.midi_port) == (20, 13, None)
     tweak3 = config.encoder(3)
-    assert tweak3 is not None and tweak3.type is ControlType.KNOB
+    assert tweak3 is not None
+    assert (tweak3.type, tweak3.midi_CC) == (ControlType.KNOB, 72)
+
+
+def test_volume_knob_gets_the_standard_cc_over_default_config(load):
+    tweak3 = load(pedalboard="knobs: {tweak3: {turn: parameter}}").encoder(3)
+    assert tweak3 is not None
+    assert (tweak3.type, tweak3.midi_CC) == (ControlType.KNOB, 72)
+
+
+def test_volume_knob_gets_no_cc_that_another_control_sends(tmp_path):
+    (tmp_path / "pedalboard.yml").write_text("knobs: {tweak3: {turn: parameter}}")
+    default = parse(
+        {"hardware": {"version": 3.0, "encoders": [{"id": 1, "midi_CC": 72}, {"id": 3, "type": "VOLUME"}]}}, "<test>"
+    )
+    tweak3 = resolve(default, tmp_path, tmp_path).encoder(3)
+    assert tweak3 is not None and tweak3.midi_CC is None
 
 
 def test_hardware_file_adds_and_removes_controls(load):
