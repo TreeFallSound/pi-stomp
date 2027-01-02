@@ -118,7 +118,7 @@ def mock_handler():
     handler.bluetooth_status = {}
     handler.audiocard.NAME = "IQaudIO Codec"
     handler.audiocard.SHORT_NAME = "IQaudIO"
-    handler.usb_drives.return_value = []
+    handler.displayed_usb_drives.return_value = []
     handler.recovery_available = True
     return handler
 

@@ -29,6 +29,7 @@ import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
+from modalapi.usb import UsbDrive
 from modalapi.user_files import FileProperty
 from ui.about import AboutDialog
 from ui.bluetooth_menu import BluetoothMenu
@@ -245,6 +246,8 @@ class Lcd:
         self.w_subtitle: Optional[Subtitle] = None
         self._subtitle_desc = ""  # last selection description seen
         self._subtitle_changed_at = 0.0  # monotonic time of last nav change
+        self._backup_menu: Menu | None = None
+        self._backup_menu_drives: list[UsbDrive] = []
         self.w_parameter_dialogs = {}
         self._parameter_dialog_binding_revision: int | None = None
 
@@ -345,6 +348,7 @@ class Lcd:
             panel.tick()
             if panel.opaque:
                 break
+        self._poll_backup_menu()
         self._poll_capture_socket()
 
         # Update control progress bars (analog controls and encoders)
@@ -1125,12 +1129,12 @@ class Lcd:
     def draw_system_menu(self, event, widget):
         state = SystemMenuState(
             card_name=self.handler.audiocard.SHORT_NAME,
-            usb_stick=bool(self.handler.usb_drives()),
             recovery=self.handler.recovery_available,
         )
         menu = SystemMenu(
             state,
             imagedir=self.imagedir,
+            has_usb_stick=lambda: bool(self.handler.displayed_usb_drives()),
             on_tile=self._open_system_tile,
             on_shutdown=lambda: self.handler.system_menu_shutdown(None),
             on_reboot=lambda: self.handler.system_menu_reboot(None),
@@ -1165,20 +1169,38 @@ class Lcd:
         ]
         self.draw_selection_menu(items, "Boards")
 
-    def draw_backup_menu(self):
-        drives = self.handler.usb_drives()
+    def draw_backup_menu(self, default_item: str | None = None) -> None:
+        drives = self.handler.displayed_usb_drives()
         if not drives:
             self.draw_message_dialog("No USB stick found", title="Backup")
             return
+        can_backup = any(d.writable for d in drives)
+        can_restore = any(d.archive for d in drives)
+        if (default_item == "Backup data" and not can_backup) or (
+            default_item == "Restore Backup data" and not can_restore
+        ):
+            default_item = "⬅"
         items = [
-            (row_label("Backup data", enabled=any(d.writable for d in drives)), self.handler.user_backup_data, None),
+            (row_label("Backup data", enabled=can_backup), self.handler.user_backup_data, None),
             (
-                row_label("Restore Backup data", enabled=any(d.archive for d in drives)),
+                row_label("Restore Backup data", enabled=can_restore),
                 self.handler.user_restore_data,
                 None,
             ),
         ]
-        self.draw_selection_menu(items, "Backup")
+        self._backup_menu = self.draw_selection_menu(items, "Backup", default_item=default_item)
+        self._backup_menu_drives = drives
+
+    def _poll_backup_menu(self) -> None:
+        menu = self._backup_menu
+        if menu is None or self.pstack.current is not menu:
+            return
+        if self.handler.displayed_usb_drives() == self._backup_menu_drives:
+            return
+        selected = menu.selected_label()
+        with self.pstack.batch():
+            self.pstack.pop_panel(menu)
+            self.draw_backup_menu(default_item=selected)
 
     def draw_audio_interface_menu(self):
         card = self.handler.audiocard
