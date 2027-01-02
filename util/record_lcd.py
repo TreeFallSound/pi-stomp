@@ -36,6 +36,7 @@ BPP = 4
 FRAME_SIZE = WIDTH * HEIGHT * BPP
 FPS = 60
 STILL_TIMEOUT_S = 30.0
+HANDOFF_TIMEOUT_S = 10.0
 
 
 def bind_capture_socket(socket_path: str = SOCKET_PATH) -> socket.socket:
@@ -161,6 +162,10 @@ class LcdRecorder:
                     conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
                     print("Connected to the LCD")
                     self._receive_frames(conn)
+                server_sock.settimeout(HANDOFF_TIMEOUT_S)
+        except TimeoutError:
+            print("No app took over the LCD.")
+            self.running = False
         except OSError as e:
             if self.running:
                 print(f"Socket error: {e}")
@@ -173,7 +178,7 @@ class LcdRecorder:
                 self.frame_received.set()
         except (OSError, RuntimeError):
             if self.running:
-                print("LCD disconnected. Holding the last frame until an app connects, or Ctrl+C.")
+                print(f"LCD disconnected. Waiting {HANDOFF_TIMEOUT_S:g}s for another app to connect...")
 
     def run(self):
         server_sock = bind_capture_socket(SOCKET_PATH)

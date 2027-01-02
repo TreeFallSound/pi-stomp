@@ -105,7 +105,8 @@ def _wait_for_frame(recorder, frame: bytes) -> None:
         time.sleep(0.01)
 
 
-def test_recording_carries_on_when_another_app_takes_the_lcd(tmp_path):
+def test_recording_carries_on_when_another_app_takes_the_lcd(tmp_path, monkeypatch):
+    monkeypatch.setattr(record_lcd, "HANDOFF_TIMEOUT_S", 0.5)
     sock_path = _short_sock()
     recorder = record_lcd.LcdRecorder(str(tmp_path / "lcd.mp4"))
     server = record_lcd.bind_capture_socket(sock_path)
@@ -119,9 +120,10 @@ def test_recording_carries_on_when_another_app_takes_the_lcd(tmp_path):
             assert recorder.current_frame == RED_BGRA
             recovery.sendall(BLUE_BGRA)
             _wait_for_frame(recorder, BLUE_BGRA)
-            recorder.stop()
+            time.sleep(0.6)
+            assert recorder.running
         listener.join(5)
-        assert not listener.is_alive()
+        assert not recorder.running
     finally:
         server.close()
         os.remove(sock_path)

@@ -34,7 +34,7 @@ ssh pistomp@pistomp.local "journalctl -u mod-ala-pi-stomp -f"   # live logs
 ssh pistomp@pistomp.local "ps-record-lcd --still"               # LCD screenshot
 ```
 
-`ps-record-lcd --still` writes `~/pistomp_capture_YYYYMMDD_HHMMSS.png`. `-o FILE` overrides the name; dropping `--still` records `.mp4` until Ctrl+C. A recording carries on if pi-Stomp crashes or restarts: it holds the last frame until pi-Stomp or `pistomp-recovery` draws again. It is a symlink to `util/record_lcd.py`, installed by the `pi-gen-pistomp` image build.
+`ps-record-lcd --still` writes `~/pistomp_capture_YYYYMMDD_HHMMSS.png`. `-o FILE` overrides the name; dropping `--still` records `.mp4` until Ctrl+C. When pi-Stomp crashes, the recording holds the last frame and carries on with `pistomp-recovery`. It ends if nothing draws for 10 s, and pi-Stomp takes longer than that to start on a v2. It is a symlink to `util/record_lcd.py`, installed by the `pi-gen-pistomp` image build.
 
 The unit allows 3 starts in 60 s, then fails over to `pistomp-recovery`. Rapid redeploys count towards that limit as well as crashes.
 
