@@ -79,9 +79,10 @@ The worker keepalives at `PING_INTERVAL_S` with no ping timeout. Tornado answers
 
 ## Driving mod-ui by hand
 
-On the device:
+On the device. Loading a board does not remove the current one, so `reset` first or both boards' plugins run at once. `reset` discards unsaved edits.
 
 ```bash
+curl -s http://localhost:80/reset
 curl -X POST http://localhost:80/pedalboard/load_bundle/ \
   -d 'bundlepath=/home/pistomp/data/.pedalboards/AmpBud.pedalboard'
 
