@@ -36,6 +36,7 @@ BPP = 4
 FRAME_SIZE = WIDTH * HEIGHT * BPP
 FPS = 60
 STILL_TIMEOUT_S = 30.0
+HANDOFF_TIMEOUT_S = 40.0  # pi-stomp can take 27s to draw after recovery exits on a v2
 
 
 def bind_capture_socket(socket_path: str = SOCKET_PATH) -> socket.socket:
@@ -151,30 +152,32 @@ class LcdRecorder:
         self.running = False
 
     def socket_listener(self, server_sock):
-        print(f"Waiting for pi-stomp to connect to {SOCKET_PATH}...")
+        print(f"Waiting for an LCD connection on {server_sock.getsockname()}...")
         server_sock.listen(1)
         try:
-            conn, _ = server_sock.accept()
-            conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
-            print("Connected to pi-stomp!")
-            with conn:
-                while self.running:
-                    data = b""
-                    while len(data) < FRAME_SIZE and self.running:
-                        chunk = conn.recv(FRAME_SIZE - len(data))
-                        if not chunk:
-                            print("Connection closed by pi-stomp")
-                            self.running = False
-                            break
-                        data += chunk
-
-                    if len(data) == FRAME_SIZE:
-                        self.current_frame = data
-                        self.frame_received.set()
-        except Exception as e:
+            while self.running:
+                conn, _ = server_sock.accept()
+                with conn:
+                    conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
+                    print("Connected to the LCD")
+                    self._receive_frames(conn)
+                server_sock.settimeout(HANDOFF_TIMEOUT_S)
+        except TimeoutError:
+            print("No app took over the LCD.")
+        except OSError as e:
             if self.running:
                 print(f"Socket error: {e}")
+        finally:
             self.running = False
+
+    def _receive_frames(self, conn):
+        try:
+            while self.running:
+                self.current_frame = recv_frame(conn)
+                self.frame_received.set()
+        except (OSError, RuntimeError):
+            if self.running:
+                print(f"LCD disconnected. Waiting {HANDOFF_TIMEOUT_S:g}s for another app to connect...")
 
     def run(self):
         server_sock = bind_capture_socket(SOCKET_PATH)
@@ -199,17 +202,12 @@ class LcdRecorder:
         print(f"Recording to {self.output_path}")
         print("Press Ctrl+C to stop.")
 
-        # Wait for the first frame before starting the clock
-        while self.running and not self.frame_received.is_set():
-            self.frame_received.wait(0.1)
-
-        if not self.running:
-            return
-
-        interval = 1.0 / FPS
-        next_tick = time.time() + interval
-
         try:
+            while self.running and not self.frame_received.wait(0.1):
+                pass
+
+            interval = 1.0 / FPS
+            next_tick = time.time() + interval
             while self.running:
                 # Write current frame (either new or repeated)
                 try:
@@ -237,7 +235,8 @@ class LcdRecorder:
             process.wait()
             server_sock.close()
             unlink_socket(SOCKET_PATH)
-            print(f"Recording saved to {self.output_path}")
+            if self.frame_received.is_set():
+                print(f"Recording saved to {self.output_path}")
 
 
 if __name__ == "__main__":

@@ -1,25 +1,17 @@
-"""LCD still-capture: BGRA → PNG, and the unix-socket handshake."""
-
-import importlib.util
 import os
 import socket
 import threading
 import time
 import uuid
-from pathlib import Path
 
 import pytest
 from PIL import Image
 
-_SPEC = importlib.util.spec_from_file_location(
-    "record_lcd", Path(__file__).resolve().parent.parent / "util" / "record_lcd.py"
-)
-assert _SPEC is not None and _SPEC.loader is not None
-record_lcd = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(record_lcd)
+from util import record_lcd
 
 W, H = record_lcd.WIDTH, record_lcd.HEIGHT
 RED_BGRA = bytes((0, 0, 255, 255)) * (W * H)
+BLUE_BGRA = bytes((255, 0, 0, 255)) * (W * H)
 
 
 def _short_sock() -> str:
@@ -95,3 +87,34 @@ def test_capture_still_times_out(tmp_path):
     finally:
         if os.path.exists(sock_path):
             os.remove(sock_path)
+
+
+def test_recording_carries_on_when_another_app_takes_the_lcd(tmp_path, monkeypatch):
+    monkeypatch.setattr(record_lcd, "HANDOFF_TIMEOUT_S", 0.2)
+    sock_path = _short_sock()
+    recorder = record_lcd.LcdRecorder(str(tmp_path / "lcd.mp4"))
+    server = record_lcd.bind_capture_socket(sock_path)
+    listener = threading.Thread(target=recorder.socket_listener, args=(server,), daemon=True)
+    listener.start()
+    try:
+        with _connect_when_ready(sock_path) as crashing:
+            crashing.sendall(RED_BGRA + RED_BGRA[:1000])
+            assert recorder.frame_received.wait(5)
+            recorder.frame_received.clear()
+        with _connect_when_ready(sock_path) as recovery:
+            assert recorder.current_frame == RED_BGRA
+            recovery.sendall(BLUE_BGRA)
+            assert recorder.frame_received.wait(5)
+            assert recorder.current_frame == BLUE_BGRA
+            recorder.frame_received.clear()
+            # A connected app can leave the screen unchanged longer than the handoff timeout.
+            listener.join(2 * record_lcd.HANDOFF_TIMEOUT_S)
+            recovery.sendall(RED_BGRA)
+            assert recorder.frame_received.wait(5)
+            assert recorder.current_frame == RED_BGRA
+        listener.join(5)
+        assert not listener.is_alive()
+        assert not recorder.running
+    finally:
+        server.close()
+        os.remove(sock_path)

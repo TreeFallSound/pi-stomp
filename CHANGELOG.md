@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Hold Reset in an EQ panel to flatten it: every gain goes to 0 dB, and x42-eq's high-pass and low-pass switch off. Frequencies and widths stay. A click still resets to the pedalboard.
 
 ### Changed
+- `ps-record-lcd` keeps recording across a crash or restart if pi-Stomp or recovery reconnects within 40 seconds.
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
 - Text is smoother and its letters are evenly spaced. Dials, handles and rounded corners are smoother too.
 - The numbers and letters in control badges are bolder and better centred.
@@ -47,6 +48,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- A stuck `ps-record-lcd` recording can no longer freeze the screen and controls.
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
 - A dialog's corners no longer turn jagged as you use it.
 - A pedalboard that makes the volume knob an ordinary MIDI knob now works after switching from one where it sets the volume.
