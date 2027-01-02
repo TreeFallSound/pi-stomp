@@ -20,9 +20,10 @@ import pygame
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+import common.util as util
 from uilib.box import Box
 from uilib.glyphs import ExpressionPedalGlyph, KnobGlyph
-from uilib.glyphs.tint import tint_mask
+from uilib.glyphs.tint import tint_icon
 from uilib.text import TextWidget
 
 if TYPE_CHECKING:
@@ -46,6 +47,7 @@ class Icon(TextWidget):
         self._glyph = None  # set by add_knob/add_pedal
         self.progress = None  # value 0.0-1.0 for the meter fill
         self._label_unsub: Callable[[], None] | None = None
+        self._progress_unsub: Callable[[], None] | None = None
 
         super(Icon, self).__init__(box, text=text, **kwargs)
 
@@ -56,10 +58,25 @@ class Icon(TextWidget):
         ♩=120, Playing/Stopped). Unsubscribed in destroy()."""
         self._label_unsub = param.subscribe(lambda _: self.set_text(label_fn(param)))
 
+    def bind_progress(self, param: "Parameter") -> None:
+        """Drive the meter from a parameter's live value across its extents.
+        Unsubscribed in destroy()."""
+
+        def follow(p: "Parameter") -> None:
+            self.set_progress(
+                util.to_normalized(p.value, p.minimum, p.maximum, p.is_logarithmic)
+            )
+
+        follow(param)
+        self._progress_unsub = param.subscribe(follow)
+
     def destroy(self) -> None:
         if self._label_unsub is not None:
             self._label_unsub()
             self._label_unsub = None
+        if self._progress_unsub is not None:
+            self._progress_unsub()
+            self._progress_unsub = None
         super().destroy()
 
     def add_knob(self):
@@ -95,7 +112,7 @@ class Icon(TextWidget):
             ox, oy = ctx._f().topleft
             # Vertically center the square glyph in the widget height.
             gy = loc[1] + (ctx.height - mask.get_height()) // 2
-            ctx.surface.blit(tint_mask(mask, self.fgnd_color), (loc[0] + ox, gy + oy))
+            ctx.surface.blit(tint_icon(mask, self.fgnd_color), (loc[0] + ox, gy + oy))
 
         text_x = loc[0] + self.height + h_margin
         text_y = loc[1]

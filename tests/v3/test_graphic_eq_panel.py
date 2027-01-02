@@ -275,3 +275,22 @@ def test_tweak2_noop_tweak3_volume(v3_system: SystemFixture, nav_handler):
     assert _lcd_consumes(3) is False
     assert _lcd_consumes(1) is True
     assert _lcd_consumes(2) is True
+
+
+def test_holding_reset_flattens_and_clicking_it_restores(v3_system: SystemFixture, snapshot):
+    handler = v3_system.handler
+    plugin = open_eq(v3_system)
+    for band in BAND_SPECS:
+        plugin.set_param_value(band.gain_sym, 6.0)
+    plugin.pedalboard_snapshot = {symbol: p.value for symbol, p in plugin.parameters.items()}
+    panel = handler.lcd.pstack.current
+    assert isinstance(panel, CapsEq10Panel)
+    panel.sel_widget(panel._btn_reset)
+
+    nav_click(handler, long=True)
+    handler.poll_lcd_updates()
+    assert {plugin.parameters[band.gain_sym].value for band in BAND_SPECS} == {0.0}
+    snapshot("flat")
+
+    nav_click(handler)
+    assert {plugin.parameters[band.gain_sym].value for band in BAND_SPECS} == {6.0}

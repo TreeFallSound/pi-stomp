@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+from common.parameter import Symbol
 from plugins.eq.parametric import ParametricEqPanel
 from plugins.fil4.band_spec import BAND_SPECS
 
@@ -27,6 +28,8 @@ class Fil4Panel(ParametricEqPanel):
     """Full-screen panel for editing an x42-eq (fil4) instance."""
 
     _show_axis_labels: bool = False
+
+    gain_sym = Symbol("gain")
 
     def build_band_specs(self):
         return BAND_SPECS

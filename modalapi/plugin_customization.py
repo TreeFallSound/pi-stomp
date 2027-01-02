@@ -19,12 +19,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from common.color import RectBorder
-from common.parameter import PortInfo, Symbol
+from common.parameter import Symbol
 
 if TYPE_CHECKING:
     from common.parameter import Parameter
@@ -35,13 +35,6 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class PluginExtraData:
     """Base for per-instance plugin data. Subclass and narrow with `extra_data_as`."""
-
-
-@dataclass(frozen=True)
-class PortDescriptions(PluginExtraData):
-    """How a plugin's loaded model presents its ports; None for one it doesn't have."""
-
-    ports: Mapping[Symbol, PortInfo | None] = field(hash=False)
 
 
 _TExtra = TypeVar("_TExtra", bound=PluginExtraData)
@@ -65,7 +58,6 @@ class PinnedParam:
     # value -> (value_text, unit_text); unit "" ⇒ single centred line, non-empty
     # ⇒ unit stacked on a second line (same contract as arc_dial.DialFormatter).
     display_fn: Callable[[float], tuple[str, str]] | None = None
-    allow_enum: bool = False
 
 
 @dataclass(frozen=True)

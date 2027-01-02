@@ -458,16 +458,16 @@ class TestAudioMidiPanelSaga:
         """Footer Mute button toggles the shared JackMute via NAV-click.
 
         Tuner-style: the label stays "Mute"; the active (muted) state is shown
-        by the button background flipping to ``_BTN_MUTE_ACTIVE_COLOR``.
+        by the button background flipping to ``BUTTON_ON_COLOR``.
         """
-        from plugins.audio_midi.panel import _BTN_MUTE_ACTIVE_COLOR
+        from common.color import BUTTON_ON_COLOR
 
         handler = audio_midi_system.handler
         panel = _open_panel(audio_midi_system)
         mute_btn = panel._mute_btn
         assert mute_btn is not None
         assert mute_btn.text == "Mute"
-        assert mute_btn.bkgnd_color != _BTN_MUTE_ACTIVE_COLOR  # not muted on open
+        assert mute_btn.bkgnd_color != BUTTON_ON_COLOR  # not muted on open
 
         # eq→5bands→sync→vu→in→out→Back→Mute = 11 steps
         for _ in range(11):
@@ -481,13 +481,13 @@ class TestAudioMidiPanelSaga:
         nav_click(handler)
         handler.poll_lcd_updates()
         assert handler.jack_mute.is_muted()
-        assert mute_btn.bkgnd_color == _BTN_MUTE_ACTIVE_COLOR
+        assert mute_btn.bkgnd_color == BUTTON_ON_COLOR
         assert mute_btn.text == "Mute"  # label never changes
 
         nav_click(handler)
         handler.poll_lcd_updates()
         assert not handler.jack_mute.is_muted()
-        assert mute_btn.bkgnd_color != _BTN_MUTE_ACTIVE_COLOR
+        assert mute_btn.bkgnd_color != BUTTON_ON_COLOR
         assert mute_btn.text == "Mute"
 
 

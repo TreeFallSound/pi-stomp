@@ -13,7 +13,6 @@ Every plugin customization is a point in a small space:
 | **Encoder routing** | Which tweak encoder does what | Per-panel-family convention, see below |
 | **Tile chrome** | How the tile looks in the main grid | `category`, `tile_active_color`, `tile_border`, `display_name_fn`, `subtitle_fn` |
 | **Extra data** | Per-instance state from `effect-N/` TTL | `extra_data_fn` → `PluginExtraData` subclass |
-| **Live controls** | Names, ranges and choices that change with the loaded file | `patch_data_fn` → `PortDescriptions` |
 
 A plugin can combine a panel with custom tile chrome (most EQs/compressors), or have only tile chrome with the real UI living elsewhere (NAM — panel opens from the system menu, not a tile long-press).
 
@@ -94,7 +93,7 @@ class MyPanel(FullscreenPluginPanel[MyState]):  # or PluginWindow[MyState]
 ```
 
 - **Bypass**: toggles `plugin.set_bypass()`, sends WS, refreshes style.
-- **Reset**: restores all non-bypass, non-locked symbols from `plugin.pedalboard_snapshot`.
+- **Reset**: restores all non-bypass, non-locked symbols from `plugin.pedalboard_snapshot`. In the EQ panels, holding it flattens instead (`_on_reset_held`).
 - **Param-send coalescing**: `set_param(symbol, value)` queues a change; `tick()` drains it — rapid encoder spins collapse into one send per symbol. A subclass `tick()` override must call `super().tick()`.
 - **Encoders**: override `declare_bindings()`. The base `on_event` resolves the rows and fires the winner; see `pistomp/input/README.md`.
 
@@ -127,9 +126,7 @@ register(
 
 ### Controls that change with the loaded file
 
-LV2 fixes a port's name, range and choices. A plugin whose file decides them can publish them in a writable property, and `patch_data_fn` turns that into a `PortDescriptions`: a `PortInfo` overlay per port, or `None` for a port the file has no control for. See `plugins/nam/parametric.py`.
-
-Only the presentation changes. The value stays in the port's own range, so MIDI, snapshots and mod-ui are unaffected; `displayRanges` sets the numbers a player reads. `ParameterWindow` hides unused rows and resizes, an open editor closes if its control changed, and controllers bound to an unused port do nothing. Fullscreen panels do not follow descriptions.
+The plugin describes them itself, with no code here: see [port-descriptions.md](port-descriptions.md). Don't pin a port that gets described. Dials keep the label they opened with, and can't be removed. Fullscreen panels don't follow descriptions.
 
 ### Hiding redundant ports
 
@@ -203,7 +200,7 @@ Most glyphs cache their surface factory with `@lru_cache` so repeated renders wi
 
 ## The Two EQ Panel Families
 
-**Parametric** (`plugins/eq/parametric.py`, `ParametricEqPanel`): frequency- response curve across 320px with selectable band nodes. `BandSpec(name, kind, enable_sym, freq_sym, q_sym, gain_sym, shelf_side, freq_min, freq_max, q_min, q_max, color, gain_min=-18.0, gain_max=18.0)`, `kind` ∈ `peak|shelf|hp|lp`. CLICK toggles band enable, LONG_CLICK resets.
+**Parametric** (`plugins/eq/parametric.py`, `ParametricEqPanel`): frequency- response curve across 320px with selectable band nodes. `BandSpec(name, kind, enable_sym, freq_sym, q_sym, gain_sym, shelf_side, freq_min, freq_max, q_min, q_max, color, gain_min=-18.0, gain_max=18.0)`, `kind` ∈ `peak|shelf|hp|lp`. CLICK toggles band enable, LONG_CLICK resets. Set `gain_sym` to the plugin's output-gain port to give it a Gain step and move the curve with it; override `_output_gain_db()` if that port isn't in dB.
 
 **Graphic** (`plugins/eq/graphic.py`, `GraphicEqPanel`): vertical bars, 10 visible at a time, scrollable. `GraphicBandSpec(name, freq_hz, gain_sym, color, gain_min=-18.0, gain_max=18.0)`.
 

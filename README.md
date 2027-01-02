@@ -1,10 +1,13 @@
 # pi-Stomp!
 [![License: AGPL v3+](https://img.shields.io/badge/License-AGPL%20v3%2B-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 #### pi-Stomp is a DIY high definition, multi-effects stompbox platform for guitar, bass and keyboards
-For more info about what it is and what it can do, go to [treefallsound.com](https://treefallsound.com)
+
+* For more info about what it is and what it can do, check out [the user manual](https://treefallsound.github.io/pistomp-manual).
+* Just got a pi-Stomp? Head to [pi-gen-pistomp](https://github.com/treefallsound/pi-gen-pistomp#quick-start) to get the latest software.
+* Learn more about Tree Fall Sound at [treefallsound.com](https://treefallsound.com).
 
 ## pi-Stomp Software and Firmware
-We start with a 64-bit Raspberry Pi lite operating system.  We then add MOD, which is an open source audio host & UI created by the awesome folk at moddevices.com
+We start with a 64-bit Raspberry Pi lite operating system.  We then add MOD, which is an open source audio host & UI created by the awesome folk at moddevices.com.
 
 The pi-Stomp hardware requires drivers to interface with the LCD, potentiometers, encoders, footswitches, MIDI, etc.
 

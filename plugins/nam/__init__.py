@@ -65,21 +65,22 @@ def _nam_subtitle(plugin: Plugin) -> str | None:
     return f"NAM: {name}"
 
 
-NAM_CUSTOMIZATION = PluginCustomization(
-    category="NAM",
-    tile_border=RectBorder(
-        top=_NAM_RED,
-        right=_NAM_YELLOW,
-        bottom=_NAM_BLUE,
-        left=_NAM_YELLOW,
-    ),
-    display_name_fn=_nam_display_name,
-    subtitle_fn=_nam_subtitle,
-    pinned_params=(
-        PinnedParam(Symbol("input_level"), "Input"),
-        PinnedParam(Symbol("output_level"), "Output"),
-        PinnedParam(Symbol("quality_scale"), "Quality"),
+register(
+    *NAM_URIS,
+    customization=PluginCustomization(
+        category="NAM",
+        tile_border=RectBorder(
+            top=_NAM_RED,
+            right=_NAM_YELLOW,
+            bottom=_NAM_BLUE,
+            left=_NAM_YELLOW,
+        ),
+        display_name_fn=_nam_display_name,
+        subtitle_fn=_nam_subtitle,
+        pinned_params=(
+            PinnedParam(Symbol("input_level"), "Input"),
+            PinnedParam(Symbol("output_level"), "Output"),
+            PinnedParam(Symbol("quality_scale"), "Quality"),
+        ),
     ),
 )
-
-register(*NAM_URIS, customization=NAM_CUSTOMIZATION)

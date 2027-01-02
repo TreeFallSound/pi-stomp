@@ -64,10 +64,10 @@ BAR_W = 3  # track + fill width (matches node diameter)
 
 READOUT_H = 22
 FREQ_LABEL_H = 14
-BAR_Y0 = 6  # bars start 6px from widget top (halo clearance from readout)
+BAR_Y0 = 7  # bars start 7px from widget top (halo clearance from readout)
 BAR_Y1 = 164  # bar area ends 8px before freq labels (halo clearance)
-BAR_H = BAR_Y1 - BAR_Y0  # 158
-FREQ_LABEL_Y = BAR_Y1 + 8  # 172 — 6px halo + 2px padding below bars
+BAR_H = BAR_Y1 - BAR_Y0  # 157
+FREQ_LABEL_Y = BAR_Y1 + 8  # 172 — 7px halo + 1px padding below bars
 WIDGET_H = FREQ_LABEL_Y + FREQ_LABEL_H  # 186 — includes freq labels
 
 # ── colours ──────────────────────────────────────────────────────────────────
@@ -539,7 +539,7 @@ class GraphicEqPanel(FullscreenPluginPanel[GraphicEqState]):
             self._readout.set_message("Close EQ")
             self._readout.set_badge(None)
         elif sel_w is self._btn_reset:
-            self._readout.set_message("Reset to pedalboard")
+            self._readout.set_message("Reset to pedalboard, hold to flatten")
             self._readout.set_badge(None)
         else:
             self._readout.set_message("")
@@ -560,6 +560,9 @@ class GraphicEqPanel(FullscreenPluginPanel[GraphicEqState]):
         else:
             self._bar_widget.set_selected(None)
         self._update_readout()
+
+    def _on_reset_held(self) -> None:
+        self._set_unlocked(self.plugin, {band.gain_sym: 0.0 for band in self.bands})
 
     # ── band-selectable callbacks ───────────────────────────────────────────
 

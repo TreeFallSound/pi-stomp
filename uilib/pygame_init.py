@@ -29,6 +29,7 @@ Python 3.14 / pygame 2.6.1.
 """
 
 import os
+from functools import lru_cache
 
 _initialized = False
 
@@ -55,6 +56,7 @@ def init():
     pygame.init()
     _freetype.init()
     _apply_css_color_overrides(pygame)
+    _font.cache_clear()
     _initialized = True
 
 
@@ -76,8 +78,17 @@ def freetype():
 
 
 def font(path, size):
-    """Create a pygame._freetype.Font, initializing pygame/freetype if needed."""
-    return freetype().Font(str(path), size)
+    """The shared pygame._freetype.Font for a file and size, initializing pygame/freetype if needed.
+
+    Text caches are keyed on the Font and keep it alive, and each Font holds its file open.
+    """
+    init()
+    return _font(str(path), size)
+
+
+@lru_cache(maxsize=None)
+def _font(path: str, size: float):
+    return freetype().Font(path, size)
 
 
 # Pillow colours

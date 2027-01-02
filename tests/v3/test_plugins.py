@@ -16,6 +16,7 @@ from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
 from common.parameter_editing import ParameterSteps
 from modalapi.plugin import Plugin
 from pistomp.controller import ControlType
+from pistomp.input.event import SwitchEvent, SwitchEventKind
 from pistomp.config.adapt_v1 import adapt
 from pistomp.config.schema_v1 import merge
 from tests.types import SystemFixture
@@ -116,12 +117,9 @@ def test_v3_bind_does_not_reorder_footswitch_plugins(v3_system: SystemFixture, m
 # ---------------------------------------------------------------------------
 
 
-def test_v3_toggle_plugin_bypass_via_footswitch_sends_midi_cc(v3_system: SystemFixture, make_plugin):
-    """Footswitch-bound plugin: toggle_plugin_bypass() sends MIDI CC, not a WebSocket message.
-
-    MOD-UI receives the bypass change via its MIDI input; ws_bridge is not involved.
-    Plugin starts active (toggled=True after bind), so first press sends CC=0 (bypass intent).
-    """
+def test_v3_screen_bypass_of_a_footswitch_plugin_is_an_edit(v3_system: SystemFixture, make_plugin):
+    """mod-ui counts a WebSocket change as an edit and a CC as a performance. The
+    switch follows the screen, so the next stomp undoes it."""
     handler = v3_system.handler
     hw = v3_system.hw
     ws_bridge = v3_system.ws_bridge
@@ -136,11 +134,14 @@ def test_v3_toggle_plugin_bypass_via_footswitch_sends_midi_cc(v3_system: SystemF
 
     handler.toggle_plugin_bypass(plugin)
 
-    hw.midiout.send_message.assert_called_once()
-    sent_cc = hw.midiout.send_message.call_args[0][0]
-    assert sent_cc[1] == fs.midi_CC
-    assert sent_cc[2] == 0  # active→bypass: toggled goes True→False, CC value = 0
-    assert ws_bridge.sent_values_for("fuzz", ":bypass") == []
+    hw.midiout.send_message.assert_not_called()
+    assert ws_bridge.sent_values_for("fuzz", ":bypass") == [1.0]
+    assert fs.toggled is False
+
+    handler.handle(SwitchEvent(controller=fs, kind=SwitchEventKind.PRESS, timestamp=1.0))
+    assert hw.midiout.send_message.call_args[0][0][1:] == [fs.midi_CC, 127]
+    assert not plugin.is_bypassed()
+    assert ws_bridge.sent_values_for("fuzz", ":bypass") == [1.0]
 
 
 def test_v3_toggle_plugin_bypass_no_footswitch_sends_websocket(v3_system: SystemFixture, make_plugin, snapshot):
@@ -240,8 +241,8 @@ def test_v3_nam_plugin_mixed_with_other_types(v3_system: SystemFixture, make_plu
 
 
 def test_v3_toggle_plugin_bypass_via_footswitch(v3_system: SystemFixture, make_plugin, get_urls):
-    """A plugin whose :bypass is on a footswitch: toggle_plugin_bypass() leaves as
-    MIDI CC and waits for the WS echo to update state and display."""
+    """A plugin whose :bypass is on a footswitch: toggle_plugin_bypass()
+    updates the plugin and the switch at once, and a later change from mod-ui wins."""
     handler = v3_system.handler
     hw = v3_system.hw
     ws_bridge = v3_system.ws_bridge
@@ -257,16 +258,16 @@ def test_v3_toggle_plugin_bypass_via_footswitch(v3_system: SystemFixture, make_p
     handler.toggle_plugin_bypass(plugin)
 
     assert not any("pi_stomp_set" in u for u in get_urls(mock_post))
-    assert hw.footswitches[0].toggled is False  # bypass intent, echo not yet received
-    assert plugin.is_bypassed() is True  # optimistically updated via fs.parameter.value
+    assert hw.footswitches[0].toggled is False
+    assert plugin.is_bypassed() is True
 
-    # Simulate mod-host broadcasting the bypass change back.
+    # Another client activates it.
     ws_bridge.inject("param_set /graph/fuzz :bypass 0.0")
     handler.poll_ws_messages()
     assert plugin.is_bypassed() is False
     assert hw.footswitches[0].toggled is True  # echo confirmed: plugin active
 
-    # Reverse: put the plugin into bypassed state via echo, then activate via footswitch.
+    # Reverse: put the plugin into bypassed state via echo, then activate from the screen.
     ws_bridge.inject("param_set /graph/fuzz :bypass 1.0")
     handler.poll_ws_messages()
     assert plugin.is_bypassed() is True
@@ -274,10 +275,9 @@ def test_v3_toggle_plugin_bypass_via_footswitch(v3_system: SystemFixture, make_p
 
     handler.toggle_plugin_bypass(plugin)
 
-    sent_ccs = [c.args[0][2] for c in v3_system.hw.midiout.send_message.call_args_list]
-    assert sent_ccs[-1] == 127  # bypass→active: toggled goes False→True, CC value = 127
-    assert hw.footswitches[0].toggled is True  # activate intent, echo not yet received
-    assert plugin.is_bypassed() is False  # optimistically updated
+    assert ws_bridge.sent_values_for("fuzz", ":bypass") == [1.0, 0.0]
+    assert hw.footswitches[0].toggled is True
+    assert plugin.is_bypassed() is False
 
     ws_bridge.inject("param_set /graph/fuzz :bypass 0.0")
     handler.poll_ws_messages()

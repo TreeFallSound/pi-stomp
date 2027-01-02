@@ -37,7 +37,7 @@ from uilib.footer import FooterButton, build_footer, footer_height
 from uilib.glyphs import RoundedRectGlyph
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.stroke import ChevronGlyph, UpArrowGlyph
-from uilib.glyphs.tint import tint_mask
+from uilib.glyphs.tint import tint_icon
 from uilib.menu import Menu, MenuItem
 from uilib.misc import InputEvent, TextHAlign, get_text_size, truncate_middle
 from uilib.panel import Panel
@@ -171,7 +171,7 @@ class FileList(Widget):
         glyph_x, text_x = ctx.width - _ROW_MARGIN_X - glyph.width, _ROW_MARGIN_X
         if row.is_parent:
             glyph_x, text_x = _ROW_MARGIN_X, _ROW_MARGIN_X + glyph.width + _ICON_GAP
-        ctx.paste(tint_mask(glyph.render(), self._folder_color), (glyph_x, y + (_ROW_H - glyph.height) // 2))
+        ctx.paste(tint_icon(glyph.render(), self._folder_color), (glyph_x, y + (_ROW_H - glyph.height) // 2))
         room = ctx.width - 2 * _ROW_MARGIN_X - glyph.width - _ICON_GAP
         ctx.draw_text(
             (text_x, y + _ROW_MARGIN_Y),

@@ -53,7 +53,14 @@ def _volume_db(code: float) -> float:
     return 20.0 * math.log10(linear)
 
 
+def _volume_code(db: float) -> float:
+    linear = 10.0 ** (db / 20.0)
+    return round(127.0 * (1.0 - math.log(linear / _VOLUME_SCALE, _VOLUME_FLOOR)) - _CODE_OFFSET)
+
+
 class RkrParametricEqPanel(ParametricEqPanel):
+    gain_sym = Symbol("GAIN")
+
     def build_band_specs(self):
         return BAND_SPECS
 
@@ -61,6 +68,12 @@ class RkrParametricEqPanel(ParametricEqPanel):
         if field_name == "gain_db":
             return _band_gain_code(value)
         return value
+
+    def _output_gain_db(self, port_value: float) -> float:
+        return _volume_db(port_value)
+
+    def _output_gain_port_value(self, db: float) -> float:
+        return _volume_code(db)
 
     def snapshot_state(self) -> EqState:
         params = self.plugin.parameters
@@ -79,6 +92,6 @@ class RkrParametricEqPanel(ParametricEqPanel):
             )
         return EqState(
             plugin_enabled=not bool(_val(Symbol("BYPASS"), 0.0)),
-            global_gain_db=_volume_db(_val(Symbol("GAIN"), 0.0)),
+            global_gain_db=self._read_output_gain_db(),
             bands=bands,
         )

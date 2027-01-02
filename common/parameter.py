@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from enum import Enum
-from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING
+from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING, cast
 import common.util as util
 
 if TYPE_CHECKING:
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 TTL_ENUMERATION = "enumeration"
 TTL_INTEGER = "integer"
 TTL_LOGARITHMIC = "logarithmic"
+TTL_SAMPLERATE = "sampleRate"
 TTL_TAPTEMPO = "tapTempo"
 TTL_TOGGLED = "toggled"
 
@@ -109,6 +110,20 @@ def is_hidden_port(plugin_info: PortInfo) -> bool:
     return plugin_info.get("designation", "") in HIDDEN_DESIGNATIONS
 
 
+def resolve_port_info(plugin_info: PortInfo, sample_rate: float) -> PortInfo:
+    """Make LV2 sample-rate-relative bounds absolute; defaults are already absolute."""
+    if TTL_SAMPLERATE not in (plugin_info.get("properties") or []):
+        return plugin_info
+    ranges = plugin_info.get("ranges") or {}
+    resolved = dict(plugin_info)
+    resolved["ranges"] = {
+        **ranges,
+        "minimum": float(ranges.get("minimum", 0.0)) * sample_rate,
+        "maximum": float(ranges.get("maximum", 1.0)) * sample_rate,
+    }
+    return cast(PortInfo, resolved)
+
+
 class Type(Enum):
     DEFAULT = 0  # No explicitly defined type (eg. linear float)
     ENUMERATION = 1
@@ -155,6 +170,7 @@ class Parameter:
         self._committed_observers: list[Callable[[Parameter], None]] = []
         self._value: float = float(value)
         self._confirmed: float = float(value)
+        # mod-ui's "channel:controller" mapping, whether or not a control of ours sends it.
         self.binding: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
         self._apply_description(plugin_info)
@@ -206,6 +222,11 @@ class Parameter:
     @property
     def description(self) -> PortInfo | None:
         return self._description
+
+    @property
+    def described(self) -> bool:
+        """The plugin presents this port differently from its LV2 metadata."""
+        return self._description != self._port
 
     @property
     def unused(self) -> bool:
@@ -312,18 +333,18 @@ class Parameter:
         return self.get_enum_value_list()
 
     def is_ordered_enum(self) -> bool:
-        """An enumeration that reads as a magnitude rather than a categorical
-        pick: its scale points are a contiguous ascending integer ramp (Filter
-        Order 1/2/3, Compressor Mode Light/Mild/Heavy). Only these map cleanly
-        onto an arc ring — and ParameterSteps' even spacing across [min,max]
-        assumes exactly this shape."""
-        if self.type != Type.ENUMERATION or len(self.enum_values) < 2:
+        """Contiguous integer scale points spanning the declared linear dial grid."""
+        count = len(self.enum_values)
+        if self.type != Type.ENUMERATION or count < 2 or self.is_logarithmic:
             return False
-        return all(v["value"] == self.minimum + i for i, v in enumerate(self.enum_values))
+        lo, hi = self.declared_extents
+        return lo.is_integer() and hi == lo + count - 1 and all(
+            point["value"] == lo + i for i, point in enumerate(self.enum_values)
+        )
 
     def shown(self, value: float) -> float:
         """The number a player reads for *value*."""
-        if self._display_range is None:
+        if self._display_range is None or self.declared_maximum == self.declared_minimum:
             return value
         lo, hi = self._display_range.get("minimum", 0.0), self._display_range.get("maximum", 1.0)
         return lo + (hi - lo) * (value - self.declared_minimum) / (self.declared_maximum - self.declared_minimum)
@@ -332,7 +353,7 @@ class Parameter:
         """The numeric text alone. Callers that lay value and unit out
         separately (arc dials) need them unglued."""
         if self.type == Type.INTEGER or self.type == Type.TOGGLED or self.type == Type.ENUMERATION:
-            return "%d" % round(float(value))
+            return "%d" % round(float(self.shown(value)))
         return util.format_float(self.shown(value))
 
     def format(self, value):

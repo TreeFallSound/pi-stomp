@@ -489,6 +489,7 @@ class Widget:
         assert container.surface is not None
         ctx = PaintContext(container.surface, clip, frame=frame)
         self.do_draw(ctx, frame)
+        container._finalize_cache(clip)
         self._painted = True
         self._dirty = False
         container.propagate_dirty(clip)
@@ -512,7 +513,7 @@ class Widget:
         """Draw self and children. frame is self's rect in ctx.image coords."""
         if ctx.clip.intersection(frame).is_empty():
             return
-        with ctx.painting(frame) as pctx:
+        with ctx.painting(frame, self.bkgnd_color) as pctx:
             assert pctx.frame is not None
             self._draw_erase(pctx)
             self._draw(pctx)
@@ -558,6 +559,7 @@ class Widget:
                 fill=None,
                 border=RectBorder(top=sel_color, right=sel_color, bottom=sel_color, left=sel_color),
                 border_width=self.sel_width,
+                ground=self.bkgnd_color,
             )
             ctx.paste(glyph.render(), (0, 0))
 
