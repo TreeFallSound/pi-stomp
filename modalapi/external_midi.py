@@ -57,6 +57,7 @@ class ExternalMidiManager:
         self.enabled: bool = False
         self.send_delay_ms: int = 10
         self._open_failures: dict[str, float] = {}
+        self._available: list[str] = []
 
     def set_config(self, cfg: ExternalMidiConfig) -> None:
         """Replace the configuration. Messages of the previous pedalboard go away."""
@@ -73,6 +74,17 @@ class ExternalMidiManager:
         except Exception as e:
             logging.error(f"Failed to enumerate MIDI ports: {e}")
             return []
+
+    def poll(self) -> None:
+        """Reopen ports after a device comes or goes: sending to one that was replugged succeeds, but goes nowhere."""
+        if not self.enabled:
+            return
+        available = self._get_available_ports()
+        if available != self._available:
+            self._available = available
+            for port_name in list(self.midi_ports):
+                self._invalidate_port(port_name)
+            self._open_failures.clear()
 
     def _find_port_index(self, device_name: str) -> int | None:
         """Return the index of the first port whose ALSA client name matches device_name (case-insensitive)."""

@@ -295,3 +295,24 @@ class TestClose:
         for o in outs:
             o.close_port.assert_called_once()
         assert mgr.midi_ports == {}
+
+
+def test_a_replugged_device_is_reopened(fake_ports):
+    available, _ = fake_ports
+    mgr = ExternalMidiManager()
+    mgr.set_config({"enabled": True})
+    available[:] = ["C4:C4 MIDI 1 20:0"]
+    mgr.poll()
+    assert mgr.send_raw("C4", [0xB0, 1, 1]) is True
+    before = _port(mgr, "C4")
+    mgr.poll()
+    assert _port(mgr, "C4") is before
+
+    available[:] = []
+    mgr.poll()
+    assert mgr.send_raw("C4", [0xB0, 1, 1]) is False
+
+    available[:] = ["C4:C4 MIDI 1 20:0"]
+    mgr.poll()
+    assert mgr.send_raw("C4", [0xB0, 1, 2]) is True
+    _port(mgr, "C4").send_message.assert_called_once_with([0xB0, 1, 2])

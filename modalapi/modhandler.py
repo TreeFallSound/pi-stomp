@@ -653,6 +653,9 @@ class Modhandler(Handler):
         if self._input_meter is not None:
             self.hardware.show_input_peaks(self._input_meter.read(), time.monotonic())
 
+    def poll_external_midi(self):
+        self.external_midi.poll()
+
     def poll_wifi(self):
         self.wifi_manager.poll()
         if self._lcd is not None and self.lcd.wifi_menu is not None:
