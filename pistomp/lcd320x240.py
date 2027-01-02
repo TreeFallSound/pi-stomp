@@ -563,7 +563,7 @@ class Lcd:
     #
     def draw_title(self):
         self.draw_pedalboard(self.current.pedalboard.title)
-        self.draw_preset(self.current.presets[self.current.preset_index])
+        self.draw_preset(self.current.presets.get(self.current.preset_index, ""))
         self.draw_info_message("")  # clear loading msg
         self.main_panel.refresh()
 
