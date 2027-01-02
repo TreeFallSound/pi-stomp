@@ -45,7 +45,7 @@ def encoder_key(controller: "EncoderController") -> str:
 
 
 def encoder_longpress_key(controller: "EncoderController") -> str:
-    """Handler key for an encoder's LONGPRESS row. A volume encoder has no CC."""
+    """"channel:CC", or "enc:<id>" for an encoder without a CC."""
     return encoder_key(controller) if controller.midi_CC is not None else f"enc:{controller.id}"
 
 

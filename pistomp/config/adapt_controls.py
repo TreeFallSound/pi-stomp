@@ -15,9 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Lay the `controls` section of a file over a config, one gesture at a time,
-so a layer cannot disturb what it does not name."""
-
 from __future__ import annotations
 
 import logging
@@ -76,12 +73,10 @@ def _optional(value: _T | UnsetType) -> _T | None:
     return None if value is UNSET else value
 
 
-# A stock unit's exp1, by major hardware version: ADC channel and CC.
-_EXP1_WIRING = {2: (7, 77), 3: (5, 75)}
+_EXP1_WIRING = {2: (7, 77), 3: (5, 75)}  # hardware version: (ADC channel, CC)
 
 
 def _added_exp1(config: PedalboardConfig) -> tuple[AnalogBinding, ...]:
-    """The pedal that default_config.yml leaves out, unless something else has its input."""
     wiring = _EXP1_WIRING.get(int(config.version))
     if wiring is None or any(a.id == PEDAL_IDS["exp1"] or a.adc_input == wiring[0] for a in config.analog_controls):
         return ()
@@ -102,9 +97,8 @@ def _added_exp1(config: PedalboardConfig) -> tuple[AnalogBinding, ...]:
 
 
 def _sending(binding: _B, action: str | SendCc | SnapshotOrCc, channel: int) -> _B:
-    """`binding` sending what `action` asks for. Anything but a CC sends none, or
-    a plugin that learned the old one would answer as well."""
     if isinstance(action, str) or action.cc is UNSET:
+        # A plugin that learned the old CC would answer as well.
         return replace(binding, midi_CC=None, midi_channel=channel, midi_port=None)
     if action.channel is not UNSET:
         channel = action.channel - 1
@@ -122,7 +116,7 @@ def _pressing(binding: FootswitchBinding, press: str | SnapshotOrCc, channel: in
 
 def _held(hold: str | SnapshotOrCc, channel: int) -> str | LongpressAction | None:
     if isinstance(hold, str):
-        return _CALLBACKS.get(hold)  # "none" has none
+        return _CALLBACKS.get(hold)
     if hold.snapshot is not UNSET:
         return LongpressPreset(SnapshotName(hold.snapshot))
     if hold.cc is UNSET:
@@ -148,8 +142,7 @@ def _footswitches(config: PedalboardConfig, controls: Controls) -> list[Footswit
                 )
         found.append(binding)
 
-    # The footswitch that turns tap tempo on is the one to tap. Turned on from a
-    # knob or a chord, tapping stays where the layer below has it.
+    # You tap the footswitch that turns tap tempo on.
     tappers = [b.id for b in found if b.longpress == (_CALLBACKS["tap_tempo"],)]
     if tappers:
         found = [replace(b, tap_tempo=_TAP_TEMPO if b.id in tappers else None) for b in found]
@@ -198,7 +191,7 @@ def _pedal(binding: AnalogBinding, gestures: PedalGestures, channel: int) -> Ana
 
 
 def apply(config: PedalboardConfig, controls: Controls) -> PedalboardConfig:
-    """Lay one file over `config`."""
+    """`config` with each gesture that `controls` names replaced."""
     channel = config.midi_channel
     knobs = {KNOB_IDS[name]: (name, gestures) for name, gestures in controls.knobs.items()}
     pedals = {PEDAL_IDS[name]: gestures for name, gestures in controls.pedals.items()}

@@ -15,13 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The `controls` section of device.yml and pedalboard.yml.
-
-An entry that this release does not know is skipped with a warning, and the
-layer below shows through. The unit is one gesture: an action with a setting
-that we do not know is skipped whole, because half of it could do harm.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -120,7 +113,7 @@ class PedalGestures(Struct, frozen=True, forbid_unknown_fields=True):
 
 @dataclass(frozen=True)
 class Controls:
-    """What one file sets."""
+    """Keyed by the names in the file: "A", "A+B", "tweak1", "exp1"."""
 
     switches: dict[str, SwitchGestures] = field(default_factory=dict)
     chords: dict[str, ChordGestures] = field(default_factory=dict)
@@ -140,7 +133,6 @@ _KINDS: dict[str, type[Gestures]] = {
 
 
 def _refusal(scope: Scope, key: str, value: object) -> str | None:
-    """Why a valid setting does not belong in this file."""
     if scope == "device" and isinstance(value, SnapshotOrCc) and value.snapshot is not UNSET:
         return "only a pedalboard can name a snapshot"
     if scope == "pedalboard" and key == "enabled":
@@ -149,7 +141,6 @@ def _refusal(scope: Scope, key: str, value: object) -> str | None:
 
 
 def _entry(body: Any, kind: type[Gestures], scope: Scope, where: str) -> Gestures | None:
-    """One control, with the keys that this release understands."""
     if body is None:
         return None
     if not isinstance(body, dict):
@@ -175,7 +166,7 @@ def _entry(body: Any, kind: type[Gestures], scope: Scope, where: str) -> Gesture
 
 
 def parse_controls(raw: Any, scope: Scope, source: str | Path) -> Controls:
-    """Read the section, one entry at a time."""
+    """Skips, with a warning, each gesture that it cannot read. Never raises."""
     controls = Controls()
     if raw is None:
         return controls
@@ -200,8 +191,7 @@ def parse_controls(raw: Any, scope: Scope, source: str | Path) -> Controls:
 
 
 def json_schema(scope: Scope) -> dict[str, Any]:
-    """The JSON Schema of the file, for editors. Stricter than the reader, so
-    that an editor marks a typo."""
+    """For editors. Rejects what parse_controls only skips."""
     refs, defs = msgspec.json.schema_components(list(_KINDS.values()), ref_template="#/$defs/{name}")
     defs["SendCc"]["dependentRequired"] = {"to": ["channel"]}
     settings = defs["SnapshotOrCc"]

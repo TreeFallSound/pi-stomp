@@ -108,8 +108,7 @@ class Footswitch(controller.StatefulController):
 
     @property
     def longpress_key(self) -> str:
-        """Keyed by slot, not CC: two footswitches may send the same CC and
-        still have a longpress each."""
+        """"fs:<id>". Two footswitches may send the same CC."""
         return f"fs:{self.id}"
 
     @override

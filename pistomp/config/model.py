@@ -15,13 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The control configuration that the application reads.
-
-Every field holds a value. The file format, the merge of the layers and the
-built-in defaults are not visible here. An adapter module builds these types
-from one schema version, so a new file format changes the adapter only.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -92,8 +85,6 @@ LongpressSpec: TypeAlias = tuple[str, ...] | LongpressAction
 
 @dataclass(frozen=True)
 class ChordBinding:
-    """Footswitches that share one action when held together."""
-
     switches: tuple[int, ...]  # ids, ascending
     action: str | LongpressAction
 

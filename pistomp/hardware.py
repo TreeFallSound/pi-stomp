@@ -135,13 +135,12 @@ class Hardware(ABC):
                     logging.warning(f"Failed to sync analog control {control.midi_CC}: {e}")
 
     def longpress(self, fs: Footswitch.Footswitch) -> LongpressSpec | None:
-        """What this footswitch does when held alone."""
         binding = self.__binding(self.config.footswitch, self.base_config.footswitch, fs.id)
         return binding.longpress if binding is not None else None
 
     @property
     def chords(self) -> dict[ChordBinding, list[Footswitch.Footswitch]]:
-        """The chords whose footswitches all exist, with their footswitches."""
+        """Leaves out a chord with a footswitch that does not exist."""
         by_id = {fs.id: fs for fs in self.footswitches}
         return {
             chord: [by_id[i] for i in chord.switches]

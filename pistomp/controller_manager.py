@@ -273,9 +273,6 @@ class ControllerManager:
             current.analog_controllers[key] = entry
 
     def _bind_encoder_longpress(self, pedalboard_layer: ContextLayer) -> None:
-        """Encoders with a configured longpress callback get a LONGPRESS row keyed
-        by encoder_longpress_key: "channel:CC", the same key the ROTATE rows use,
-        or the slot of an encoder without a CC."""
         for enc in self._hw.encoders:
             if not isinstance(enc, EncoderController):
                 continue
@@ -291,9 +288,7 @@ class ControllerManager:
             )
 
     def _bind_footswitch_longpress(self, pedalboard_layer: ContextLayer) -> None:
-        """A LONGPRESS row for each footswitch held alone and for each chord.
-        FootswitchChords decides which key a longpress resolves against. The
-        relay row comes first, so it wins over a configured longpress."""
+        """One LONGPRESS row per footswitch and per chord. A relay wins over a longpress."""
 
         def add(key: str, effects: tuple[Effect, ...]) -> None:
             pedalboard_layer.add(

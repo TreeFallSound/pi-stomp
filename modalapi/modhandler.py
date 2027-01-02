@@ -147,8 +147,7 @@ USB_POLL_S = 0.5
 
 
 class LongpressCcKey(namedtuple("LongpressCcKey", ["channel", "cc", "port"])):
-    """(channel, cc, port) identity for a raw-CC longpress row; tracks what value to
-    send next. mod-ui's echo reconciles the learned plugin."""
+    """Identity of a raw-CC longpress, for its on/off state."""
 
 
 class Modhandler(Handler):
@@ -499,9 +498,6 @@ class Modhandler(Handler):
         return False
 
     def _handle_footswitch(self, fs: Footswitch, kind: SwitchEventKind, timestamp: float) -> bool:
-        """Table-resolved footswitch dispatch. Physical hold state decides which
-        row a longpress resolves: a chord's, its own, or none (see
-        pistomp/input/README.md)."""
         if kind == SwitchEventKind.LONGPRESS:
             key = self.chord_helper.observe(fs)
             if key is None:
@@ -590,8 +586,7 @@ class Modhandler(Handler):
         return decl.consume
 
     def _emit_raw_cc(self, channel: int, cc: int, value: int, port: str | None) -> None:
-        """Send a CC with no owning controller, bypassing _emit_midi's
-        controller.midi_CC guard. Falls back to virtual, as _emit_midi does."""
+        """Send to `port`, or to the virtual port if that is None or unavailable."""
         message = [channel | CONTROL_CHANGE, cc, int(value)]
         if port is not None and self.external_midi.send_raw(port, message):
             return

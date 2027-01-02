@@ -24,7 +24,7 @@ import pistomp.switchstate as switchstate
 
 
 def chord_key(switches: Iterable[int]) -> str:
-    """The identity a chord's LONGPRESS row is keyed by."""
+    """"fs:0+1" for footswitches 0 and 1."""
     return "fs:" + "+".join(str(i) for i in sorted(switches))
 
 
@@ -59,38 +59,24 @@ class _Chord:
 
 
 class FootswitchChords:
-    """Decides which LONGPRESS row a matured footswitch longpress fires: a
-    chord's, its own, or none.
-
-    The handler owns one instance, rebuilt on each pedalboard change.
-    Resolution is synchronous — a longpress fires the moment the switch matures,
-    never after a wait. It can be, because the chord question is answered by
-    physical hold state rather than by the partners' own longpresses: when the
-    first member of a chord reaches its hold threshold, every other member is
-    already held, so the chord is decided right there and the partners' later
-    longpresses are redundant. `PRESSED` (held, hasn't matured yet) is what marks
-    a genuine simultaneous stomp; a member sitting in `LONGPRESSED` is a foot
-    parked on a switch that already spent its own longpress, and forms no chord.
-    """
+    """Picks the LONGPRESS row for a matured longpress: a chord's, the footswitch's
+    own, or none. Answers at once, from which switches are down."""
 
     def __init__(self):
         self._chords: list[_Chord] = []
 
     def rebuild(self, chords: dict[str, list[LongpressMember]]) -> None:
-        """Replace the chords, by key, for a new pedalboard."""
+        """`chords` maps a chord_key to its members."""
         self._chords = [_Chord(key, members) for key, members in chords.items()]
 
     def poll(self):
-        """Release reconciliation. Call once per poll cycle. No timing — a
-        spent chord re-arms only once every one of its members is up, which is
-        what stops it from firing twice off one gesture."""
+        """Call once per poll cycle. Re-arms a fired chord when all its members are up."""
         for chord in self._chords:
             if chord.spent and not chord.any_held:
                 chord.spent = False
 
     def observe(self, fs: LongpressMember) -> str | None:
-        """The key of the row to fire for a matured longpress, or None for a
-        remaining member of a chord that already fired."""
+        """The key to fire, or None for the rest of a chord that already fired."""
         mine = [c for c in self._chords if any(m is fs for m in c.members)]
 
         satisfied = [c for c in mine if not c.spent and c.satisfied_by(fs)]

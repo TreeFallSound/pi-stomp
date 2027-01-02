@@ -15,11 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Config loading. `resolve` layers the files; docs/architecture.md has the rules.
-
-Import the model types from `pistomp.config.model`.
-"""
-
 import logging
 from dataclasses import replace
 from pathlib import Path
@@ -55,12 +50,10 @@ __all__ = [
     "resolve",
 ]
 
-# Every section that the new files can hold.
 _SECTIONS = ("controls",)
 
 
 def _read(path: Path) -> dict[Any, Any]:
-    """The sections of a device.yml or pedalboard.yml. Empty when it is missing or broken."""
     try:
         raw = msgspec.yaml.decode(path.read_bytes())
     except FileNotFoundError:
@@ -80,7 +73,6 @@ def _read(path: Path) -> dict[Any, Any]:
 
 
 def _gear(config: PedalboardConfig) -> set[str]:
-    """The external MIDI devices that the controls send to."""
     holds = (
         *(b.longpress for b in config.footswitches),
         *(b.longpress for b in config.encoders),
@@ -96,8 +88,8 @@ def _gear(config: PedalboardConfig) -> set[str]:
 def resolve(
     default: ConfigDocument, bundle: str | Path | None = None, directory: str | Path = data_dir
 ) -> PedalboardConfig:
-    """The configuration in effect for one pedalboard bundle: each file laid over
-    the ones before it, the device's before the board's and old before new."""
+    """The config for `bundle`, or for the device alone. `directory` holds device.yml.
+    A missing or broken file counts as empty."""
     base = adapt(merge(default))
 
     path = Path(directory) / DEVICE_FILE
@@ -112,6 +104,6 @@ def resolve(
         config = adapt_controls.apply(config, parse_controls(_read(path).get("controls"), "pedalboard", path))
 
     if not config.external_midi.get("enabled", False) and _gear(config) - _gear(old):
-        # Choosing gear in a new file is enough to send to it, but the old messages stay off.
+        # Enabling the gear must not also start the old on-load messages.
         config = replace(config, external_midi={**config.external_midi, "enabled": True, "messages": {}})
     return config

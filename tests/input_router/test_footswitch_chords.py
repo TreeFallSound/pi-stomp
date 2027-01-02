@@ -1,5 +1,3 @@
-"""FootswitchChords: which LONGPRESS row a matured footswitch longpress fires."""
-
 from types import SimpleNamespace
 
 import pytest

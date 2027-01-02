@@ -15,12 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Turn a version 1 document into the types that the application reads.
-
-The built-in defaults live here, because a later file format can default
-differently. UNSET does not cross this boundary.
-"""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -89,12 +83,8 @@ def _longpress(value: v1.Longpress | None | UnsetType) -> LongpressSpec | None:
 def _hold(
     chords: tuple[ChordBinding, ...], layer: dict[int, v1.Longpress | None]
 ) -> tuple[tuple[ChordBinding, ...], dict[int, LongpressSpec | None]]:
-    """Read one layer's longpresses over the chords below it.
-
-    In this format a chord is a name that several footswitches list. Each layer
-    is grouped alone: a board that changes one footswitch must neither break the
-    chord it is in nor form one with a footswitch the board never mentions.
-    """
+    """The chords after this layer, and the longpress of each footswitch in it."""
+    # A layer is grouped alone, or a board could break or form a chord it never mentions.
     specs = {control_id: _longpress(value) for control_id, value in layer.items()}
     groups: dict[str, set[int]] = {}
     for control_id, spec in specs.items():
@@ -193,12 +183,11 @@ def _external_midi(section: v1.ExternalMidiSection) -> ExternalMidiConfig:
     )
 
 
-def _wire_channel(file_channel: int) -> int:
-    """hardware.midi.channel shipped as 1-based; adapt it to the 0-based wire value."""
+def _wire_channel(file_channel: int) -> int:  # the file counts from 1
     return file_channel - 1 if file_channel > 0 else 0
 
 
-# v3 files from before chords existed say nothing about them, and nothing updates those files.
+# For default_config.yml files older than chords; nothing updates those.
 _V3_CHORDS = (
     ChordBinding(switches=(0, 1), action="previous_pedalboard"),
     ChordBinding(switches=(2, 3), action="next_pedalboard"),
@@ -235,7 +224,7 @@ def adapt(document: v1.MergedDocument) -> PedalboardConfig:
 
 
 def on_channel(config: PedalboardConfig, channel: int) -> PedalboardConfig:
-    """`config` with the global MIDI channel, and the controls that follow it, moved."""
+    """`config` on another MIDI channel. Controls with a channel of their own keep it."""
 
     def moved(binding: _B) -> _B:
         if binding.midi_port is None and binding.midi_channel == config.midi_channel:
@@ -251,7 +240,7 @@ def on_channel(config: PedalboardConfig, channel: int) -> PedalboardConfig:
     )
 
 
-# The keys that decide together what a press or a turn does. Setting one sets them all.
+# Keys that one gesture needs together. A board that sets one sets them all.
 _SENDS = {"midi_CC", "midi_channel", "midi_port"}
 _PRESS = _SENDS | {"preset"}
 _TURN = _SENDS | {"type"}
@@ -259,7 +248,6 @@ _MODEL_FIELD = {"bypass": "uses_relay"}
 
 
 def _overlaid(binding: _B, entry: Struct, old: _B | None, gesture: set[str]) -> _B:
-    """`binding` with the keys that `entry` sets, as `old` has them."""
     if old is None:
         return binding
     keys = {k for k, v in asdict(entry).items() if v is not UNSET}
@@ -271,8 +259,8 @@ def _overlaid(binding: _B, entry: Struct, old: _B | None, gesture: set[str]) -> 
 
 
 def overlay(config: PedalboardConfig, document: v1.ConfigDocument, old: PedalboardConfig) -> PedalboardConfig:
-    """Lay a board's config.yml over `config`, which a device.yml may have changed.
-    `old` is the same board read from the old files alone."""
+    """`config` with what the board's config.yml sets. `old` is that board from the old
+    files alone."""
     config = replace(
         on_channel(config, old.midi_channel), external_midi=old.external_midi, blend_snapshots=old.blend_snapshots
     )
@@ -293,8 +281,7 @@ def overlay(config: PedalboardConfig, document: v1.ConfigDocument, old: Pedalboa
         ),
         chords=chords,
         encoders=tuple(
-            _overlaid(b, knobs[b.id], old.encoder(b.id), _TURN) if b.id in knobs else b
-            for b in config.encoders
+            _overlaid(b, knobs[b.id], old.encoder(b.id), _TURN) if b.id in knobs else b for b in config.encoders
         ),
         analog_controls=tuple(
             _overlaid(b, analog[b.id], old.analog_control(b.id), _SENDS) if b.id in analog else b

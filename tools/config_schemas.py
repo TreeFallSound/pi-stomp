@@ -16,10 +16,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-# Writes schemas/*.json, which editors use to check and complete the config files.
-#
-#     uv run python -m tools.config_schemas
-
 import json
 from pathlib import Path
 

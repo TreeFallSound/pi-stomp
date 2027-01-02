@@ -54,7 +54,7 @@ def _label(action: str | LongpressAction) -> str:
 
 
 def _rows(config: PedalboardConfig, id_to_letter: dict[int, str]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-    """(letters, label) rows for footswitches held alone, and for chords."""
+    """(letters, label) rows: footswitches held alone, then chords."""
     singles = [
         (id_to_letter[b.id], _label(action))
         for b in config.footswitches

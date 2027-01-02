@@ -32,8 +32,6 @@ def _template(name: str):
 
 @pytest.fixture
 def load(tmp_path):
-    """Resolve a template with the given files present."""
-
     def _load(template: str = V3, **files: str) -> PedalboardConfig:
         for name, text in files.items():
             (tmp_path / f"{name}.yml").write_text(text)
@@ -114,7 +112,6 @@ def test_old_board_file_and_chords(load, board, chords, hold):
 
 
 def _without_chords(*switches: dict) -> ConfigDocument:
-    """A v3 default_config.yml; the 3.1.0 template listed one plain hold for each footswitch."""
     return parse({"hardware": {"version": 3.0, "footswitches": [{"id": i, **s} for i, s in enumerate(switches)]}}, "")
 
 

@@ -15,16 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Version 1 of the config file format.
-
-These types mirror the YAML shape. A field holds UNSET when the file does not
-contain the key. Two documents merge on the keys that they contain, so an
-absent key keeps the lower layer and an explicit null clears the value.
-
-Nothing here knows what the application does with a value. pistomp.config.adapt_v1
-turns a merged document into the pistomp.config.model types.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -287,7 +277,6 @@ def _merged_entries(
 
 
 def longpress_layer(section: HardwareSection | UnsetType, known: Container[int]) -> dict[int, Longpress | None]:
-    """The longpresses that one layer sets, by footswitch id."""
     entries = section.footswitches if section is not UNSET else UNSET
     return {
         control_id: entry.longpress
