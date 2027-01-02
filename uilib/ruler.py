@@ -79,9 +79,9 @@ def _number(value: float, signed: bool) -> str:
 
 
 def _end_number(value: float, signed: bool, step: float | None) -> str:
-    """An end need not be a round value, so show one decimal, or more if the marks are closer than that."""
+    """An end need not be a round value, but too many decimals would crowd out the marks."""
     thousands = 3 if abs(value) >= 1000 else 0
-    places = 1
+    places = 1 if thousands else 2
     if step is not None:
         places = max(places, -math.floor(math.log10(step) + 1e-9) + thousands)
     if 0.0 < abs(value) < 10.0:

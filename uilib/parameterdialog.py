@@ -22,6 +22,7 @@ from functools import lru_cache
 import time
 
 import pygame
+import pygame._freetype
 from typing_extensions import override
 
 from common.contexts import (
@@ -52,6 +53,7 @@ from uilib.panel import RoundedPanel
 from uilib.radius import Radius
 from uilib.ruler import LABEL_COLOR, Ruler
 from uilib.text import Button, TextWidget
+from uilib.text_raster import text_extent
 from uilib.bar_graph import GRAPH_H, GRAPH_W, LIT, BarGraph
 from uilib.widget import Widget
 
@@ -60,6 +62,7 @@ _RADIUS = 10
 _WIDTH = 288
 _TEXT_PAD = 12
 _TEXT_W = _WIDTH - 2 * _TEXT_PAD
+_INK_INSET = 1  # from the text's box to the ink of its outer letters, on both sides
 _PAD = (_WIDTH - GRAPH_W) // 2  # sides of the graph, to match the text's gap from the top border
 _HEADER_Y = 13
 _GRAPH_Y = 40
@@ -73,7 +76,7 @@ _CLOSE_H = 26
 _CLOSE_RADIUS = 4
 _CLOSE_X = (_WIDTH - _CLOSE_W) // 2
 _CLOSE_Y = _CLOSE_FRAME_H - _CLOSE_H // 2 - 1  # centred on the bottom border
-_TITLE_LIFT = 9  # the name row stands in for a title bar, which Dialog centres its body without
+_TITLE_LIFT = 7  # the name row stands in for a title bar, which Dialog centres its body without
 
 _WHITE: ColorRGB = (255, 255, 255)
 _TINT_LIGHTNESS = 0.2136  # of the background's top edge, in every plugin's colour
@@ -90,6 +93,16 @@ def _paint_tint(ctx: PaintContext, tint: tuple[float, float, float] | None, x: i
     """Paint what of the dialog's background is behind a widget at ``x``, ``y`` in it."""
     if tint is not None:
         ctx.paste(render_fade(_WIDTH, _FRAME_H, tint), (-x, -y))
+
+
+def _left_aligned(text: str, font: pygame._freetype.Font) -> int:
+    return round(_INK_INSET - text_extent(text, font).left)
+
+
+def _right_aligned(text: str, font: pygame._freetype.Font) -> int:
+    # Every digit counts as a 0, or a number would shake as it changes.
+    last = text_extent("0" if text[-1].isdigit() else text[-1], font)
+    return round(_TEXT_W - _INK_INSET - text_extent(text, font).advance + last.advance - last.right)
 
 
 @lru_cache(maxsize=2)
@@ -154,7 +167,7 @@ class _Header(Widget):
             self._repaint()
             return
         assert self.box is not None
-        width = max(old_w, new_w)
+        width = max(old_w, new_w) + 2 * _INK_INSET
         self.refresh(Box.xywh(_TEXT_W - width, 0, width, get_line_height(self._font)).offset(self.box))
 
     @override
@@ -187,9 +200,8 @@ class _Header(Widget):
 
     def _draw(self, ctx: PaintContext) -> None:
         for i, line in enumerate(self._lines()):
-            ctx.draw_text((0, i * self._LINE_PITCH), line, fill=_WHITE, font=self._font)
-        value_x = _TEXT_W - get_text_size(self.value, self._font)[0]
-        ctx.draw_text((value_x, 0), self.value, fill=LIT, font=self._font)
+            ctx.draw_text((_left_aligned(line, self._font), i * self._LINE_PITCH), line, fill=_WHITE, font=self._font)
+        ctx.draw_text((_right_aligned(self.value, self._font), 0), self.value, fill=LIT, font=self._font)
 
     def _draw_badge(self, ctx: PaintContext) -> None:
         if self._badge is not None:
@@ -251,7 +263,7 @@ class Parameterdialog(RoundedPanel):
             font = Config().get_font("small")
             text = truncate_middle(source_name, font, _SUBTITLE_W)
             self.source_label = _Source(
-                box=Box.xywh(_TEXT_PAD, _SUBTITLE_Y, get_text_size(text, font)[0], get_line_height(font)),
+                box=Box.xywh(_TEXT_PAD + _left_aligned(text, font), _SUBTITLE_Y, get_text_size(text, font)[0], get_line_height(font)),
                 text=text,
                 font=font,
                 fgnd_color=LABEL_COLOR,

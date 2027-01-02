@@ -33,10 +33,10 @@ SELECT_COLOR: ColorRGB = (255, 255, 0)
 BUTTON_ON_COLOR: ColorRGB = (173, 62, 0)
 
 # ── Plugin category colors ─────────────────────────────────────────────
-# One map for each surface. The accent map drives dialog borders and tinting,
-# where no category should look much brighter than another; the tile map
-# drives on-screen plugin tiles (brighter for the 320x240 LCD); the LED map
-# drives the strip.
+# One map for each surface. The accent map drives dialog borders, tinting and
+# the labels of controls, so none may be too dark for a thin line or small text.
+# The tile map drives on-screen plugin tiles (brighter for the 320x240 LCD), and
+# the LED map drives the strip.
 
 ACCENT_DEFAULT_COLOR: ColorRGB = (80, 80, 80)
 
@@ -48,24 +48,21 @@ ACCENT_CATEGORY_COLORS: dict[str, ColorRGB] = {
     "Dynamics": (200, 80, 0),
     "Filter": (170, 140, 0),
     "Generator": (130, 72, 200),
-    "Midiutility": (149, 149, 149),
+    "Midiutility": (200, 200, 200),
     "Modulator": (63, 82, 255),
-    "NAM": (187, 144, 0),
+    "NAM": (224, 179, 0),
     "Reverb": (20, 140, 180),
     "Simulator": (160, 86, 38),
     "Spacial": (128, 128, 128),
     "Spectral": (230, 0, 0),
-    "Utility": (149, 149, 149),
+    "Utility": (200, 200, 200),
 }
 
 # Where the LED strip needs a purer or stronger color than the LCD's accent.
 LED_CATEGORY_COLORS: dict[str, ColorRGB] = ACCENT_CATEGORY_COLORS | {
     "Generator": (75, 0, 130),
-    "Midiutility": (200, 200, 200),
     "Modulator": (50, 50, 255),
-    "NAM": (224, 179, 0),
     "Simulator": (139, 69, 19),
-    "Utility": (200, 200, 200),
 }
 
 TILE_DEFAULT_COLOR: ColorRGB = (192, 192, 192)  # "Silver"

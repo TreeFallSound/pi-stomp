@@ -45,6 +45,6 @@ def test_fade_ends_in_black():
 
 
 @pytest.mark.parametrize("accent", [*ACCENT_CATEGORY_COLORS.values(), ACCENT_UNKNOWN_COLOR])
-def test_every_plugin_colour_looks_about_as_bright(accent):
-    assert 0.55 <= lightness(accent) <= 0.71
+def test_every_plugin_colour_is_bright_enough_and_tints_alike(accent):
+    assert lightness(accent) >= 0.55
     assert lightness(_tint(accent)) == pytest.approx(0.2136, abs=1e-3)
