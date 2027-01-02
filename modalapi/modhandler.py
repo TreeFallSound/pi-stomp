@@ -1100,17 +1100,20 @@ class Modhandler(Handler):
 
     def _apply_controls(self) -> None:
         """Take a change to device.yml or pedalboard.yml without loading the board again."""
-        blend = self.active_blend_mode
-        if blend is not None:
-            blend.deactivate()
-        self.hardware.reinit(self._resolve_config(self.current.pedalboard.bundle))
+        if self.active_blend_mode is not None:
+            self.active_blend_mode.deactivate()
+            self.active_blend_mode = None
+            self._rebuild_blend_layer()
+        self._configure_hardware(self.current.pedalboard.bundle)
         self.bind_current_pedalboard()
-        if blend is not None:
-            blend.activate()
+        # The pedal that a blend follows may have come or gone.
+        self._handle_blend_mode_snapshot_change(self.current.preset_index)
         self.lcd.draw_main_panel()
 
-    def _resolve_config(self, bundle: str) -> PedalboardConfig:
-        return config.resolve(self.hardware.default_cfg, bundle, Path(self.data_dir) / "config")
+    def _configure_hardware(self, bundle: str) -> PedalboardConfig:
+        layers = config.layers(self.hardware.default_cfg, bundle, Path(self.data_dir) / "config")
+        self.hardware.reinit(layers.resolved, layers.device)
+        return layers.resolved
 
     def poll_modui_changes(self):
         """Poll for changes from MOD-UI: websockets and file watching"""
@@ -1304,8 +1307,7 @@ class Modhandler(Handler):
                         self._apply_patch(plugin, msg)
             self._pending_dump_patch.clear()
 
-        pedalboard_config = self._resolve_config(pedalboard.bundle)
-        self.hardware.reinit(pedalboard_config)
+        pedalboard_config = self._configure_hardware(pedalboard.bundle)
 
         # Initialize the data and draw on LCD
         self.bind_current_pedalboard()

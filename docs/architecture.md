@@ -119,7 +119,7 @@ The new files hold one section per subject, and only what the player changed. `c
 | v3 | 60, 61, 62, 63 | 70, 71, 72 (Tweak3 is the volume unless set) | 75 |
 | v2 | 61, 62, 63 | 70, 71 | 77 |
 
-**`exp1` is fitted when `device.yml` gives it a CC**, as in `exp1: {move: {cc: 75}}`, and not when it says `move: none`. A pedalboard can't add it, because an empty v3 input floats and sends noise. Restart pi-Stomp after adding it.
+**`exp1` is fitted when `device.yml` gives it a CC**, as in `exp1: {move: {cc: 75}}`, and not when it says `move: none`. A pedalboard can't add it, because an empty v3 input floats and sends noise. `Hardware.reinit` adds or removes the control, so no restart is needed. After editing the file by hand, load a pedalboard.
 
 **`device` is the ALSA client name** from `aconnect -l`, as `midi_port` was. Case doesn't matter; the rest must match.
 
