@@ -32,6 +32,8 @@ _TYPE_APPLICATION = 1 << 20
 _ANNOUNCE = (0, 1)
 _EVENT_SIZE, _EVENT_ADDRESS = 28, 16
 
+_UNWATCHED = "ALSA is not available: MIDI replugs will not be watched"
+
 
 def listen() -> SimpleQueue[tuple[bool, str]]:
     """A queue that gets (gone, "client:port") for each MIDI port that appears or goes.
@@ -40,10 +42,11 @@ def listen() -> SimpleQueue[tuple[bool, str]]:
     try:
         alsa = ctypes.CDLL("libasound.so.2")
     except OSError:
+        logging.warning(_UNWATCHED)
         return events
     seq = ctypes.c_void_p()
     if alsa.snd_seq_open(ctypes.byref(seq), b"default", _OPEN_INPUT, 0) < 0:
-        logging.warning("No ALSA sequencer: a replugged MIDI device needs a restart")
+        logging.warning(_UNWATCHED)
         return events
     port = alsa.snd_seq_create_simple_port(seq, b"announce", _CAP_WRITE | _CAP_SUBS_WRITE, _TYPE_APPLICATION)
     alsa.snd_seq_connect_from(seq, port, *_ANNOUNCE)
