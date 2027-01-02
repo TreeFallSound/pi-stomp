@@ -144,3 +144,17 @@ def test_physical_encoder_bound_param_rides_cc(v3_system, make_plugin):
 
     assert hw.midiout.send_message.call_args[0][0][1] == enc.midi_CC
     assert v3_system.ws_bridge.sent_values_for("Amp", param.symbol) == []
+
+
+@pytest.mark.parametrize("enabled,to_mod", [(True, 0), (False, 1)])
+def test_unplugged_gear_gets_nothing(v3_system, monkeypatch, enabled, to_mod):
+    """With external MIDI off, the control still belongs to MOD."""
+    handler, hw = v3_system.handler, v3_system.hw
+    monkeypatch.setattr(handler.external_midi, "_get_available_ports", lambda: [])
+    handler.external_midi.set_config({"enabled": enabled})
+    hw.external_routing[hw.encoders[1]] = RoutingInfo.external("My MIDI Device")
+    hw.midiout.send_message.reset_mock()
+
+    handler._emit_midi(hw.encoders[1], 64)
+
+    assert hw.midiout.send_message.call_count == to_mod

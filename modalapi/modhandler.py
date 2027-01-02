@@ -593,15 +593,15 @@ class Modhandler(Handler):
         self.hardware.midiout.send_message([channel | CONTROL_CHANGE, cc, int(value)])
 
     def _emit_midi(self, controller, midi_value: int) -> None:
-        """Send a CC. Tries the external port if routed; falls back to virtual."""
+        """Send the controller's CC to its external port, or to MOD if it has none."""
         if controller.midi_CC is None:
             return
         cc = [controller.midi_channel | CONTROL_CHANGE, controller.midi_CC, int(midi_value)]
         port_name = self.hardware.external_port_name(controller)
-        if port_name is not None and self.external_midi is not None:
-            if self.external_midi.send_raw(port_name, cc):
-                return
-        self.hardware.midiout.send_message(cc)
+        if port_name is not None and self.external_midi.enabled:
+            self.external_midi.send_raw(port_name, cc)
+        else:
+            self.hardware.midiout.send_message(cc)
 
     def add_lcd(self, lcd):
         self._lcd = lcd
