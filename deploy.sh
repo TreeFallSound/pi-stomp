@@ -47,6 +47,18 @@ if [ "${NATIVE}" = install ]; then
     NATIVE=build
 fi
 
+# Exact versions from uv.lock. Pins the device already has need no network.
+REQS="$(uv export -q --locked --no-dev --extra hardware --no-emit-project --no-hashes --no-annotate)"
+echo "==> Checking Python dependencies"
+# --no-deps: the list is complete, and resolving would pull RPi.GPIO in over rpi-lgpio.
+# --only-binary: the device can't build source packages.
+if ! ssh "${TARGET}" "/opt/pistomp/venvs/pi-stomp/bin/python -m pip install -q --disable-pip-version-check \
+    --no-deps --only-binary=:all: -r /dev/stdin" <<<"${REQS}"; then
+    echo "ERROR: could not install Python dependencies. Is the device online?"
+    echo "You can install a .deb of this tree instead. Nothing was deployed."
+    exit 1
+fi
+
 rsync -az --delete \
     --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='.pytest_cache' --exclude='.ruff_cache' --exclude='.coverage' \
