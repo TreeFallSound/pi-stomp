@@ -425,4 +425,4 @@ def test_reconnect_discards_queued_messages(monkeypatch):
     asyncio.run(worker._async_worker())
 
     assert worker.command_queue.empty()
-    assert ws.sent == []
+    assert ws.sent == ["client_hello pistomp"]

@@ -74,6 +74,11 @@ class ExternalMidiManager:
             logging.error(f"Failed to enumerate MIDI ports: {e}")
             return []
 
+    def device_names(self) -> list[str]:
+        """The names `midi_port` takes. Slow: call it off the UI thread."""
+        names = {_client_name_of(port) for port in self._get_available_ports() if port is not None}
+        return sorted(name for name in names if name != "Midi Through")
+
     def _find_port_index(self, device_name: str) -> int | None:
         """Return the index of the first port whose ALSA client name matches device_name (case-insensitive)."""
         available = self._get_available_ports()

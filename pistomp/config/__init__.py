@@ -16,7 +16,7 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 import logging
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +25,7 @@ import msgspec
 from pistomp.config import adapt_controls, adapt_v1
 from pistomp.config.adapt_v1 import adapt
 from pistomp.config.model import LongpressMidiCC, PedalboardConfig
-from pistomp.config.schema_controls import DEVICE_FILE, PEDALBOARD_FILE, parse_controls
+from pistomp.config.schema_controls import DEVICE_FILE, PEDALBOARD_FILE, Controls, parse_controls
 from pistomp.config.schema_v1 import (
     ConfigDocument,
     ConfigError,
@@ -42,8 +42,11 @@ from pistomp.config.schema_v1 import (
 __all__ = [
     "ConfigDocument",
     "ConfigError",
+    "Layers",
+    "board_controls",
     "hardware_version",
     "json_schema",
+    "layers",
     "load_cfg_from_file",
     "load_default_cfg",
     "parse",
@@ -85,27 +88,48 @@ def _gear(config: PedalboardConfig) -> set[str]:
     return {port for port in ports if port is not None}
 
 
-def resolve(
-    default: ConfigDocument, bundle: str | Path | None = None, directory: str | Path = data_dir
-) -> PedalboardConfig:
-    """The config for `bundle`, or for the device alone. `directory` holds device.yml.
-    A missing or broken file counts as empty."""
-    base = adapt(merge(default))
+def board_controls(bundle: str | Path) -> Controls:
+    path = Path(bundle) / PEDALBOARD_FILE
+    return parse_controls(_read(path).get("controls"), "pedalboard", path)
+
+
+@dataclass(frozen=True)
+class Layers:
+    """The config after each file, lowest first. Without a board, the last two equal `device`."""
+
+    standard: PedalboardConfig  # default_config.yml
+    device: PedalboardConfig  # + device.yml
+    board: PedalboardConfig  # + the board's config.yml
+    resolved: PedalboardConfig  # + the board's pedalboard.yml
+    device_controls: Controls
+    board_controls: Controls
+
+
+def layers(default: ConfigDocument, bundle: str | Path | None = None, directory: str | Path = data_dir) -> Layers:
+    """`directory` holds device.yml. A missing or broken file counts as empty."""
+    standard = adapt(merge(default))
 
     path = Path(directory) / DEVICE_FILE
-    config = adapt_controls.apply(base, parse_controls(_read(path).get("controls"), "device", path), "device")
-    old = base
+    device_controls = parse_controls(_read(path).get("controls"), "device", path)
+    device = board = resolved = adapt_controls.apply(standard, device_controls, "device")
+    controls = Controls()
+    old = standard
     if bundle is not None:
         document = read_bundle_config(bundle)
         if document is not None:
             old = adapt(merge(default, document))
-            config = adapt_v1.overlay(config, document, old)
-        path = Path(bundle) / PEDALBOARD_FILE
-        config = adapt_controls.apply(
-            config, parse_controls(_read(path).get("controls"), "pedalboard", path), "pedalboard"
-        )
+            board = adapt_v1.overlay(device, document, old)
+        controls = board_controls(bundle)
+        resolved = adapt_controls.apply(board, controls, "pedalboard")
 
-    if not config.external_midi.get("enabled", False) and _gear(config) - _gear(old):
+    if not resolved.external_midi.get("enabled", False) and _gear(resolved) - _gear(old):
         # Enabling the gear must not also start the old on-load messages.
-        config = replace(config, external_midi={**config.external_midi, "enabled": True, "messages": {}})
-    return config
+        resolved = replace(resolved, external_midi={**resolved.external_midi, "enabled": True, "messages": {}})
+    return Layers(standard, device, board, resolved, device_controls, controls)
+
+
+def resolve(
+    default: ConfigDocument, bundle: str | Path | None = None, directory: str | Path = data_dir
+) -> PedalboardConfig:
+    """The config for `bundle`, or for the device alone."""
+    return layers(default, bundle, directory).resolved

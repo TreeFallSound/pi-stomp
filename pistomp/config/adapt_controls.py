@@ -52,7 +52,7 @@ _B = TypeVar("_B", FootswitchBinding, EncoderBinding, AnalogBinding)
 KNOB_IDS = {"tweak1": 1, "tweak2": 2, "tweak3": 3}
 PEDAL_IDS = {"exp1": 0}
 
-_CALLBACKS = {
+CALLBACKS = {
     "previous_snapshot": "previous_snapshot",
     "next_snapshot": "next_snapshot",
     "previous_pedalboard": "previous_pedalboard",
@@ -63,10 +63,10 @@ _CALLBACKS = {
     "bypass": "toggle_bypass",
 }
 _TAP_TEMPO = "set_mod_tap_tempo"
-_STEPS = {"previous_snapshot": PresetStep.DOWN, "next_snapshot": PresetStep.UP}
+STEPS = {"previous_snapshot": PresetStep.DOWN, "next_snapshot": PresetStep.UP}
 
 
-def _switch_ids(name: str) -> tuple[int, ...]:
+def switch_ids(name: str) -> tuple[int, ...]:
     return tuple(SWITCHES.index(letter) for letter in name.split("+"))
 
 
@@ -74,11 +74,11 @@ def _optional(value: _T | UnsetType) -> _T | None:
     return None if value is UNSET else value
 
 
-_EXP1_ADC = {2: 7, 3: 5}  # by hardware version
+EXP1_ADC = {2: 7, 3: 5}  # by hardware version
 
 
 def _added_exp1(config: PedalboardConfig) -> tuple[AnalogBinding, ...]:
-    adc_input = _EXP1_ADC.get(int(config.version))
+    adc_input = EXP1_ADC.get(int(config.version))
     if adc_input is None or any(a.id == PEDAL_IDS["exp1"] or a.adc_input == adc_input for a in config.analog_controls):
         return ()
     return (
@@ -108,7 +108,7 @@ def _sending(binding: _B, action: str | SendCc | SnapshotOrCc, channel: int) -> 
 def _pressing(binding: FootswitchBinding, press: str | SnapshotOrCc, channel: int) -> FootswitchBinding:
     preset = None
     if isinstance(press, str):
-        preset = _STEPS.get(press)
+        preset = STEPS.get(press)
     elif press.snapshot is not UNSET:
         preset = SnapshotName(press.snapshot)
     return replace(_sending(binding, press, channel), preset=preset)
@@ -116,7 +116,7 @@ def _pressing(binding: FootswitchBinding, press: str | SnapshotOrCc, channel: in
 
 def _held(hold: str | SnapshotOrCc, channel: int) -> str | LongpressAction | None:
     if isinstance(hold, str):
-        return _CALLBACKS.get(hold)
+        return CALLBACKS.get(hold)
     if hold.snapshot is not UNSET:
         return LongpressPreset(SnapshotName(hold.snapshot))
     if hold.cc is UNSET:
@@ -143,7 +143,7 @@ def _footswitches(config: PedalboardConfig, controls: Controls) -> list[Footswit
         found.append(binding)
 
     # You tap the footswitch that turns tap tempo on.
-    tappers = [b.id for b in found if b.longpress == (_CALLBACKS["tap_tempo"],)]
+    tappers = [b.id for b in found if b.longpress == (CALLBACKS["tap_tempo"],)]
     if tappers:
         found = [replace(b, tap_tempo=_TAP_TEMPO if b.id in tappers else None) for b in found]
     return found
@@ -154,7 +154,7 @@ def _chords(config: PedalboardConfig, controls: Controls) -> tuple[ChordBinding,
     for name, gestures in controls.chords.items():
         if gestures.hold is UNSET:
             continue
-        switches = _switch_ids(name)
+        switches = switch_ids(name)
         action = _held(gestures.hold, config.midi_channel)
         if action is None:
             chords.pop(switches, None)
