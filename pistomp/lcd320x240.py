@@ -19,7 +19,6 @@ import functools
 import logging
 import os
 import time
-import socket
 from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, Optional
 from common.fonts import font_path
@@ -41,6 +40,7 @@ from common.color import accent_color_for, TILE_DEFAULT_COLOR
 import pistomp.switchstate as switchstate
 from pistomp.encoder_controller import EncoderController
 from pistomp.footswitch import Footswitch
+from pistomp.lcd_capture import LcdCapture
 import pygame
 
 from uilib import (
@@ -160,8 +160,6 @@ def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
 
 
 class Lcd:
-    CAPTURE_SOCKET_PATH = "/tmp/pistomp-lcd.sock"
-
     def __init__(
         self,
         cwd,
@@ -178,9 +176,6 @@ class Lcd:
         self.handler: "Modhandler" = handler
         self.flip = flip
         self.spi_speed_hz = spi_speed_hz
-
-        self._capture_socket = None
-        self._capture_check_tick = 0
 
         # UI poll cadence scales with SPI speed: slower clock → more ticks per frame push.
         self.poll_divisor = 8 if spi_speed_hz <= 24_000_000 else 2
@@ -253,6 +248,7 @@ class Lcd:
 
         # panels
         self.pstack = PanelStack(display, image_format="RGB", use_dimming=True)
+        self._capture = LcdCapture(self.pstack)
         self.main_panel = Panel(
             box=Box.xywh(0, 0, self.display_width, self.display_height), persist_on_board_change=True
         )
@@ -349,7 +345,7 @@ class Lcd:
             if panel.opaque:
                 break
         self._poll_backup_menu()
-        self._poll_capture_socket()
+        self._capture.poll()
 
         # Update control progress bars (analog controls and encoders)
         if self.pstack.current == self.main_panel:
@@ -402,53 +398,6 @@ class Lcd:
                     progress = midi_value / 127.0
                     if icon.progress != progress:
                         icon.set_progress(progress)
-
-    def _poll_capture_socket(self):
-        self._capture_check_tick += 1
-        if self._capture_socket is None:
-            # Check for socket existence every ~2 seconds (assuming 10-20ms poll rate)
-            if self._capture_check_tick % 100 == 0:
-                if os.path.exists(self.CAPTURE_SOCKET_PATH):
-                    try:
-                        self._capture_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                        self._capture_socket.connect(self.CAPTURE_SOCKET_PATH)
-                        # Increase buffer size to handle multiple 300KB frames (4MB = ~13 frames)
-                        self._capture_socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 * 1024 * 1024)
-                        self._capture_socket.setblocking(True)
-                        self.pstack.set_capture_callback(self._send_capture_frame)
-                        logging.info("LCD capture connected")
-                        # Force a full refresh so the recorder gets a frame immediately
-                        self.pstack.refresh()
-                    except Exception:
-                        if self._capture_socket:
-                            self._capture_socket.close()
-                        self._capture_socket = None
-        elif self._capture_check_tick % 500 == 0:
-            # Periodically check if the socket is still valid
-            try:
-                self._capture_socket.send(b"", socket.MSG_DONTWAIT)
-            except (socket.error, BrokenPipeError):
-                self._disconnect_capture()
-
-    def _send_capture_frame(self, image):
-        if self._capture_socket:
-            try:
-                self._capture_socket.sendall(image.get_buffer().raw)
-            except (socket.error, BrokenPipeError, BlockingIOError):
-                # BlockingIOError means the recorder can't keep up - we disconnect
-                # to avoid slowing down pi-stomp
-                logging.warning("LCD capture disconnected or buffer full")
-                self._disconnect_capture()
-
-    def _disconnect_capture(self):
-        if self._capture_socket:
-            try:
-                self._capture_socket.close()
-            except Exception:
-                pass
-        self._capture_socket = None
-        self.pstack.set_capture_callback(None)
-        logging.info("LCD capture disabled")
 
     #
     # Toolbar
