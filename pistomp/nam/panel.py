@@ -55,12 +55,13 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from common.color import BUTTON_ON_COLOR
 from uilib.box import Box
 from uilib.config import Config
 from uilib.arc_dial import ArcDialWidget, DialVariant
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.label import Label
-from uilib.misc import TextHAlign, get_text_bbox, get_text_size
+from uilib.misc import TextHAlign, centred_x, get_text_size
 from uilib.paint import PaintContext
 from uilib.progress_bar import ProgressBarWidget, fmt_time
 from uilib.pygame_init import font as _make_font
@@ -87,7 +88,7 @@ from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent
 from pistomp.nam import routing
 from pistomp.nam.engine import CaptureState, NamCaptureEngine
 from pistomp.nam.wavio import wav_duration
-from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H
+from uilib.footer import FOOTER_GAP as _BTN_GAP, FOOTER_H as _BTN_H, footer_box
 
 _W = 320
 _H = 240
@@ -115,9 +116,6 @@ _BADGE_TWEAK3 = BadgeGlyph("3")
 
 # Chrome row — shared between views
 _BTN_Y = _H - _BTN_H - _BTN_GAP  # 210
-_BTN_W = (_W - 4 * _BTN_GAP) // 3  # 104
-_BTN_X_CLOSE = _BTN_GAP
-_BTN_X_ACTION = _BTN_GAP * 3 + _BTN_W * 2
 
 # Capture view
 _CAP_HDR_H = 22
@@ -153,22 +151,11 @@ _KNOB_ARC_BG = (38, 30, 14)  # dim warm dark — empty arc track
 _KNOB_LABEL_FG = (115, 115, 125)
 _KNOB_VALUE_FG = (175, 175, 195)
 
-# Mute button active state
-_BTN_MUTE_ACTIVE_COLOR: tuple[int, int, int] = (140, 50, 0)
-
 # Misc
 _DIM = (75, 75, 82)
 _ERR_FG = (225, 85, 85)
 _HEADER_FG = (130, 130, 140)
 _HEADER_NAME_FG = (100, 100, 110)
-
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
-
-
-def _centred_x(text: str, font, width: int) -> int:
-    bb = get_text_bbox(text, font)
-    return (width - (bb[2] - bb[0])) // 2 - bb[0]
 
 
 # ── Custom widgets ────────────────────────────────────────────────────────────
@@ -400,7 +387,7 @@ class NamCapturePanel(Panel):
         self._knob_vol.set_badge(_BADGE_TWEAK3)
 
         self._btn_setup_close = Button(
-            box=Box.xywh(_BTN_X_CLOSE, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 0, 3),
             text="Close",
             font=font,
             outline_radius=4,
@@ -408,7 +395,7 @@ class NamCapturePanel(Panel):
             action=lambda *_: on_dismiss(),
         )
         self._btn_start = Button(
-            box=Box.xywh(_BTN_X_ACTION, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 2, 3),
             text=f"Start ({fmt_time(self._duration)})",
             font=font,
             outline_radius=4,
@@ -470,7 +457,7 @@ class NamCapturePanel(Panel):
         self._error_lbl = Label(0, _ERR_Y + 2, font, parent=self)
 
         self._btn_capture_close = Button(
-            box=Box.xywh(_BTN_X_CLOSE, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 0, 3),
             text="Close",
             font=font,
             outline_radius=4,
@@ -478,7 +465,7 @@ class NamCapturePanel(Panel):
             action=lambda *_: on_dismiss(),
         )
         self._btn_capture_right = Button(
-            box=Box.xywh(_BTN_X_ACTION, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 2, 3),
             text="Abort",
             font=font,
             outline_radius=4,
@@ -486,7 +473,7 @@ class NamCapturePanel(Panel):
             action=lambda *_: self._on_abort(),
         )
         self._btn_mute = Button(
-            box=Box.xywh(_BTN_X_CLOSE, _BTN_Y, _BTN_W, _BTN_H),
+            box=footer_box(_W, _BTN_Y, 0, 3),
             text="Mute",
             font=font,
             outline_radius=4,
@@ -756,7 +743,7 @@ class NamCapturePanel(Panel):
             routing.disconnect_monitor()
         else:
             routing.connect_monitor()
-        self._btn_mute.set_background(_BTN_MUTE_ACTIVE_COLOR if self._muted else (0, 0, 0))
+        self._btn_mute.set_background(BUTTON_ON_COLOR if self._muted else (0, 0, 0))
         self._btn_mute.refresh()
 
     def _unmute(self) -> None:
@@ -812,7 +799,7 @@ class NamCapturePanel(Panel):
         if state == CaptureState.FAILED:
             err = self._engine.error or "Capture failed"
             font = Config().get_font("default")
-            self._error_lbl.set_text(err, _ERR_FG, x=_centred_x(err, font, _W))
+            self._error_lbl.set_text(err, _ERR_FG, x=centred_x(err, font, _W))
             self._error_lbl.show(refresh=False)
             if "clip" in err.lower() or "amp" in err.lower():
                 self._meter_in.set_clip(True)

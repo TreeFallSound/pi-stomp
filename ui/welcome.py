@@ -28,7 +28,7 @@ from uilib.misc import get_text_size, TextHAlign
 from uilib.panel import Panel
 from uilib.text import Button, TextWidget
 import common.token as Token
-from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
+from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H, footer_box
 
 _W, _H = 320, 240
 _BTN_Y = _H - BTN_H - BTN_GAP
@@ -75,7 +75,6 @@ class WelcomePanel(Panel):
         btn_font = cfg.get_font("default")
         _, btn_text_h = get_text_size("Start", btn_font)
         btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
-        btn_w = (320 - 4 * BTN_GAP) // 3
 
         # Left box: TFS logo, pi-Stomp logo, version
         imagedir = os.path.join(handler.homedir, "images")
@@ -110,7 +109,7 @@ class WelcomePanel(Panel):
 
         # Bottom row: Start | Restore | Setup...
         self._btn_start = Button(
-            box=Box.xywh(BTN_GAP, _BTN_Y, btn_w, BTN_H),
+            box=footer_box(_W, _BTN_Y, 0, 3),
             text="Start",
             font=btn_font,
             v_margin=btn_v_margin,
@@ -119,7 +118,7 @@ class WelcomePanel(Panel):
             action=lambda *_: self._on_start(),
         )
         self._btn_restore = Button(
-            box=Box.xywh(BTN_GAP * 2 + btn_w, _BTN_Y, btn_w, BTN_H),
+            box=footer_box(_W, _BTN_Y, 1, 3),
             text="Restore",
             font=btn_font,
             h_margin=self.sel_width,  # keeps the text still when the button stops being selectable
@@ -129,7 +128,7 @@ class WelcomePanel(Panel):
             action=lambda *_: self._on_restore(),
         )
         self._btn_setup = Button(
-            box=Box.xywh(BTN_GAP * 3 + btn_w * 2, _BTN_Y, btn_w, BTN_H),
+            box=footer_box(_W, _BTN_Y, 2, 3),
             text="Setup\n...",
             font=btn_font,
             v_margin=btn_v_margin,

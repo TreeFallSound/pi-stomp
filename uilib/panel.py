@@ -28,9 +28,10 @@ from uilib.glyphs import render_rounded_mask, render_rounded_outline
 from uilib.radius import Radius
 from uilib.widget import Widget
 from uilib.misc import InputEvent, trace
-from uilib.paint import PaintContext, _pg_rect
+from uilib.paint import PaintContext, _pg_rect, as_color
 
 from pistomp.controller import ControlType
+from common.color import ColorRGB
 from common.contexts import BindingDecl
 from pistomp.input.event import ControllerEvent, EncoderEvent, SwitchEvent, SwitchEventKind
 from pistomp.input.sink import InputSink
@@ -350,29 +351,26 @@ class RoundedPanel(Panel):
     moves through the tall content surface on scroll)."""
 
     def __init__(self, radius: int = 10, **kwargs):
-        # Set radius *before* super().__init__() — ContainerWidget.__init__
-        # calls _setup() which calls _build_shape_mask(); the mask builder
-        # reads self.radius. The shape mask itself is populated by _setup().
+        # ContainerWidget.__init__ can paint, and painting reads the radius.
         self.radius = radius
-        self._shape_mask: Optional[pygame.Surface] = None
         kwargs["image_format"] = "RGBA"
         super(RoundedPanel, self).__init__(**kwargs)
 
-    def _build_shape_mask(self) -> pygame.Surface:
-        """Build the per-corner viewport-sized alpha mask for this panel's outline shape."""
-        return render_rounded_mask(int(self.box.width), int(self.box.height), Radius.uniform(self.radius))
+    def _shape_mask(self) -> pygame.Surface:
+        """The viewport-sized mask that rounds this panel's corners."""
+        return render_rounded_mask(
+            int(self.box.width), int(self.box.height), Radius.uniform(self.radius), self._edge_color()
+        )
 
-    def _setup(self):
-        super()._setup()
-        # _setup may have just (re)allocated the backing surface; rebuild the
-        # mask so it matches the current box.
-        if self.surface is not None:
-            self._shape_mask = self._build_shape_mask()
+    def _edge_color(self) -> ColorRGB:
+        edge = as_color(self.bkgnd_color if self.outline == 0 else self.outline_color or self.fgnd_color)
+        return (edge.r, edge.g, edge.b)
 
-    def _finalize_cache(self) -> None:
-        if self.virtual or self._shape_mask is None or self.surface is None:
+    def _finalize_cache(self, repainted: Box) -> None:
+        if self.virtual or self.surface is None:
             return
-        self.surface.blit(self._shape_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        area = _pg_rect(repainted.intersection(self.box.norm()))
+        self.surface.blit(self._shape_mask(), area.topleft, area=area, special_flags=pygame.BLEND_RGBA_MULT)
 
     def _blit_into(self, target_surface: pygame.Surface, local_clip: Box, dst_topleft: Tuple[int, int]) -> None:
         if not self.virtual:
@@ -381,21 +379,23 @@ class RoundedPanel(Panel):
         # Virtual: mask follows the viewport, so we composite per-blit off a
         # viewport-local view of the tall cache. local_clip may extend past
         # the surface (viewport-clamped); clip rect intersected with view.
-        assert self._shape_mask is not None
         view = self._viewport_view()
         view_rect = view.get_rect()
         clip_rect = _pg_rect(local_clip).clip(view_rect)
         if clip_rect.width <= 0 or clip_rect.height <= 0:
             return
         tmp = view.subsurface(clip_rect).copy()
-        tmp.blit(self._shape_mask, (0, 0), area=clip_rect, special_flags=pygame.BLEND_RGBA_MULT)
+        tmp.blit(self._shape_mask(), (0, 0), area=clip_rect, special_flags=pygame.BLEND_RGBA_MULT)
         target_surface.blit(tmp, (int(dst_topleft[0]), int(dst_topleft[1])))
 
     def _draw_outline(self, ctx):
         if self.outline != 0:
             color = self.outline_color if self.outline_color is not None else self.fgnd_color
-            surf = render_rounded_outline(ctx.width, ctx.height, Radius.uniform(self.radius), color, self.outline)
-            ctx.paste(surf, (0, 0))
+            # A pixel oversize, so only the shape mask softens the outer edge.
+            surf = render_rounded_outline(
+                ctx.width + 2, ctx.height + 2, Radius.uniform(self.radius + 1), color, self.outline + 1
+            )
+            ctx.paste(surf, (-1, -1))
 
 
 class LcdBase(ABC):

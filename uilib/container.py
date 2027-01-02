@@ -23,7 +23,7 @@ import pygame
 from uilib.box import Box
 from uilib.misc import trace
 from uilib.widget import Widget
-from uilib.paint import PaintContext, _pg_rect
+from uilib.paint import PaintContext, _pg_rect, opaque_rgb
 
 
 class ContainerWidget(Widget):
@@ -142,7 +142,7 @@ class ContainerWidget(Widget):
         if self.virtual:
             viewport = self._viewport()
             local_frame = self._content_bounds()
-            ctx = PaintContext(self.surface, local_frame, frame=local_frame)
+            ctx = PaintContext(self.surface, local_frame, frame=local_frame, ground=opaque_rgb(self.bkgnd_color))
             self._draw_erase(ctx)
             self._draw(ctx)
             for c in self.children:
@@ -157,14 +157,14 @@ class ContainerWidget(Widget):
             self._draw_outline(ctx)
             self._draw_selection(ctx)
             self._draw_badge(ctx)
-            self._finalize_cache()
+            self._finalize_cache(local_frame)
             self._dirty_region = None
             if self.visible and self.parent is not None:
                 self.propagate_dirty(viewport)
         else:
             local_clip = self.box.norm()
             local_frame = self.box.norm()
-            ctx = PaintContext(self.surface, local_clip, frame=local_frame)
+            ctx = PaintContext(self.surface, local_clip, frame=local_frame, ground=opaque_rgb(self.bkgnd_color))
             self._draw_erase(ctx)
             self._draw(ctx)
             for c in self.children:
@@ -174,7 +174,7 @@ class ContainerWidget(Widget):
             self._draw_outline(ctx)
             self._draw_selection(ctx)
             self._draw_badge(ctx)
-            self._finalize_cache()
+            self._finalize_cache(local_clip)
             self._dirty_region = None
             if self.visible and self.parent is not None:
                 self.propagate_dirty(local_clip)
@@ -189,10 +189,11 @@ class ContainerWidget(Widget):
         self._invalidate_cache(box)
         self.propagate_dirty(box)
 
-    def _finalize_cache(self) -> None:
-        """Hook called after the backing surface is rebuilt. Subclasses can
-        apply composite effects (e.g. corner masking) so steady-state blits
-        out of this container are plain. Default: no-op."""
+    def _finalize_cache(self, repainted: Box) -> None:
+        """Hook called after part of the backing surface is repainted. Subclasses
+        can apply composite effects (e.g. corner masking) so steady-state blits
+        out of this container are plain. Pixels outside ``repainted`` already
+        carry the effect. Default: no-op."""
         pass
 
     def do_draw(self, ctx: PaintContext, frame: Box):
@@ -212,7 +213,7 @@ class ContainerWidget(Widget):
             if not self.virtual and self._dirty_region is not None:
                 dirty = self._dirty_region
                 base_ctx = PaintContext(self.surface, dirty)
-                with base_ctx.painting(local_frame) as full_ctx:
+                with base_ctx.painting(local_frame, self.bkgnd_color) as full_ctx:
                     self._draw_erase(full_ctx)
                     self._draw(full_ctx)
                     for c in self.children:
@@ -224,7 +225,7 @@ class ContainerWidget(Widget):
                     self._draw_outline(full_ctx)
                     self._draw_selection(full_ctx)
                     self._draw_badge(full_ctx)
-                self._finalize_cache()
+                self._finalize_cache(dirty)
                 self._dirty_region = None
 
             dst_topleft = (pframe.x0 + local_clip.x0, pframe.y0 + local_clip.y0)

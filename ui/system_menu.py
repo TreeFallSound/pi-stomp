@@ -30,9 +30,9 @@ from uilib.box import Box
 from uilib.config import Config
 from uilib.dialog import Dialog
 from uilib.footer import RULE_SPACE, FooterButton, build_footer, button_top
-from uilib.glyphs.tint import tint_mask
+from uilib.glyphs.tint import tint_icon
 from uilib.image import load_surface
-from uilib.misc import get_line_height, get_text_size
+from uilib.misc import centred_x, get_line_height
 from uilib.text import Button
 
 TileKey = Literal["tuner", "banks", "backup", "boards", "audio", "capture", "recovery", "about"]
@@ -111,7 +111,7 @@ class TintedIcon:
         return _mask(self.path).get_height()
 
     def render(self) -> pygame.Surface:
-        return tint_mask(_mask(self.path), self.color)
+        return tint_icon(_mask(self.path), self.color)
 
 
 class Tile(Button):
@@ -129,11 +129,11 @@ class Tile(Button):
     def _draw(self, ctx):
         s = self.spec
         font = Config().get_font("small")
-        tw, _ = get_text_size(s.label, font)
         top = (ctx.height - (ICON + ICON_GAP + get_line_height(font))) // 2
         icon = TintedIcon(icon_path(self._imagedir, s.icon), DIM if s.dim else s.color)
         ctx.paste(icon.render(), ((ctx.width - ICON) // 2, top))
-        ctx.draw_text(((ctx.width - tw) // 2, top + ICON + ICON_GAP), s.label, fill=DIM if s.dim else WHITE, font=font)
+        label_pos = (centred_x(s.label, font, ctx.width), top + ICON + ICON_GAP)
+        ctx.draw_text(label_pos, s.label, fill=DIM if s.dim else WHITE, font=font)
 
 
 def _tile_action(on_tile: Callable[[TileKey], None], key: TileKey) -> Callable[..., None]:

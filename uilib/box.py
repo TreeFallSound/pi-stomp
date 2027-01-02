@@ -178,6 +178,11 @@ class Box:
         return (other.box[0] >= self.box[0] and other.box[1] >= self.box[1] and
                 other.box[2] <= self.box[2] and other.box[3] <= self.box[3])
 
+    def column(self, index: int, count: int, span: int = 1) -> "Box":
+        """The part of this box under ``span`` of ``count`` equal columns, starting at ``index``."""
+        left, right = (self.x0 + round(self.width * edge / count) for edge in (index, index + span))
+        return Box(left, self.y0, right, self.y1)
+
     def is_empty(self):
         return self.box[0] >= self.box[2] or self.box[1] >= self.box[3]
 

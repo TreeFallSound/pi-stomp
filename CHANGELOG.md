@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 
 ### Changed
+- Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
+- Text is smoother and its letters are evenly spaced. Dials, handles and rounded corners are smoother too.
+- The numbers and letters in control badges are bolder and better centred.
+- Plugin names sit in the middle of their tiles. Many were 1 pixel too far right.
 - Messages and prompts share one compact dialog.
 - About lists each fact on its own row and has room for the long versions of unstable builds.
 - A Back, Save or Discard prompt now appears when you choose another pedalboard from the menu with unsaved edits. For another snapshot, it appears only if you changed a parameter or bypass in the current one. There is no prompt when you use a footswitch.
@@ -42,6 +46,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
+- A dialog's corners no longer turn jagged as you use it.
 - Filter Order dials show the correct order even when a MIDI mapping narrows the knob's range.
 - LV2 controls whose bounds are relative to the audio sample rate, such as BLOP Sawtooth and Square frequency, now show and edit their actual range.
 - Dialogs and menus no longer show a stray pixel outside their top corners.
