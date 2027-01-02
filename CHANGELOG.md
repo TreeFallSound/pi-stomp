@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
-- A control set to send MIDI to another device no longer changes a plugin while that device is unplugged.
+- Controls with a `midi_port` send nothing while that device is unplugged. Their MIDI used to go to MOD instead.
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
 - A dialog's corners no longer turn jagged as you use it.
 - A pedalboard that makes the volume knob an ordinary MIDI knob now works after switching from one where it sets the volume.
