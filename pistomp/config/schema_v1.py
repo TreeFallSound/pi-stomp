@@ -57,7 +57,7 @@ FootswitchMidiPort = Annotated[
     Meta(
         description=(
             "Send MIDI to this external port instead of the virtual MIDI Through port; "
-            "falls back to virtual if the device is unavailable (must match a port in external_midi)"
+            "nothing is sent while the device is unplugged (must match a port in external_midi)"
         )
     ),
 ]
@@ -77,7 +77,7 @@ AnalogMidiPort = Annotated[
     Meta(
         description=(
             "Send MIDI to this external port instead of the virtual MIDI Through port; "
-            "falls back to virtual if the device is unavailable (must match a port in external_midi)"
+            "nothing is sent while the device is unplugged (must match a port in external_midi)"
         )
     ),
 ]
@@ -97,7 +97,7 @@ EncoderMidiPort = Annotated[
     Meta(
         description=(
             "Send MIDI to this external port instead of the virtual MIDI Through port; "
-            "falls back to virtual if the device is unavailable (must be the device name)"
+            "nothing is sent while the device is unplugged (must be the device name)"
         )
     ),
 ]

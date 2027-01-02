@@ -170,7 +170,7 @@ class ExternalMidiManager:
                 break  # Stop sending remaining messages to this broken port
 
     def send_raw(self, port_name: str, message: MidiMessage) -> bool:
-        """Send one raw message; True on success, False if the port is unavailable (caller falls back)."""
+        """Send one raw message; True on success, False if the port is unavailable."""
         if not self.enabled:
             return False
 
