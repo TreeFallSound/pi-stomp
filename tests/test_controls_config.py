@@ -235,15 +235,15 @@ def _pedals(config: PedalboardConfig) -> list[tuple[int | None, int | None, bool
     return [(a.adc_input, a.midi_CC, a.autosync) for a in config.analog_controls if a.id == 0 and not a.disable]
 
 
-@pytest.mark.parametrize("template,pedal", [(V3, (5, 75, True)), (V2, (7, 77, True)), (V2_NO_PEDAL, (7, 77, True))])
+@pytest.mark.parametrize("template,pedal", [(V3, (5, 75, True)), (V2, (7, 75, True)), (V2_NO_PEDAL, (7, 75, True))])
 def test_expression_pedal_is_added_or_removed_for_the_device(load, template, pedal):
-    assert _pedals(load(template, device="controls: {exp1: {enabled: true}}")) == [pedal]
-    assert _pedals(load(template, device="controls: {exp1: {enabled: false}}")) == []
+    assert _pedals(load(template, device="controls: {exp1: {move: {cc: 75}}}")) == [pedal]
+    assert _pedals(load(template, device="controls: {exp1: {move: none}}")) == []
 
 
 def test_naming_a_pedal_that_is_not_fitted_does_not_add_it(load):
     """An open input floats."""
-    assert _pedals(load(pedalboard="controls: {exp1: {sweep: {cc: 5}}}")) == []
+    assert _pedals(load(pedalboard="controls: {exp1: {move: {cc: 5}}}")) == []
 
 
 # --- actions
@@ -255,8 +255,8 @@ def test_actions_with_settings(load):
 controls:
   A: {press: {snapshot: Lead}, hold: {snapshot: "12"}}
   B: {hold: {cc: 64}}
-  A+B: {hold: {cc: 104, channel: 3, to: C4}}
-  tweak1: {turn: {cc: 5, channel: 1, to: C4}, hold: {snapshot: Lead}}
+  A+B: {hold: {cc: 104, channel: 3, device: C4}}
+  tweak1: {turn: {cc: 5, channel: 1, device: C4}, hold: {snapshot: Lead}}
 """
     )
     assert _switch(config, "A").preset == SnapshotName("Lead")
@@ -271,7 +271,7 @@ controls:
 
 def test_choosing_gear_turns_external_midi_on_without_its_messages(tmp_path):
     default = parse({"hardware": {"footswitches": [{"id": 0}], "external_midi": {"messages": {"C4": [[192, 1]]}}}}, "")
-    (tmp_path / "pedalboard.yml").write_text("controls: {A: {press: {cc: 1, channel: 1, to: C4}}}")
+    (tmp_path / "pedalboard.yml").write_text("controls: {A: {press: {cc: 1, channel: 1, device: C4}}}")
     external = resolve(default, tmp_path, tmp_path).external_midi
     assert external.get("enabled") is True
     assert external.get("messages") == {}
@@ -295,7 +295,7 @@ def test_tap_tempo_moves_to_the_footswitch_that_turns_it_on(load):
         "C: {hold: recording}",
         "C: {hold: {cc: 200}}",
         "C: {hold: {cc: 5, only_on: Lead}}",
-        "C: {hold: {cc: 5, to: C4}}",
+        "C: {hold: {cc: 5, device: C4}}",
         "C: {hold: {snapshot: Lead, cc: 5}}",
         "C: {hold: {snapshot: 12}}",
         "C: {hold: }",
@@ -324,12 +324,11 @@ def test_a_broken_file_falls_back_to_the_layer_below(load, text):
 def test_settings_in_the_wrong_file_are_ignored(load, caplog):
     config = load(
         device="controls: {A: {hold: {snapshot: Lead}}}",
-        pedalboard="controls: {exp1: {enabled: true}}",
+        pedalboard="controls: {exp1: {move: {cc: 75}}}",
     )
     assert _switch(config, "A").longpress == ("previous_snapshot",)
     assert _pedals(config) == []
     assert "only a pedalboard can name a snapshot" in caplog.text
-    assert "belongs in device.yml" in caplog.text
 
 
 # --- schemas
@@ -366,15 +365,15 @@ def test_schema_accepts_exactly_the_chords_in_letter_order():
     [
         ("pedalboard", "controls: {A: {hold: {snapshot: Lead}}}", True),
         ("device", "controls: {A: {hold: {snapshot: Lead}}}", False),
-        ("device", "controls: {A: {hold: {cc: 5, channel: 1, to: C4}}}", True),
-        ("device", "controls: {A: {hold: {cc: 5, to: C4}}}", False),
+        ("device", "controls: {A: {hold: {cc: 5, channel: 1, device: C4}}}", True),
+        ("device", "controls: {A: {hold: {cc: 5, device: C4}}}", False),
         ("pedalboard", "controls: {A: {hold: {snapshot: Lead, cc: 5}}}", False),
         ("pedalboard", "controls: {A: {hold: recording}}", False),
-        ("device", "controls: {exp1: {enabled: true}}", True),
-        ("pedalboard", "controls: {exp1: {enabled: true}}", False),
+        ("device", "controls: {exp1: {move: {cc: 75}}}", True),
+        ("device", "controls: {exp2: {move: {cc: 76}}}", False),
         ("device", "controls: {A: {squeeze: tuner}}", False),
         ("pedalboard", "controls: {tweak1: {turn: {snapshot: Lead}}}", False),
-        ("device", "controls: {tweak1: {turn: {cc: 5, to: C4}}}", False),
+        ("device", "controls: {tweak1: {turn: {cc: 5, device: C4}}}", False),
     ],
 )
 def test_schema_agrees_with_the_reader(scope, text, valid):

@@ -119,6 +119,10 @@ The new files hold one section per subject, and only what the player changed. `c
 | v3 | 60, 61, 62, 63 | 70, 71, 72 (Tweak3 is the volume unless set) | 75 |
 | v2 | 61, 62, 63 | 70, 71 | 77 |
 
+**`exp1` is fitted when `device.yml` gives it a CC**, as in `exp1: {move: {cc: 75}}`, and not when it says `move: none`. A pedalboard can't add it, because an empty v3 input floats and sends noise. Restart pi-Stomp after adding it.
+
+**`device` is the ALSA client name** from `aconnect -l`, as `midi_port` was. Case doesn't matter; the rest must match.
+
 MOD-UI copies a board's top-level `.yml` files on Save As. pi-Stomp owns them; MOD-UI never reads them.
 
 `Hardware.reinit(PedalboardConfig)` applies the resolved config: MIDI routing, footswitch profiles, encoder type/longpress, external MIDI. It does not merge layers. A control that the resolved config does not name falls back to its base-config binding, so no state of the pedalboard before it can survive. `ControllerManager.bind(current)` builds the controller–parameter subscriptions onto the `Current`, which owns them; `current.close()` releases them.

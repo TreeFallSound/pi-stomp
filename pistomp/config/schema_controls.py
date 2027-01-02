@@ -37,11 +37,11 @@ SWITCH_PATTERN = f"^[{SWITCHES}]$"
 # Two or more letters in ascending order, no repeats.
 CHORD_PATTERN = r"^(?=.*\+)(?!.*\+$)" + "".join(rf"({s}(\+|$))?" for s in SWITCHES) + "$"
 KNOB_PATTERN = "^tweak[1-3]$"
-PEDAL_PATTERN = "^exp[12]$"
+PEDAL_PATTERN = "^exp1$"
 
 Cc = Annotated[int, Meta(ge=0, le=127, description="MIDI CC to send. MOD-UI can learn it")]
-Channel = Annotated[int, Meta(ge=1, le=16, description="MIDI channel, 1-16. Required with `to`")]
-Gear = Annotated[str, Meta(description="Send to this MIDI device, by its name in `aconnect -l`")]
+Channel = Annotated[int, Meta(ge=1, le=16, description="MIDI channel, 1-16. Required with `device`")]
+Device = Annotated[str, Meta(description="Send to this MIDI device, by its name in `aconnect -l`")]
 
 
 class SendCc(Struct, frozen=True, forbid_unknown_fields=True):
@@ -49,11 +49,11 @@ class SendCc(Struct, frozen=True, forbid_unknown_fields=True):
 
     cc: Cc
     channel: Channel | UnsetType = UNSET
-    to: Gear | UnsetType = UNSET
+    device: Device | UnsetType = UNSET
 
     def __post_init__(self) -> None:
-        if self.to is not UNSET and self.channel is UNSET:
-            raise ValueError("to needs channel")
+        if self.device is not UNSET and self.channel is UNSET:
+            raise ValueError("device needs channel")
 
 
 class SnapshotOrCc(Struct, frozen=True, forbid_unknown_fields=True):
@@ -62,15 +62,15 @@ class SnapshotOrCc(Struct, frozen=True, forbid_unknown_fields=True):
     snapshot: Annotated[str, Meta(description="Name of the snapshot to load")] | UnsetType = UNSET
     cc: Cc | UnsetType = UNSET
     channel: Channel | UnsetType = UNSET
-    to: Gear | UnsetType = UNSET
+    device: Device | UnsetType = UNSET
 
     def __post_init__(self) -> None:
         if (self.snapshot is UNSET) == (self.cc is UNSET):
             raise ValueError("needs exactly one of snapshot and cc")
-        if self.cc is UNSET and (self.channel is not UNSET or self.to is not UNSET):
-            raise ValueError("channel and to need cc")
-        if self.to is not UNSET and self.channel is UNSET:
-            raise ValueError("to needs channel")
+        if self.cc is UNSET and (self.channel is not UNSET or self.device is not UNSET):
+            raise ValueError("channel and device need cc")
+        if self.device is not UNSET and self.channel is UNSET:
+            raise ValueError("device needs channel")
 
 
 HoldWord = Literal[
@@ -89,7 +89,7 @@ Press = Annotated[
 ]
 Hold = Annotated[HoldWord | SnapshotOrCc, Meta(description="Held down")]
 Turn = Annotated[Literal["none", "volume"] | SendCc, Meta(description="Turned")]
-Sweep = Annotated[Literal["none"] | SendCc, Meta(description="Moved")]
+Move = Annotated[Literal["none"] | SendCc, Meta(description="Moved")]
 
 
 class SwitchGestures(Struct, frozen=True, forbid_unknown_fields=True):
@@ -107,8 +107,9 @@ class KnobGestures(Struct, frozen=True, forbid_unknown_fields=True):
 
 
 class PedalGestures(Struct, frozen=True, forbid_unknown_fields=True):
-    sweep: Sweep | UnsetType = UNSET
-    enabled: Annotated[bool, Meta(description="Whether this pi-Stomp has the pedal")] | UnsetType = UNSET
+    """In device.yml, a CC says that the pedal is fitted and `none` that it is not."""
+
+    move: Move | UnsetType = UNSET
 
 
 @dataclass(frozen=True)
@@ -132,11 +133,9 @@ _KINDS: dict[str, type[Gestures]] = {
 }
 
 
-def _refusal(scope: Scope, key: str, value: object) -> str | None:
+def _refusal(scope: Scope, value: object) -> str | None:
     if scope == "device" and isinstance(value, SnapshotOrCc) and value.snapshot is not UNSET:
         return "only a pedalboard can name a snapshot"
-    if scope == "pedalboard" and key == "enabled":
-        return f"belongs in {DEVICE_FILE}"
     return None
 
 
@@ -157,7 +156,7 @@ def _entry(body: Any, kind: type[Gestures], scope: Scope, where: str) -> Gesture
         except msgspec.ValidationError as e:
             logging.warning("config: ignoring %s.%s: %s", where, key, e)
             continue
-        refusal = _refusal(scope, key, value)
+        refusal = _refusal(scope, value)
         if refusal is not None:
             logging.warning("config: ignoring %s.%s: %s", where, key, refusal)
             continue
@@ -193,15 +192,14 @@ def parse_controls(raw: Any, scope: Scope, source: str | Path) -> Controls:
 def json_schema(scope: Scope) -> dict[str, Any]:
     """For editors. Rejects what parse_controls only skips."""
     refs, defs = msgspec.json.schema_components(list(_KINDS.values()), ref_template="#/$defs/{name}")
-    defs["SendCc"]["dependentRequired"] = {"to": ["channel"]}
+    defs["SendCc"]["dependentRequired"] = {"device": ["channel"]}
     settings = defs["SnapshotOrCc"]
-    settings["dependentRequired"] = {"to": ["channel"], "channel": ["cc"]}
+    settings["dependentRequired"] = {"device": ["channel"], "channel": ["cc"]}
     if scope == "device":
         del settings["properties"]["snapshot"]
         settings["required"] = ["cc"]
     else:
         settings["oneOf"] = [{"required": ["snapshot"]}, {"required": ["cc"]}]
-        del defs["PedalGestures"]["properties"]["enabled"]
     return {
         "$schema": _DIALECT,
         "title": f"pi-Stomp {DEVICE_FILE if scope == 'device' else PEDALBOARD_FILE}",

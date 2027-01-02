@@ -9,6 +9,6 @@ controls:
   C+D: {hold: tuner}
   A+B+C: {hold: tap_tempo}
   tweak1: {turn: none, hold: metronome}
-  tweak2: {turn: {cc: 22, channel: 2, to: C4 Synth}, hold: bypass}
+  tweak2: {turn: {cc: 22, channel: 2, device: C4 Synth}, hold: bypass}
   tweak3: {turn: volume}
-  exp1: {enabled: true, sweep: none}
+  exp1: {move: none}

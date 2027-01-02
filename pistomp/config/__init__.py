@@ -93,7 +93,7 @@ def resolve(
     base = adapt(merge(default))
 
     path = Path(directory) / DEVICE_FILE
-    config = adapt_controls.apply(base, parse_controls(_read(path).get("controls"), "device", path))
+    config = adapt_controls.apply(base, parse_controls(_read(path).get("controls"), "device", path), "device")
     old = base
     if bundle is not None:
         document = read_bundle_config(bundle)
@@ -101,7 +101,9 @@ def resolve(
             old = adapt(merge(default, document))
             config = adapt_v1.overlay(config, document, old)
         path = Path(bundle) / PEDALBOARD_FILE
-        config = adapt_controls.apply(config, parse_controls(_read(path).get("controls"), "pedalboard", path))
+        config = adapt_controls.apply(
+            config, parse_controls(_read(path).get("controls"), "pedalboard", path), "pedalboard"
+        )
 
     if not config.external_midi.get("enabled", False) and _gear(config) - _gear(old):
         # Enabling the gear must not also start the old on-load messages.

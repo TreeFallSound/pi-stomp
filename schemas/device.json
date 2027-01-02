@@ -36,7 +36,7 @@
             }
           ]
         },
-        "^exp[12]$": {
+        "^exp1$": {
           "anyOf": [
             {
               "$ref": "#/$defs/PedalGestures"
@@ -108,12 +108,12 @@
           "maximum": 127
         },
         "channel": {
-          "description": "MIDI channel, 1-16. Required with `to`",
+          "description": "MIDI channel, 1-16. Required with `device`",
           "type": "integer",
           "minimum": 1,
           "maximum": 16
         },
-        "to": {
+        "device": {
           "description": "Send to this MIDI device, by its name in `aconnect -l`",
           "type": "string"
         }
@@ -123,7 +123,7 @@
       ],
       "additionalProperties": false,
       "dependentRequired": {
-        "to": [
+        "device": [
           "channel"
         ],
         "channel": [
@@ -215,12 +215,12 @@
           "maximum": 127
         },
         "channel": {
-          "description": "MIDI channel, 1-16. Required with `to`",
+          "description": "MIDI channel, 1-16. Required with `device`",
           "type": "integer",
           "minimum": 1,
           "maximum": 16
         },
-        "to": {
+        "device": {
           "description": "Send to this MIDI device, by its name in `aconnect -l`",
           "type": "string"
         }
@@ -230,16 +230,17 @@
       ],
       "additionalProperties": false,
       "dependentRequired": {
-        "to": [
+        "device": [
           "channel"
         ]
       }
     },
     "PedalGestures": {
       "title": "PedalGestures",
+      "description": "In device.yml, a CC says that the pedal is fitted and `none` that it is not.",
       "type": "object",
       "properties": {
-        "sweep": {
+        "move": {
           "description": "Moved",
           "anyOf": [
             {
@@ -251,10 +252,6 @@
               "$ref": "#/$defs/SendCc"
             }
           ]
-        },
-        "enabled": {
-          "description": "Whether this pi-Stomp has the pedal",
-          "type": "boolean"
         }
       },
       "required": [],

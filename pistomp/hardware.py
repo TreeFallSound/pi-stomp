@@ -297,9 +297,6 @@ class Hardware(ABC):
             if b.adc_input is None:
                 logging.error("Config file error. Analog control %d has no adc_input", b.id)
                 continue
-            if b.midi_CC is None:
-                logging.error("Config file error. Analog control %d has no midi_CC", b.id)
-                continue
 
             control = AnalogMidiControl.AnalogMidiControl(
                 self.spi, b.adc_input, b.threshold, b.midi_CC, b.midi_channel, b.type, b.id, b.autosync

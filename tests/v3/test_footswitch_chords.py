@@ -164,7 +164,7 @@ def test_chord_sends_midi_to_gear(v3_system: SystemFixture, tmp_path, monkeypatc
     monkeypatch.setattr(handler.external_midi, "send_raw", lambda port, message: sent.append((port, message)) or True)
     monkeypatch.setattr(handler.external_midi, "open_port", lambda port: opened.append(port) or True)
     v3_system.hw.external_midi = handler.external_midi
-    _load_board(v3_system, tmp_path, pedalboard="controls: {A+B: {hold: {cc: 104, channel: 3, to: C4}}}")
+    _load_board(v3_system, tmp_path, pedalboard="controls: {A+B: {hold: {cc: 104, channel: 3, device: C4}}}")
     assert opened == ["C4"]
     assert handler.external_midi.enabled
 

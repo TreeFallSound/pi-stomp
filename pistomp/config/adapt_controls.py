@@ -41,6 +41,7 @@ from pistomp.config.schema_controls import (
     Controls,
     KnobGestures,
     PedalGestures,
+    Scope,
     SendCc,
     SnapshotOrCc,
 )
@@ -49,7 +50,7 @@ _T = TypeVar("_T")
 _B = TypeVar("_B", FootswitchBinding, EncoderBinding, AnalogBinding)
 
 KNOB_IDS = {"tweak1": 1, "tweak2": 2, "tweak3": 3}
-PEDAL_IDS = {"exp1": 0, "exp2": 4}  # 1-3 are the knobs
+PEDAL_IDS = {"exp1": 0}
 
 _CALLBACKS = {
     "previous_snapshot": "previous_snapshot",
@@ -73,14 +74,13 @@ def _optional(value: _T | UnsetType) -> _T | None:
     return None if value is UNSET else value
 
 
-_EXP1_WIRING = {2: (7, 77), 3: (5, 75)}  # hardware version: (ADC channel, CC)
+_EXP1_ADC = {2: 7, 3: 5}  # by hardware version
 
 
 def _added_exp1(config: PedalboardConfig) -> tuple[AnalogBinding, ...]:
-    wiring = _EXP1_WIRING.get(int(config.version))
-    if wiring is None or any(a.id == PEDAL_IDS["exp1"] or a.adc_input == wiring[0] for a in config.analog_controls):
+    adc_input = _EXP1_ADC.get(int(config.version))
+    if adc_input is None or any(a.id == PEDAL_IDS["exp1"] or a.adc_input == adc_input for a in config.analog_controls):
         return ()
-    adc_input, cc = wiring
     return (
         AnalogBinding(
             id=PEDAL_IDS["exp1"],
@@ -88,7 +88,7 @@ def _added_exp1(config: PedalboardConfig) -> tuple[AnalogBinding, ...]:
             type=ControlType.EXPRESSION,
             threshold=16,
             autosync=True,
-            midi_CC=cc,
+            midi_CC=None,
             midi_channel=config.midi_channel,
             midi_port=None,
             disable=False,
@@ -102,7 +102,7 @@ def _sending(binding: _B, action: str | SendCc | SnapshotOrCc, channel: int) -> 
         return replace(binding, midi_CC=None, midi_channel=channel, midi_port=None)
     if action.channel is not UNSET:
         channel = action.channel - 1
-    return replace(binding, midi_CC=action.cc, midi_channel=channel, midi_port=_optional(action.to))
+    return replace(binding, midi_CC=action.cc, midi_channel=channel, midi_port=_optional(action.device))
 
 
 def _pressing(binding: FootswitchBinding, press: str | SnapshotOrCc, channel: int) -> FootswitchBinding:
@@ -123,7 +123,7 @@ def _held(hold: str | SnapshotOrCc, channel: int) -> str | LongpressAction | Non
         return None
     if hold.channel is not UNSET:
         channel = hold.channel - 1
-    return LongpressMidiCC(cc=hold.cc, midi_channel=channel, midi_port=_optional(hold.to))
+    return LongpressMidiCC(cc=hold.cc, midi_channel=channel, midi_port=_optional(hold.device))
 
 
 def _footswitches(config: PedalboardConfig, controls: Controls) -> list[FootswitchBinding]:
@@ -182,26 +182,27 @@ def _pot(binding: AnalogBinding, name: str, gestures: KnobGestures, channel: int
     return binding
 
 
-def _pedal(binding: AnalogBinding, gestures: PedalGestures, channel: int) -> AnalogBinding:
-    if gestures.enabled is not UNSET:
-        binding = replace(binding, disable=not gestures.enabled)
-    if gestures.sweep is not UNSET:
-        binding = _sending(binding, gestures.sweep, channel)
-    return binding
+def _pedal(binding: AnalogBinding, gestures: PedalGestures, channel: int, scope: Scope) -> AnalogBinding:
+    if gestures.move is UNSET:
+        return binding
+    if scope == "device":
+        binding = replace(binding, disable=gestures.move == "none")
+    return _sending(binding, gestures.move, channel)
 
 
-def apply(config: PedalboardConfig, controls: Controls) -> PedalboardConfig:
+def apply(config: PedalboardConfig, controls: Controls, scope: Scope) -> PedalboardConfig:
     """`config` with each gesture that `controls` names replaced."""
     channel = config.midi_channel
     knobs = {KNOB_IDS[name]: (name, gestures) for name, gestures in controls.knobs.items()}
     pedals = {PEDAL_IDS[name]: gestures for name, gestures in controls.pedals.items()}
 
     exp1 = controls.pedals.get("exp1")
-    added = _added_exp1(config) if exp1 is not None and exp1.enabled is True else ()
+    # An input with no pedal floats, so only the player who fitted one turns it on.
+    added = _added_exp1(config) if scope == "device" and exp1 is not None and isinstance(exp1.move, SendCc) else ()
     analog: list[AnalogBinding] = []
     for binding in (*added, *config.analog_controls):
         if binding.type is ControlType.EXPRESSION and binding.id in pedals:
-            binding = _pedal(binding, pedals[binding.id], channel)
+            binding = _pedal(binding, pedals[binding.id], channel, scope)
         elif binding.type is ControlType.KNOB and binding.id in knobs:
             name, gestures = knobs[binding.id]
             binding = _pot(binding, name, gestures, channel)

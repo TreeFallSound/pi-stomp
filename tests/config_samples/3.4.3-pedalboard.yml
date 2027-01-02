@@ -2,7 +2,7 @@
 controls:
   A: {press: {snapshot: Lead}, hold: {snapshot: Clean}}
   A+B: {hold: {snapshot: Solo}}
-  C+D: {hold: {cc: 23, channel: 16, to: C4 Synth}}
+  C+D: {hold: {cc: 23, channel: 16, device: C4 Synth}}
   tweak1: {turn: {cc: 24}, hold: {snapshot: Lead}}
   tweak3: {turn: {cc: 72}}
-  exp1: {sweep: {cc: 25}}
+  exp1: {move: {cc: 25}}
