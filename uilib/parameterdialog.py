@@ -18,8 +18,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import lru_cache
 import time
 
+import pygame
 from typing_extensions import override
 
 from common.contexts import (
@@ -40,9 +42,11 @@ from pistomp.input.event import ControllerEvent, EncoderEvent
 from uilib.box import Box
 from uilib.config import Config
 from uilib.glyphs.badge import BadgeGlyph
+from uilib.glyphs.rounded_rect import render_rounded_mask
 from uilib.misc import InputEvent, WidgetAlign, get_line_height, get_text_size, truncate_middle
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
+from uilib.radius import Radius
 from uilib.ruler import LABEL_COLOR, Ruler
 from uilib.text import Button, TextWidget
 from uilib.bar_graph import GRAPH_H, GRAPH_W, LIT, BarGraph
@@ -50,21 +54,36 @@ from uilib.widget import Widget
 
 _OUTLINE = 2
 _RADIUS = 10
-_WIDTH = 280
-_PAD = 12
+_WIDTH = 288
+_TEXT_PAD = 12
+_TEXT_W = _WIDTH - 2 * _TEXT_PAD
+_PAD = (_WIDTH - GRAPH_W) // 2  # sides of the graph, to match the text's gap from the top border
 _HEADER_Y = 13
 _GRAPH_Y = 40
 _SUBTITLE_Y = 34  # over the graph, where its bars are still short
 _SUBTITLE_W = 176
 _RULER_Y = _GRAPH_Y + GRAPH_H + 5
-_BODY_H = 141
+_FRAME_H = 149
 _CLOSE_W = 68
 _CLOSE_H = 26
-_CLOSE_PAD = 8
-_NO_FOOTER_PAD = 4
+_CLOSE_RADIUS = 4
+_CLOSE_X = (_WIDTH - _CLOSE_W) // 2
+_CLOSE_Y = _FRAME_H - _CLOSE_H // 2 - 1  # centred on the bottom border
 _TITLE_LIFT = 10  # the name row stands in for a title bar, which Dialog centres its body without
 
 _NAME_COLOR: ColorRGB = (255, 255, 255)
+
+
+@lru_cache(maxsize=16)
+def _shape(edge: ColorRGB, has_close: bool) -> pygame.Surface:
+    """The frame, plus the part of the Close button that hangs below it."""
+    mask = pygame.Surface((_WIDTH, _CLOSE_Y + _CLOSE_H), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 0))
+    mask.blit(render_rounded_mask(_WIDTH, _FRAME_H, Radius.uniform(_RADIUS), edge), (0, 0))
+    if has_close:
+        button = render_rounded_mask(_CLOSE_W, _CLOSE_H, Radius.uniform(_CLOSE_RADIUS))
+        mask.blit(button, (_CLOSE_X, _CLOSE_Y), special_flags=pygame.BLEND_RGBA_MAX)
+    return mask
 
 
 class _Header(Widget):
@@ -81,7 +100,7 @@ class _Header(Widget):
         # Room for the widest value so far, so the name keeps its length as the value changes.
         self._value_room = max(get_text_size(text, self._font)[0] for text in (value, *extremes))
         height = self._LINE_PITCH + get_line_height(self._font)
-        super().__init__(box=Box.xywh(_PAD, _HEADER_Y, GRAPH_W, height), parent=parent)
+        super().__init__(box=Box.xywh(_TEXT_PAD, _HEADER_Y, _TEXT_W, height), parent=parent)
 
     def set_value(self, value: str) -> None:
         if value == self.value:
@@ -94,7 +113,7 @@ class _Header(Widget):
             return
         assert self.box is not None
         width = max(old_w, new_w)
-        self.refresh(Box.xywh(GRAPH_W - width, 0, width, get_line_height(self._font)).offset(self.box))
+        self.refresh(Box.xywh(_TEXT_W - width, 0, width, get_line_height(self._font)).offset(self.box))
 
     @override
     def set_badge(self, badge: BadgeGlyph | None) -> None:
@@ -109,7 +128,7 @@ class _Header(Widget):
 
     def _lines(self) -> list[str]:
         badge_room = self._badge.width + self._BADGE_GAP if self._badge is not None else 0
-        width = GRAPH_W - self._value_room - self._VALUE_GAP - badge_room
+        width = _TEXT_W - self._value_room - self._VALUE_GAP - badge_room
         words = self.name.split()
         n = len(words)
         while self._wrap and n > 1 and get_text_size(" ".join(words[:n]), self._font)[0] > width:
@@ -122,7 +141,7 @@ class _Header(Widget):
     def _draw(self, ctx: PaintContext) -> None:
         for i, line in enumerate(self._lines()):
             ctx.draw_text((0, i * self._LINE_PITCH), line, fill=_NAME_COLOR, font=self._font)
-        value_x = GRAPH_W - get_text_size(self.value, self._font)[0]
+        value_x = _TEXT_W - get_text_size(self.value, self._font)[0]
         ctx.draw_text((value_x, 0), self.value, fill=LIT, font=self._font)
 
     def _draw_badge(self, ctx: PaintContext) -> None:
@@ -144,10 +163,11 @@ class Parameterdialog(RoundedPanel):
         timeout=None,
         **kwargs,
     ):
-        height = _BODY_H + (_NO_FOOTER_PAD if timeout is not None else _CLOSE_H + _CLOSE_PAD + _OUTLINE)
+        self._has_close = timeout is None
         super().__init__(
             radius=_RADIUS,
-            box=Box.xywh(0, 0, _WIDTH, height),
+            # Room for the button even without one, so every dialog sits at the same height.
+            box=Box.xywh(0, 0, _WIDTH, _CLOSE_Y + _CLOSE_H),
             align=WidgetAlign.CENTRE,
             outline=_OUTLINE,
             outline_color=outline_color or (255, 255, 255),
@@ -182,7 +202,7 @@ class Parameterdialog(RoundedPanel):
             font = Config().get_font("small")
             text = truncate_middle(source_name, font, _SUBTITLE_W)
             self.source_label = TextWidget(
-                box=Box.xywh(_PAD, _SUBTITLE_Y, get_text_size(text, font)[0], get_line_height(font)),
+                box=Box.xywh(_TEXT_PAD, _SUBTITLE_Y, get_text_size(text, font)[0], get_line_height(font)),
                 text=text,
                 font=font,
                 fgnd_color=LABEL_COLOR,
@@ -200,20 +220,33 @@ class Parameterdialog(RoundedPanel):
             end_labels=extremes if edit_context.format_value is not None else None,
             parent=self,
         )
-        if timeout is None:
+        if self._has_close:
             font = Config().get_font("small")
             close = Button(
-                box=Box.xywh((_WIDTH - _CLOSE_W) // 2, _BODY_H, _CLOSE_W, _CLOSE_H),
+                box=Box.xywh(_CLOSE_X, _CLOSE_Y, _CLOSE_W, _CLOSE_H),
                 text="Close",
                 font=font,
                 v_margin=(_CLOSE_H - get_text_size("Close", font)[1]) // 2,
-                outline_radius=4,
+                outline_radius=_CLOSE_RADIUS,
                 parent=self,
                 action=lambda _e, _d: self.pop(),
             )
             close.set_selected(True)
         self._show_value()
         self._unsub: Callable[[], None] | None = self.parameter.subscribe(self._on_param_changed)
+
+    @override
+    def _shape_mask(self) -> pygame.Surface:
+        return _shape(self._edge_color(), self._has_close)
+
+    @override
+    def _draw(self, ctx: PaintContext) -> None:
+        # Painted before the children, so the button covers the border it straddles.
+        self._paint_outline(ctx, _FRAME_H)
+
+    @override
+    def _draw_outline(self, ctx: PaintContext) -> None:
+        pass
 
     def _adjust_box(self):
         super()._adjust_box()
