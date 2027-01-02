@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - A dialog's corners no longer turn jagged as you use it.
 - A pedalboard that makes the volume knob an ordinary MIDI knob now works after switching from one where it sets the volume.
 - Filter Order dials show the correct order even when a MIDI mapping narrows the knob's range.
+- pi-Stomp no longer crashes when you switch pedalboards quickly, or keeps crashing as it starts after MOD-UI restarts. The snapshot name stays blank until MOD-UI sends it.
 - LV2 controls whose bounds are relative to the audio sample rate, such as BLOP Sawtooth and Square frequency, now show and edit their actual range.
 - Dialogs and menus no longer show a stray pixel outside their top corners.
 - Long messages, such as Wi-Fi errors and NAM Capture's missing-file message, are no longer cut off.
