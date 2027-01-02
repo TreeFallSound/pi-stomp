@@ -58,6 +58,7 @@ from common.contexts import (
     PresetEffect,
     RawMidiCcEffect,
     RelayEffect,
+    SnapshotEffect,
     TapTempoEffect,
 )
 from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
@@ -122,6 +123,7 @@ from pistomp.encoder_controller import (
     ENCODER_FALLBACK_DEFAULT,
     EncoderController,
     encoder_key as _encoder_key,
+    encoder_longpress_key,
 )
 from pistomp.footswitch import Footswitch
 from pistomp.footswitch_chords import FootswitchChords
@@ -144,9 +146,8 @@ STARTUP_REST_BACKOFF_S = (0.25, 0.25, 0.5, 1.0, 2.0)
 USB_POLL_S = 0.5
 
 
-class LongpressCcKey(namedtuple("LongpressCcKey", ["channel", "cc"])):
-    """(channel, cc) identity for a raw-CC longpress row; tracks what value to
-    send next. mod-ui's echo reconciles the learned plugin."""
+class LongpressCcKey(namedtuple("LongpressCcKey", ["channel", "cc", "port"])):
+    """Identity of a raw-CC longpress, for its on/off state."""
 
 
 class Modhandler(Handler):
@@ -486,8 +487,8 @@ class Modhandler(Handler):
             # the encoder's configured callback (e.g. tweak next/previous_snapshot),
             # resolved against the effective table — the longpress row built by
             # ControllerManager._bind_encoder_longpress.
-            if event.kind == SwitchEventKind.LONGPRESS and controller.midi_CC is not None:
-                key = f"{controller.midi_channel}:{controller.midi_CC}"
+            if event.kind == SwitchEventKind.LONGPRESS:
+                key = encoder_longpress_key(controller)
                 winner = self.effective_table.resolve(ControlRef(cls=ControlClass.ANALOG, id=key), EventKind.LONGPRESS)
                 if winner is not None:
                     self._fire_row(winner, event)
@@ -497,18 +498,13 @@ class Modhandler(Handler):
         return False
 
     def _handle_footswitch(self, fs: Footswitch, kind: SwitchEventKind, timestamp: float) -> bool:
-        """Table-resolved footswitch dispatch. The short-press action and the
-        relay longpress are both binding rows; a longpress with no row is the
-        chord-helper exception (see pistomp/input/README.md). Replaces the base
-        Handler._handle_footswitch imperative if-chain."""
         if kind == SwitchEventKind.LONGPRESS:
-            key = fs.dispatch_key
+            key = self.chord_helper.observe(fs)
+            if key is None:
+                return True
             winner = self.effective_table.resolve(ControlRef(cls=ControlClass.FOOTSWITCH, id=key), EventKind.LONGPRESS)
             if winner is not None:
                 self._fire_row(winner, SwitchEvent(controller=fs, kind=kind, timestamp=timestamp))
-                return True
-            # No LONGPRESS row — chord longpress (the exception, stays as code)
-            self._fire_longpress_groups(fs)
             return True
 
         # Short press
@@ -539,6 +535,8 @@ class Modhandler(Handler):
                         self.preset_decr_and_change()
                     else:
                         self.preset_set_and_change(int(direction))
+                case SnapshotEffect(name=name):
+                    self.snapshot_change_by_name(name)
                 case TapTempoEffect():
                     if fs is not None and fs.taptempo is not None and fs.taptempo.is_enabled():
                         fs.taptempo.stamp(event.timestamp if isinstance(event, SwitchEvent) else 0.0)
@@ -576,10 +574,10 @@ class Modhandler(Handler):
                         fs.toggle_relays(new_toggled)
                         fs.set_led(new_toggled)
                         self.update_lcd_fs()
-                case RawMidiCcEffect(channel=ch, cc=cc):
-                    key = LongpressCcKey(channel=ch, cc=cc)
+                case RawMidiCcEffect(channel=ch, cc=cc, port=port):
+                    key = LongpressCcKey(channel=ch, cc=cc, port=port)
                     on = self._longpress_cc_state[key] = not self._longpress_cc_state.get(key, False)
-                    self._emit_raw_cc(ch, cc, 127 if on else 0)
+                    self._emit_raw_cc(ch, cc, 127 if on else 0, port)
                 case PedalboardEffect(direction=direction):
                     if direction == "DOWN":
                         self.previous_pedalboard()
@@ -587,10 +585,13 @@ class Modhandler(Handler):
                         self.next_pedalboard()
         return decl.consume
 
-    def _emit_raw_cc(self, channel: int, cc: int, value: int) -> None:
-        """Send a CC with no owning controller, bypassing _emit_midi's
-        controller.midi_CC guard; virtual out only."""
-        self.hardware.midiout.send_message([channel | CONTROL_CHANGE, cc, int(value)])
+    def _emit_raw_cc(self, channel: int, cc: int, value: int, port: str | None) -> None:
+        """Send to `port`, or to MOD if that is None."""
+        message = [channel | CONTROL_CHANGE, cc, int(value)]
+        if port is None:
+            self.hardware.midiout.send_message(message)
+        else:
+            self.external_midi.send_raw(port, message)
 
     def _emit_midi(self, controller, midi_value: int) -> None:
         """Send a CC. Tries the external port if routed; falls back to virtual."""
@@ -1533,6 +1534,13 @@ class Modhandler(Handler):
         index = self.next_preset_index(self.current.presets, self.current.preset_index, False)
         self.preset_change(index)
 
+    def snapshot_change_by_name(self, name: str) -> None:
+        index = next((i for i, n in self.current.presets.items() if n == name), None)
+        if index is None:
+            logging.warning("snapshot %r is not on this pedalboard", name)
+            return
+        self.preset_change(index)
+
     def preset_set_and_change(self, index):
         self.preset_change(index)
 
@@ -1882,9 +1890,8 @@ class Modhandler(Handler):
         name, self._revert_snapshot_name = self._revert_snapshot_name, None
         if name is None:
             return
-        index = next((i for i, n in self.current.presets.items() if n == name), None)
-        if index is not None and index != self.current.preset_index:
-            self.preset_change(index)
+        if name != self.current.presets.get(self.current.preset_index):
+            self.snapshot_change_by_name(name)
 
     def system_menu_update_sample_pedalboards(self):
         logging.debug("update_sample_pedalboards")

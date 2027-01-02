@@ -111,7 +111,7 @@ class Pistomptre(hardware.Hardware):
             midi_channel=midi_channel, midi_CC=enc_cc,
             type=enc_type, id=id,
             sw_pin=sw_pin,
-            longpress=longpress_callback,  # string name; handler resolves at dispatch
+            longpress=longpress_callback,
         )
 
     def init_encoders(self):

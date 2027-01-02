@@ -172,3 +172,15 @@ def test_analog_disable_removes_controller(routed_hw):
     _route(routed_hw, cfg)
 
     assert all(controller is not analog for controller in routed_hw.controllers.values())
+
+
+def test_a_pedalboard_gives_a_silent_knob_its_cc_back(routed_hw, monkeypatch):
+    silent = _resolved({"hardware": {"analog_controllers": [{"id": 2, "midi_CC": None}]}})
+    monkeypatch.setattr(routed_hw, "spi", None, raising=False)
+    routed_hw.analog_controls = []
+    routed_hw.create_analog_controls(silent)
+    routed_hw.reinit(silent)
+    assert "13:75" not in routed_hw.controllers
+
+    routed_hw.reinit(_resolved())
+    assert routed_hw.controllers["13:75"] is routed_hw.analog_controls[0]

@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pi-Stomp pedalboard.yml",
+  "type": "object",
+  "properties": {
+    "controls": {
+      "type": "object",
+      "patternProperties": {
+        "^[ABCDEFGH]$": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SwitchGestures"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "^(?=.*\\+)(?!.*\\+$)(A(\\+|$))?(B(\\+|$))?(C(\\+|$))?(D(\\+|$))?(E(\\+|$))?(F(\\+|$))?(G(\\+|$))?(H(\\+|$))?$": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChordGestures"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "^tweak[1-3]$": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KnobGestures"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "^exp1$": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PedalGestures"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "SwitchGestures": {
+      "title": "SwitchGestures",
+      "type": "object",
+      "properties": {
+        "press": {
+          "description": "Pressed and released",
+          "anyOf": [
+            {
+              "enum": [
+                "next_snapshot",
+                "none",
+                "previous_snapshot"
+              ]
+            },
+            {
+              "$ref": "#/$defs/SnapshotOrCc"
+            }
+          ]
+        },
+        "hold": {
+          "description": "Held down",
+          "anyOf": [
+            {
+              "enum": [
+                "bypass",
+                "metronome",
+                "next_pedalboard",
+                "next_snapshot",
+                "none",
+                "previous_pedalboard",
+                "previous_snapshot",
+                "tap_tempo",
+                "tuner"
+              ]
+            },
+            {
+              "$ref": "#/$defs/SnapshotOrCc"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "SnapshotOrCc": {
+      "title": "SnapshotOrCc",
+      "description": "Load a snapshot by name, or send a MIDI CC.",
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "description": "Name of the snapshot to load",
+          "type": "string"
+        },
+        "cc": {
+          "description": "MIDI CC to send. MOD-UI can learn it",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "channel": {
+          "description": "MIDI channel, 1-16. Required with `device`",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "device": {
+          "description": "Send to this MIDI device, by its name in `aconnect -l`",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "device": [
+          "channel"
+        ],
+        "channel": [
+          "cc"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "snapshot"
+          ]
+        },
+        {
+          "required": [
+            "cc"
+          ]
+        }
+      ]
+    },
+    "ChordGestures": {
+      "title": "ChordGestures",
+      "type": "object",
+      "properties": {
+        "hold": {
+          "description": "Held down",
+          "anyOf": [
+            {
+              "enum": [
+                "bypass",
+                "metronome",
+                "next_pedalboard",
+                "next_snapshot",
+                "none",
+                "previous_pedalboard",
+                "previous_snapshot",
+                "tap_tempo",
+                "tuner"
+              ]
+            },
+            {
+              "$ref": "#/$defs/SnapshotOrCc"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "KnobGestures": {
+      "title": "KnobGestures",
+      "type": "object",
+      "properties": {
+        "turn": {
+          "description": "Turned",
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "volume"
+              ]
+            },
+            {
+              "$ref": "#/$defs/SendCc"
+            }
+          ]
+        },
+        "hold": {
+          "description": "Held down",
+          "anyOf": [
+            {
+              "enum": [
+                "bypass",
+                "metronome",
+                "next_pedalboard",
+                "next_snapshot",
+                "none",
+                "previous_pedalboard",
+                "previous_snapshot",
+                "tap_tempo",
+                "tuner"
+              ]
+            },
+            {
+              "$ref": "#/$defs/SnapshotOrCc"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "SendCc": {
+      "title": "SendCc",
+      "description": "Send a MIDI CC.",
+      "type": "object",
+      "properties": {
+        "cc": {
+          "description": "MIDI CC to send. MOD-UI can learn it",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "channel": {
+          "description": "MIDI channel, 1-16. Required with `device`",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "device": {
+          "description": "Send to this MIDI device, by its name in `aconnect -l`",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cc"
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "device": [
+          "channel"
+        ]
+      }
+    },
+    "PedalGestures": {
+      "title": "PedalGestures",
+      "description": "In device.yml, a CC says that the pedal is fitted and `none` that it is not.",
+      "type": "object",
+      "properties": {
+        "move": {
+          "description": "Moved",
+          "anyOf": [
+            {
+              "enum": [
+                "none"
+              ]
+            },
+            {
+              "$ref": "#/$defs/SendCc"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

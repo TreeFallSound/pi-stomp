@@ -15,13 +15,6 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The control configuration that the application reads.
-
-Every field holds a value. The file format, the merge of the layers and the
-built-in defaults are not visible here. An adapter module builds these types
-from one schema version, so a new file format changes the adapter only.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -38,7 +31,12 @@ class PresetStep(StrEnum):
     DOWN = "DOWN"
 
 
-PresetAction: TypeAlias = PresetStep | int
+@dataclass(frozen=True)
+class SnapshotName:
+    name: str
+
+
+PresetAction: TypeAlias = PresetStep | int | SnapshotName
 
 
 # U+2212: the ASCII hyphen is half the width of "+" and reads as a dash, not
@@ -49,9 +47,11 @@ MINUS = "−"
 @dataclass(frozen=True)
 class LongpressMidiCC:
     cc: int
+    midi_channel: int | None = None  # None: the control's own channel
+    midi_port: str | None = None
 
     def label(self) -> str:
-        return f"MIDI CC {self.cc}"
+        return f"MIDI CC {self.cc}" if self.midi_port is None else f"{self.midi_port} CC {self.cc}"
 
 
 @dataclass(frozen=True)
@@ -64,6 +64,8 @@ class LongpressPreset:
                 return "Snapshot +"
             case PresetStep.DOWN:
                 return f"Snapshot {MINUS}"
+            case SnapshotName(name):
+                return f"Snapshot: {name}"
             case _:
                 return f"Snapshot {self.preset}"
 
@@ -79,6 +81,12 @@ class LongpressBoard:
 # The mapping form of longpress. The chord form is a tuple of action names.
 LongpressAction: TypeAlias = LongpressMidiCC | LongpressPreset | LongpressBoard
 LongpressSpec: TypeAlias = tuple[str, ...] | LongpressAction
+
+
+@dataclass(frozen=True)
+class ChordBinding:
+    switches: tuple[int, ...]  # ids, ascending
+    action: str | LongpressAction
 
 
 @dataclass(frozen=True)
@@ -107,7 +115,7 @@ class EncoderBinding:
     midi_CC: int | None
     midi_channel: int
     midi_port: str | None
-    longpress: str | None
+    longpress: str | LongpressAction | None
     disable: bool
 
 
@@ -131,6 +139,7 @@ class PedalboardConfig:
     external_midi: ExternalMidiConfig
     blend_snapshots: tuple[BlendSnapshotConfig, ...]
     footswitches: tuple[FootswitchBinding, ...]
+    chords: tuple[ChordBinding, ...]
     encoders: tuple[EncoderBinding, ...]
     analog_controls: tuple[AnalogBinding, ...]
 

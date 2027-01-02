@@ -14,31 +14,12 @@ RELEASED = switchstate.Value.RELEASED
 PRESSED = switchstate.Value.PRESSED
 LONGPRESSED = switchstate.Value.LONGPRESSED
 
-# Per footswitch slot: [solo action, chord action], verbatim from the report
-# (with the next_pedalboad typo corrected).
-_CONFIG = [
-    ["previous_snapshot", "previous_pedalboard"],
-    ["next_snapshot", "previous_pedalboard"],
-    ["toggle_tuner_enable", "next_pedalboard"],
-    ["toggle_tap_tempo_enable", "next_pedalboard"],
-]
-
-
 @pytest.fixture
 def chords(v3_system: SystemFixture):
-    """Apply the report's longpress config and spy on every callback.
-
-    Mirrors what Hardware.reinit does after applying a pedalboard's config:
-    rebuild the resolver against the callback map, then register each switch.
-    """
+    """Spy on every callback. default_config_pistomptre.yml ships the report's config."""
     handler = v3_system.handler
     fired: list[str] = []
     handler.callbacks = {name: (lambda n=name: fired.append(n)) for name in handler.callbacks}
-
-    handler.chord_helper.rebuild(handler.callbacks)
-    for fs, groups in zip(v3_system.hw.footswitches, _CONFIG):
-        fs.longpress_groups = list(groups)
-        handler.chord_helper.register(fs)
     return fired
 
 
@@ -115,18 +96,107 @@ def test_cross_pair_stomp_fires_both_solos(v3_system: SystemFixture, chords):
 
 
 def test_shipped_default_config_forms_the_pedalboard_chords(v3_system: SystemFixture):
-    """Pins what setup/config_templates/default_config_pistomptre.yml ships —
-    the fixture builds hardware straight from it, so this covers the real
-    config-to-group path rather than the hand-built one above."""
-    groups = {
-        name: [m.id for m in group.members]
-        for name, group in v3_system.handler.chord_helper.groups.items()
+    """Pins what setup/config_templates/default_config_pistomptre.yml ships."""
+    config = v3_system.hw.config
+    assert {c.switches: c.action for c in config.chords} == {
+        (0, 1): "previous_pedalboard",
+        (2, 3): "next_pedalboard",
     }
-    assert groups == {
-        "previous_snapshot": [0],
-        "previous_pedalboard": [0, 1],
-        "next_snapshot": [1],
-        "toggle_tuner_enable": [2],
-        "next_pedalboard": [2, 3],
-        "toggle_tap_tempo_enable": [3],
+    assert {f.id: f.longpress for f in config.footswitches} == {
+        0: ("previous_snapshot",),
+        1: ("next_snapshot",),
+        2: ("toggle_tuner_enable",),
+        3: ("toggle_tap_tempo_enable",),
     }
+
+
+def _load_board(v3_system: SystemFixture, tmp_path, **files: str) -> None:
+    for name, text in files.items():
+        (tmp_path / f"{name}.yml").write_text(text)
+    pb = v3_system.handler.pedalboards["/path/to/new.pedalboard"]
+    pb.bundle = str(tmp_path)
+    pb.plugins = []
+    v3_system.handler.set_current_pedalboard(pb)
+
+
+def test_overriding_a_member_leaves_its_partner_alone(v3_system: SystemFixture, chords, tmp_path):
+    """Issue #230: a board that redefines C made D change the pedalboard alone."""
+    _load_board(v3_system, tmp_path, config="hardware: {footswitches: [{id: 2, longpress: toggle_bypass}]}")
+    fs2, fs3 = v3_system.hw.footswitches[2], v3_system.hw.footswitches[3]
+    _hold(fs3)
+    _mature(fs3)
+    assert chords == ["toggle_tap_tempo_enable"]
+    _release(fs3, v3_system.handler)
+
+    chords.clear()
+    _hold(fs2)
+    _hold(fs3)
+    _mature(fs2)
+    _mature(fs3)
+    assert chords == ["next_pedalboard"]
+
+
+def test_pedalboard_yml_sets_a_chord_and_clears_another(v3_system: SystemFixture, chords, tmp_path):
+    _load_board(
+        v3_system, tmp_path, pedalboard="controls: {B+C: {hold: tuner}, A+B: {hold: none}, C: {hold: bypass}}"
+    )
+    fs = v3_system.hw.footswitches
+    _hold(fs[1])
+    _hold(fs[2])
+    _mature(fs[1])
+    _mature(fs[2])
+    assert chords == ["toggle_tuner_enable"]
+    _release(fs[1], v3_system.handler)
+    _release(fs[2], v3_system.handler)
+
+    chords.clear()
+    _hold(fs[0])
+    _hold(fs[1])
+    _mature(fs[0])
+    _mature(fs[1])
+    assert chords == ["previous_snapshot", "next_snapshot"]
+
+
+def test_chord_sends_midi_to_gear(v3_system: SystemFixture, tmp_path, monkeypatch):
+    handler = v3_system.handler
+    sent: list[tuple[str, list[int]]] = []
+    opened: list[str] = []
+    monkeypatch.setattr(handler.external_midi, "send_raw", lambda port, message: sent.append((port, message)) or True)
+    monkeypatch.setattr(handler.external_midi, "open_port", lambda port: opened.append(port) or True)
+    v3_system.hw.external_midi = handler.external_midi
+    _load_board(v3_system, tmp_path, pedalboard="controls: {A+B: {hold: {cc: 104, channel: 3, device: C4}}}")
+    assert opened == ["C4"]
+    assert handler.external_midi.enabled
+
+    fs = v3_system.hw.footswitches
+    _hold(fs[0])
+    _hold(fs[1])
+    _mature(fs[0])
+    assert sent == [("C4", [0xB2, 104, 127])]
+
+
+def test_snapshots_by_name(v3_system: SystemFixture, tmp_path, monkeypatch):
+    handler = v3_system.handler
+    _load_board(
+        v3_system,
+        tmp_path,
+        pedalboard="controls: {A: {press: {snapshot: Lead}}, B: {hold: {snapshot: Lead}}, C: {hold: {snapshot: Gone}}}",
+    )
+    handler.current.presets = {0: "Clean", 1: "Lead"}
+    changed: list[int] = []
+    monkeypatch.setattr(handler, "preset_change", changed.append)
+    fs = v3_system.hw.footswitches
+
+    fs[0]._on_switch(RELEASED, timestamp=1.0)
+    assert changed == [1]
+    _mature(fs[1])
+    assert changed == [1, 1]
+    _mature(fs[2])
+    assert changed == [1, 1]
+
+    handler.lcd.draw_footswitches()
+    assert not fs[0].toggled
+    handler.current.preset_index = 1
+    handler.lcd.update_footswitch(fs[0])
+    assert fs[0].toggled
+    assert handler.lcd.footswitch_label(fs[0]) == "lead"

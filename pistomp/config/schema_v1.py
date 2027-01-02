@@ -15,22 +15,12 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Version 1 of the config file format.
-
-These types mirror the YAML shape. A field holds UNSET when the file does not
-contain the key. Two documents merge on the keys that they contain, so an
-absent key keeps the lower layer and an explicit null clears the value.
-
-Nothing here knows what the application does with a value. pistomp.config.adapt_v1
-turns a merged document into the pistomp.config.model types.
-"""
-
 from __future__ import annotations
 
 import logging
 import os
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from typing import Annotated, Any, Literal, TypeVar
 
 import msgspec
@@ -235,6 +225,7 @@ class MergedDocument(Struct, frozen=True):
     external_midi: ExternalMidiSection
     blend_snapshots: list[BlendSnapshotConfig]
     footswitches: tuple[FootswitchEntry, ...]
+    longpress_layers: tuple[dict[int, Longpress | None], ...]  # lowest first; only what each layer sets
     encoders: tuple[EncoderEntry, ...]
     analog_controllers: tuple[AnalogEntry, ...]
 
@@ -285,6 +276,15 @@ def _merged_entries(
     return tuple(base[k] for k in sorted(base))
 
 
+def longpress_layer(section: HardwareSection | UnsetType, known: Container[int]) -> dict[int, Longpress | None]:
+    entries = section.footswitches if section is not UNSET else UNSET
+    return {
+        control_id: entry.longpress
+        for control_id, entry in _by_id(entries, "footswitches").items()
+        if entry.longpress is not UNSET and control_id in known
+    }
+
+
 def _hardware(doc: ConfigDocument | None) -> HardwareSection | UnsetType:
     return doc.hardware if doc is not None else UNSET
 
@@ -322,12 +322,15 @@ def merge(default: ConfigDocument, pedalboard: ConfigDocument | None = None) -> 
         if section is not UNSET and section.midi is not UNSET:
             channel = section.midi.channel
 
+    known = _by_id(base.footswitches if base is not UNSET else UNSET, "footswitches")
+
     return MergedDocument(
         version=base.version if base is not UNSET else UNSET,
         midi_channel=channel,
         external_midi=_merged_external_midi(base, over),
         blend_snapshots=blend,
         footswitches=_merged_entries(base, over, lambda s: s.footswitches, "footswitches"),
+        longpress_layers=(longpress_layer(base, known), longpress_layer(over, known)),
         encoders=_merged_entries(base, over, lambda s: s.encoders, "encoders"),
         analog_controllers=_merged_entries(base, over, lambda s: s.analog_controllers, "analog_controllers"),
     )

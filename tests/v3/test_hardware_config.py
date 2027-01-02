@@ -27,6 +27,11 @@ def _cfg(hw, footswitches=None, encoders=None, analog_controls=None) -> config.P
     return adapt(merge(hw.default_cfg, overlay))
 
 
+def _holds(hw, slot: int, action: str) -> bool:
+    spec = hw.longpress(hw.footswitches[slot])
+    return isinstance(spec, tuple) and action in spec
+
+
 # ---------------------------------------------------------------------------
 # Footswitch longpress — existing behaviour
 # ---------------------------------------------------------------------------
@@ -35,7 +40,7 @@ def _cfg(hw, footswitches=None, encoders=None, analog_controls=None) -> config.P
 def test_footswitch_longpress_set_from_default(v3_system: SystemFixture):
     """FS0 longpress comes from default_config after fixture setup."""
     hw = v3_system.hw
-    assert "previous_snapshot" in hw.footswitches[0].longpress_groups
+    assert _holds(hw, 0, "previous_snapshot")
 
 
 def test_footswitch_longpress_override(v3_system: SystemFixture):
@@ -44,7 +49,7 @@ def test_footswitch_longpress_override(v3_system: SystemFixture):
 
     hw.reinit(_cfg(hw, footswitches=[{"id": 0, "longpress": "toggle_bypass"}]))
 
-    assert "toggle_bypass" in hw.footswitches[0].longpress_groups
+    assert _holds(hw, 0, "toggle_bypass")
 
 
 def test_footswitch_longpress_reset_to_default(v3_system: SystemFixture):
@@ -54,8 +59,8 @@ def test_footswitch_longpress_reset_to_default(v3_system: SystemFixture):
     hw.reinit(_cfg(hw, footswitches=[{"id": 0, "longpress": "toggle_bypass"}]))
     hw.reinit(adapt(merge(hw.default_cfg)))
 
-    assert "previous_snapshot" in hw.footswitches[0].longpress_groups
-    assert "toggle_bypass" not in hw.footswitches[0].longpress_groups
+    assert _holds(hw, 0, "previous_snapshot")
+    assert not _holds(hw, 0, "toggle_bypass")
 
 
 def test_pedalboard_that_clears_the_section_restores_the_base(v3_system: SystemFixture):
@@ -67,7 +72,7 @@ def test_pedalboard_that_clears_the_section_restores_the_base(v3_system: SystemF
     overlay = config.parse({"hardware": {"footswitches": None}}, "<test>")
     hw.reinit(adapt(merge(hw.default_cfg, overlay)))
 
-    assert "previous_snapshot" in hw.footswitches[0].longpress_groups
+    assert _holds(hw, 0, "previous_snapshot")
     assert hw.footswitches[0].lcd_color is None
     assert hw.footswitches[0].midi_CC is not None
 
@@ -88,7 +93,7 @@ def test_nav_encoder_takes_no_config(v3_system: SystemFixture):
 def test_footswitch_unmentioned_keeps_default_longpress(v3_system: SystemFixture):
     hw = v3_system.hw
     hw.reinit(_cfg(hw, footswitches=[{"id": 0, "preset": 2}]))
-    assert "previous_snapshot" in hw.footswitches[0].longpress_groups
+    assert _holds(hw, 0, "previous_snapshot")
 
 
 def test_footswitch_longpress_suppress_with_none(v3_system: SystemFixture):
@@ -97,7 +102,7 @@ def test_footswitch_longpress_suppress_with_none(v3_system: SystemFixture):
 
     hw.reinit(_cfg(hw, footswitches=[{"id": 0, "longpress": None}]))
 
-    assert len(hw.footswitches[0].longpress_groups) == 0
+    assert hw.longpress(hw.footswitches[0]) is None
 
 
 # ---------------------------------------------------------------------------

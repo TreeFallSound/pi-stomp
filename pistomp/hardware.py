@@ -34,13 +34,17 @@ from pistomp.inputled import InputLed
 from pistomp.controller import ControlType, Controller, RoutingInfo
 from pistomp.config.model import (
     AnalogBinding,
+    ChordBinding,
     EncoderBinding,
     FootswitchBinding,
-    LongpressAction,
+    LongpressMidiCC,
+    LongpressSpec,
     PedalboardConfig,
     PresetStep,
+    SnapshotName,
 )
 from pistomp.config.schema_v1 import ConfigDocument
+from pistomp.footswitch_chords import chord_key
 import pistomp.relay as Relay
 
 _Binding = TypeVar("_Binding", FootswitchBinding, EncoderBinding, AnalogBinding)
@@ -130,11 +134,19 @@ class Hardware(ABC):
                 except Exception as e:
                     logging.warning(f"Failed to sync analog control {control.midi_CC}: {e}")
 
-    def longpress_action(self, fs: Footswitch.Footswitch) -> LongpressAction | None:
-        """The mapping form of longpress, which has no home on the footswitch."""
-        binding = self.config.footswitch(fs.id) if fs.id is not None else None
-        spec = binding.longpress if binding is not None else None
-        return None if spec is None or isinstance(spec, tuple) else spec
+    def longpress(self, fs: Footswitch.Footswitch) -> LongpressSpec | None:
+        binding = self.__binding(self.config.footswitch, self.base_config.footswitch, fs.id)
+        return binding.longpress if binding is not None else None
+
+    @property
+    def chords(self) -> dict[ChordBinding, list[Footswitch.Footswitch]]:
+        """Leaves out a chord with a footswitch that does not exist."""
+        by_id = {fs.id: fs for fs in self.footswitches}
+        return {
+            chord: [by_id[i] for i in chord.switches]
+            for chord in self.config.chords
+            if all(i in by_id for i in chord.switches)
+        }
 
     def is_external(self, controller: Controller) -> bool:
         return controller in self.external_routing
@@ -157,7 +169,7 @@ class Hardware(ABC):
         self.config = config
         self.external_routing.clear()
         self.controllers.clear()
-        self.handler.chord_helper.rebuild(self.handler.callbacks)
+        self.handler.chord_helper.rebuild({chord_key(c.switches): members for c, members in self.chords.items()})
 
         if self.external_midi is not None:
             self.external_midi.set_config(config.external_midi)
@@ -168,7 +180,6 @@ class Hardware(ABC):
             binding = self.__binding(config.footswitch, self.base_config.footswitch, fs.id)
             if binding is not None:
                 self.__apply_footswitch(fs, binding)
-            self.handler.chord_helper.register(fs)
 
         for enc in self.encoders:
             if enc.type is ControlType.NAV:
@@ -181,6 +192,19 @@ class Hardware(ABC):
             binding = self.__binding(config.analog_control, self.base_config.analog_control, ac.id)
             if binding is not None:
                 self.__apply_analog_control(ac, binding)
+
+        for port in self.__longpress_ports(config):
+            if self.external_midi is not None:
+                self.external_midi.open_port(port)
+
+    @staticmethod
+    def __longpress_ports(config: PedalboardConfig) -> set[str]:
+        actions = (
+            *(b.longpress for b in config.footswitches),
+            *(b.longpress for b in config.encoders),
+            *(c.action for c in config.chords),
+        )
+        return {a.midi_port for a in actions if isinstance(a, LongpressMidiCC) and a.midi_port is not None}
 
     @staticmethod
     def __binding(
@@ -273,9 +297,6 @@ class Hardware(ABC):
             if b.adc_input is None:
                 logging.error("Config file error. Analog control %d has no adc_input", b.id)
                 continue
-            if b.midi_CC is None:
-                logging.error("Config file error. Analog control %d has no midi_CC", b.id)
-                continue
 
             control = AnalogMidiControl.AnalogMidiControl(
                 self.spi, b.adc_input, b.threshold, b.midi_CC, b.midi_channel, b.type, b.id, b.autosync
@@ -346,8 +367,10 @@ class Hardware(ABC):
         fs.clear_relays()
         fs.add_preset(direction=None, callback_arg=None)
         fs.set_lcd_color(binding.color)
-        spec = binding.longpress
-        fs.longpress_groups = list(spec) if isinstance(spec, tuple) else []
+        fs.taptempo = None
+        if binding.tap_tempo is not None:
+            fs.taptempo = self.taptempo
+            self.taptempo.set_callback(self.handler.get_callback(binding.tap_tempo))
         fs.set_midi_channel(binding.midi_channel)
         fs.set_midi_CC(binding.midi_CC)
 
@@ -363,6 +386,9 @@ class Hardware(ABC):
             if isinstance(binding.preset, PresetStep):
                 fs.add_preset(direction=binding.preset.value)
                 fs.set_display_label("Pre+" if binding.preset is PresetStep.UP else "Pre-")
+            elif isinstance(binding.preset, SnapshotName):
+                fs.add_preset(callback_arg=binding.preset.name)
+                fs.set_display_label(binding.preset.name)
             else:
                 fs.add_preset(direction=str(binding.preset), callback_arg=binding.preset)
                 fs.set_display_label(str(binding.preset))

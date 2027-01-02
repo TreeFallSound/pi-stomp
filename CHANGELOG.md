@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Compressor panels now include Attack and Release plus plugin-specific controls such as Mix, Limiter, Gate, Slew, Sidechain, RMS and Stereo Link. The panel shows a live gain-reduction dot and bar on the transfer graph and a pinned GR readout with peak hold.
 - Calf Compressor (stereo), CAPS CompressX2 and Invada stereo compressor now have their own panels, with the correct left/right audio ports and stereo-specific controls.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
+- Set what controls do in two small new files that hold only your changes: `device.yml` for the whole pedal and `pedalboard.yml` for one board. Chords are written as `A+B`, snapshots go by name, and holds can send MIDI to other gear. Your `default_config.yml` and `config.yml` still work, and older versions ignore the new files.
 - x42-eq, DISTRHO, ZamEQ2, Calf 5-band and rkr Parametric EQ panels have an output Gain step after the last band. It is the line across the graph, and moves the whole curve with it: Tweak1 turns it, or click it for its dialog. Turn it down if a boost clips.
 - Hold Reset in an EQ panel to flatten it: every gain goes to 0 dB, and x42-eq's high-pass and low-pass switch off. Frequencies and widths stay. A click still resets to the pedalboard.
 
@@ -47,6 +48,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- Holding A+B or C+D now changes the pedalboard on a v3 set up before footswitch chords existed. To turn one off, put `controls: {A+B: {hold: none}}` in `device.yml`.
+- Redefining one footswitch in a pedalboard's `config.yml` no longer breaks the chord it is in, or makes its partner's long-press change the pedalboard as well (#230).
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
 - A dialog's corners no longer turn jagged as you use it.
 - A pedalboard that makes the volume knob an ordinary MIDI knob now works after switching from one where it sets the volume.

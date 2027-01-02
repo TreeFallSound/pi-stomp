@@ -58,7 +58,7 @@ The LCD is created by each hardware subclass in `init_lcd()` and injected into t
 
 Every hardware input flows through one path on all hardware versions: a `Controller` reads its detector, advances its own state, packages what happened into an immutable event, and hands it to a single sink — the handler — whose `handle` cascades LCD → blend mode → its own logic. That final stage is where an event becomes an effect: emit a MIDI CC, send a WebSocket param, set audio-card volume, or drive UI navigation. There is no router class.
 
-*Which* effect a given control fires is declared data, resolved by precedence, not per-panel `if` chains: each control class (nav, volume, tweak encoder, pot/expression, footswitch) has a fixed chain of contexts consulted top-down (open panel → blend → pedalboard — nav is the one axiom, unbindable by any context), and the winning declaration is what fires. This covers encoder rotation, encoder longpress, and footswitch short-press; the one exception is footswitch chord longpress (a 400ms windowed state machine that can't express "maybe fire later" as a declaration, so it stays as code). This is also the single source badges render from, so a badge is never shown for a binding that isn't actually live.
+*Which* effect a given control fires is declared data, resolved by precedence, not per-panel `if` chains: each control class (nav, volume, tweak encoder, pot/expression, footswitch) has a fixed chain of contexts consulted top-down (open panel → blend → pedalboard — nav is the one axiom, unbindable by any context), and the winning declaration is what fires. This covers encoder rotation, encoder longpress, and footswitch press and longpress. A footswitch longpress first asks `FootswitchChords` which row it is for: a chord's, the footswitch's own, or none. This is also the single source badges render from, so a badge is never shown for a binding that isn't actually live.
 
 **Full design: `pistomp/input/README.md`.**
 
@@ -90,15 +90,40 @@ By default every control emits to the virtual Through port. A control can instea
 
 ## Configuration Overlay
 
-Two config layers merge at pedalboard load time:
+`pistomp.config.resolve(default_cfg, bundle)` runs at pedalboard load. It lays each file over the ones before it, so later ones win:
 
-```
-Default config (setup/config_templates/)
-Per-pedalboard config ({bundle}/config.yml)
-  ↓ pistomp.config.resolve(default_cfg, bundle)
-    → merge() overlays the two YAML documents
-    → adapt() applies built-in defaults and converts to frozen model types
-```
+| | Old file | New file |
+|---|---|---|
+| **Device** | 1. `~/data/config/default_config.yml`, written by firstboot from `setup/config_templates/` | 2. `~/data/config/device.yml` |
+| **Pedalboard** | 3. `{bundle}/config.yml` | 4. `{bundle}/pedalboard.yml` |
+
+A pedalboard always wins over the device, even when its file is the old one: a change for the whole pedal must not overwrite a board's own choice. On a v3 whose `default_config.yml` has no chords at all, A+B and C+D change the pedalboard; `A+B: {hold: none}` in `device.yml` turns one off.
+
+The new files hold one section per subject, and only what the player changed. `controls` is the first section. Everything else still comes from the old files, and moves one subject at a time.
+
+**Rules for the new files.** They have no version number and no migrations, so these keep an upgrade and a downgrade safe:
+
+1. **The old files are frozen.** We read them forever. New code never writes them or adds keys: releases 3.3.0 to 3.4.2 reject a whole file for one unknown key, and then do not start.
+2. **Only add.** Never remove or rename a key or an action, or change what it means. Files in `tests/config_samples/` must load forever; add one when a release can write something new.
+3. **Skip what you do not know, one setting at a time.** The layer below shows through. Never do half an action: a release that ignored `only_on` in `{cc: 20, only_on: Lead}` would send CC 20 all the time.
+4. **Left out means inherit.** Off is the word `none`.
+5. **Turn a file into model types, then layer.** Never merge the raw keys of two formats.
+6. **Use maps with names.** They merge by name. A list replaces the whole list below it.
+
+**To move a subject to the new files:** add its name to `_SECTIONS`, its types and parser, and a function that lays it over a `PedalboardConfig`; call that next to `adapt_controls.apply`. In the same release, change everything that writes the old setting, such as `expression-pedal.sh` in pi-gen-pistomp, or it will appear to do nothing.
+
+**`controls` has no word for "the usual CC".** Write the number, as in `tweak3: {turn: {cc: 72}}`. A board's MIDI-learn was made with a number, so it keeps working if the defaults change. The stock ones:
+
+| | A to D | Tweak1 to 3 | exp1 |
+|---|---|---|---|
+| v3 | 60, 61, 62, 63 | 70, 71, 72 (Tweak3 is the volume unless set) | 75 |
+| v2 | 61, 62, 63 | 70, 71 | 77 |
+
+**`exp1` is fitted when `device.yml` gives it a CC**, as in `exp1: {move: {cc: 75}}`, and not when it says `move: none`. A pedalboard can't add it, because an empty v3 input floats and sends noise. Restart pi-Stomp after adding it.
+
+**`device` is the ALSA client name** from `aconnect -l`, as `midi_port` was. Case doesn't matter; the rest must match.
+
+MOD-UI copies a board's top-level `.yml` files on Save As. pi-Stomp owns them; MOD-UI never reads them.
 
 `Hardware.reinit(PedalboardConfig)` applies the resolved config: MIDI routing, footswitch profiles, encoder type/longpress, external MIDI. It does not merge layers. A control that the resolved config does not name falls back to its base-config binding, so no state of the pedalboard before it can survive. `ControllerManager.bind(current)` builds the controller–parameter subscriptions onto the `Current`, which owns them; `current.close()` releases them.
 
@@ -108,17 +133,17 @@ Per-pedalboard config ({bundle}/config.yml)
 
 | Layer | File | Responsibility |
 |---|---|---|
-| File format | `schema_v1.py` | Parses and validates YAML. Knows only YAML structure. |
-| Adapter | `adapt_v1.py` | Converts file-format types to model types. Applies built-in defaults. |
+| File format | `schema_controls.py`, `schema_v1.py` | Parses and validates YAML. Knows only YAML structure. |
+| Adapter | `adapt_controls.py`, `adapt_v1.py` | Converts file-format types to model types. Applies built-in defaults. |
 | Model | `model.py` | Frozen types that the application reads. Knows nothing about YAML. |
 
-Only `adapt_v1.py` changes when the file format changes. The model is stable.
+Only the adapters change when a file format changes. The model is stable.
 
-**Three-valued field semantics**: msgspec distinguishes `UNSET` (key absent from YAML) from `None` (explicit `null` in YAML) from a value. In `_merged_entries`, `None` means the pedalboard explicitly clears that section and the function returns `()`. `UNSET` means the pedalboard does not address that section and the function returns the base entries unchanged.
+Editors read `schemas/*.json`. They are stricter than the reader, so an editor marks a typo that the pedal would skip. After changing `schema_controls.py`, run `uv run python -m tools.config_schemas`.
 
-Config files:
-- `/home/pistomp/data/config/default_config.yml` (written by firstboot from templates)
-- `{pedalboard_bundle}/config.yml` (per-pedalboard overlay)
+**Chords are explicit in the model** (`PedalboardConfig.chords`). The old format spells one as a longpress name that several footswitches list, so `adapt_v1` groups each layer alone. A board that redefines one footswitch neither breaks its chord nor pairs it with a footswitch the board never mentions.
+
+**Three-valued field semantics** (old format): msgspec distinguishes `UNSET` (key absent from YAML) from `None` (explicit `null` in YAML) from a value. In `_merged_entries`, `None` means the pedalboard explicitly clears that section and the function returns `()`. `UNSET` means the pedalboard does not address that section and the function returns the base entries unchanged.
 
 ## MOD Integration
 
@@ -145,7 +170,7 @@ The blend system is in `blend/`.
 Smaller pieces the loop drives, each self-contained — start at the named file:
 
 - **JACK clients** (`pistomp/native/`) — the tuner, metronome, compressor meter and input meter are C programs, run as subprocesses by an `AudioProcessClient`: Python there costs far more DSP load and takes seconds to start on a Pi 3. They take commands on stdin and publish through shared memory, whose structs are declared in both C and `ctypes`. `offline.py` loads their DSP without JACK for tests and tools.
-- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection in its JACK client. Toggled by a footswitch longpress group.
+- **Tuner** (`pistomp/tuner/`) — fullscreen LCD panel showing pitch; YIN pitch detection in its JACK client. Toggled by a footswitch longpress.
 - **Input meter** (`pistomp/inputmeter/`, `pistomp/inputled.py`) — its JACK client publishes each period's peak on both capture ports; the LEDs show signal, near clipping and clipped.
 - **Local-monitor mute** (`modalapi/jack_mute.py`) — disconnects mod-monitor from `system:playback` to silence the pi's output while other JACK clients still get signal.
 - **Network managers** (`modalapi/wifi/`, `modalapi/ethernet/`) — nmcli-backed status/config polled at 2s. Blocking subprocess work runs off the UI thread.
@@ -200,13 +225,13 @@ mod-ui applies bypass, broadcasts via WebSocket
 
 ### Footswitches (`pistomp/footswitch.py`)
 
-A footswitch is a Controller that emits a switch event; the binding table decides what the press means — plugin :bypass (`ParamEffect`), preset change (`PresetEffect`), tap tempo (`TapTempoEffect`), or MIDI-CC toggle (`MidiCcEffect`). `Modhandler. _handle_footswitch` resolves the table and fires via `_fire_row`; a longpress with no table row falls through to the chord resolver. Config overlay per pedalboard can change MIDI CC, relay binding, preset, color, and longpress groups.
+A footswitch is a Controller that emits a switch event; the binding table decides what the press means — plugin :bypass (`ParamEffect`), preset change (`PresetEffect`), tap tempo (`TapTempoEffect`), or MIDI-CC toggle (`MidiCcEffect`). `Modhandler. _handle_footswitch` resolves the table and fires via `_fire_row`. Config overlay per pedalboard can change MIDI CC, relay binding, preset, color, longpress, and chords.
 
-**Longpress groups** let two footswitches held together fire a shared action (`next_snapshot`, `toggle_tuner_enable`, …) within a 400ms window. The resolver is `FootswitchChords`, owned by the handler.
+**Chords** let two or more footswitches held together fire one action (`next_pedalboard`, `toggle_tuner_enable`, a snapshot, a MIDI CC, …). Each has its own LONGPRESS row, keyed by `chord_key`. `FootswitchChords`, owned by the handler, decides from physical hold state which row a longpress fires.
 
 ### Encoders (`pistomp/encoder.py`, `pistomp/encoder_controller.py`)
 
-`Encoder` is the raw quadrature decoder; `EncoderController` is the Controller wrapping it (quantizer, parameter, absorbed push-button). The handler routes nav and volume by type; every other rotation emits a MIDI CC via `_emit_midi()` — the sole transport to mod-host, which applies its MIDI-learn mapping on receipt. The binding table is still resolved (for badge shadow-state), but the effect type no longer branches the response: `ParamEffect` and `MidiCcEffect` are both paint-only for encoder turns. Local `parameter.value` is written so reactive observers repaint; `display_parameter_value` keeps the dialog alive. Encoder longpress resolves a `CallbackEffect` row (built from the encoder's configured longpress name) via the same table, fired by `Modhandler._fire_row`.
+`Encoder` is the raw quadrature decoder; `EncoderController` is the Controller wrapping it (quantizer, parameter, absorbed push-button). The handler routes nav and volume by type; every other rotation emits a MIDI CC via `_emit_midi()` — the sole transport to mod-host, which applies its MIDI-learn mapping on receipt. The binding table is still resolved (for badge shadow-state), but the effect type no longer branches the response: `ParamEffect` and `MidiCcEffect` are both paint-only for encoder turns. Local `parameter.value` is written so reactive observers repaint; `display_parameter_value` keeps the dialog alive. Encoder longpress resolves a row built from its configured longpress via the same table, fired by `Modhandler._fire_row`.
 
 ### Analog Controls (`pistomp/analogmidicontrol.py`)
 
