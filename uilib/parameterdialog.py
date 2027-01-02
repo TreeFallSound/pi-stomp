@@ -80,12 +80,14 @@ _TITLE_LIFT = 7  # the name row stands in for a title bar, which Dialog centres 
 
 _WHITE: ColorRGB = (255, 255, 255)
 _TINT_LIGHTNESS = 0.1519  # of the background's top edge, in every plugin's colour
+_YELLOW_TINT_LIGHTNESS = 0.184  # a yellow as dark as the others looks black
 
 
 def _tint(accent: ColorRGB) -> tuple[float, float, float]:
-    # Lightness goes by the cube root of light, and light by the square of a channel.
-    scale = (_TINT_LIGHTNESS / lightness(accent)) ** 1.5
     r, g, b = accent
+    yellow = min(r, g) > 0.7 * max(r, g) and b < 0.5 * min(r, g)
+    # Lightness goes by the cube root of light, and light by the square of a channel.
+    scale = ((_YELLOW_TINT_LIGHTNESS if yellow else _TINT_LIGHTNESS) / lightness(accent)) ** 1.5
     return r * scale, g * scale, b * scale
 
 
