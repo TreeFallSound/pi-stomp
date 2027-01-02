@@ -371,7 +371,7 @@ class ControllerManager:
                 return CallbackEffect(name=action)
             case LongpressMidiCC():
                 channel = action.midi_channel if action.midi_channel is not None else control.midi_channel
-                return RawMidiCcEffect(channel=channel, cc=action.cc, port=action.midi_port, strict=action.strict_port)
+                return RawMidiCcEffect(channel=channel, cc=action.cc, port=action.midi_port)
             case LongpressPreset(preset=SnapshotName(name)):
                 return SnapshotEffect(name=name)
             case LongpressPreset():

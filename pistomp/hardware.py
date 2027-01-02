@@ -351,13 +351,13 @@ class Hardware(ABC):
             return
         self.controllers["%d:%d" % (control.midi_channel, control.midi_CC)] = control
 
-    def __route(self, control: Controller, midi_port: str | None, strict: bool) -> None:
+    def __route(self, control: Controller, midi_port: str | None) -> None:
         port = self.__validate_midi_port(midi_port) if midi_port else None
         if port is None or self.external_midi is None:
             self.external_routing.pop(control, None)
             return
         self.external_midi.open_port(port)
-        self.external_routing[control] = RoutingInfo.external(port, strict)
+        self.external_routing[control] = RoutingInfo.external(port)
 
     def __apply_footswitch(self, fs: Footswitch.Footswitch, binding: FootswitchBinding) -> None:
         fs.toggled = False
@@ -394,7 +394,7 @@ class Hardware(ABC):
                 fs.set_display_label(str(binding.preset))
 
         self.register_controller(fs)
-        self.__route(fs, binding.midi_port, binding.strict_port)
+        self.__route(fs, binding.midi_port)
 
     def __apply_encoder(self, enc: Controller, binding: EncoderBinding) -> None:
         enc.type = binding.type
@@ -404,7 +404,7 @@ class Hardware(ABC):
         if isinstance(enc, EncoderController.EncoderController):
             enc.set_longpress(binding.longpress)
         self.register_controller(enc)
-        self.__route(enc, binding.midi_port, binding.strict_port)
+        self.__route(enc, binding.midi_port)
 
     def __apply_analog_control(self, control: Controller, binding: AnalogBinding) -> None:
         control.disabled = binding.disable
@@ -413,4 +413,4 @@ class Hardware(ABC):
         if isinstance(control, AnalogMidiControl.AnalogMidiControl):
             control.autosync = binding.autosync
         self.register_controller(control)
-        self.__route(control, binding.midi_port, binding.strict_port)
+        self.__route(control, binding.midi_port)

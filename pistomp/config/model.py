@@ -49,7 +49,6 @@ class LongpressMidiCC:
     cc: int
     midi_channel: int | None = None  # None: the control's own channel
     midi_port: str | None = None
-    strict_port: bool = False  # send nothing when the port is missing; False sends to MOD
 
     def label(self) -> str:
         return f"MIDI CC {self.cc}" if self.midi_port is None else f"{self.midi_port} CC {self.cc}"
@@ -107,7 +106,6 @@ class FootswitchBinding:
     uses_relay: bool
     color: str | None
     disable: bool
-    strict_port: bool = False
 
 
 @dataclass(frozen=True)
@@ -119,7 +117,6 @@ class EncoderBinding:
     midi_port: str | None
     longpress: str | LongpressAction | None
     disable: bool
-    strict_port: bool = False
 
 
 @dataclass(frozen=True)
@@ -133,7 +130,6 @@ class AnalogBinding:
     midi_channel: int
     midi_port: str | None
     disable: bool
-    strict_port: bool = False
 
 
 @dataclass(frozen=True)

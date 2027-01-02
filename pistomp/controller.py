@@ -42,11 +42,10 @@ class ControlType(StrEnum):
 @dataclass(frozen=True)
 class RoutingInfo:
     port_name: str
-    strict: bool = False  # send nothing when the port is missing; False sends to MOD
 
     @classmethod
-    def external(cls, port_name: str, strict: bool = False) -> "RoutingInfo":
-        return cls(port_name=port_name, strict=strict)
+    def external(cls, port_name: str) -> "RoutingInfo":
+        return cls(port_name=port_name)
 
 
 class AnalogDisplayInfo(TypedDict, total=False):

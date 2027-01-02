@@ -175,33 +175,6 @@ def test_chord_sends_midi_to_gear(v3_system: SystemFixture, tmp_path, monkeypatc
     assert sent == [("C4", [0xB2, 104, 127])]
 
 
-@pytest.mark.parametrize(
-    "files,to_mod",
-    [
-        ({"pedalboard": "controls: {A: {press: {cc: 5, channel: 3, device: C4}, hold: {cc: 6, channel: 3, device: C4}}}"}, []),
-        (
-            {
-                "config": "hardware: {external_midi: {enabled: true},"
-                " footswitches: [{id: 0, midi_CC: 5, midi_channel: 2, midi_port: C4}]}"
-            },
-            [[0xB2, 5]],
-        ),
-    ],
-    ids=["device", "midi_port"],
-)
-def test_unplugged_gear(v3_system: SystemFixture, tmp_path, monkeypatch, files, to_mod):
-    handler, hw = v3_system.handler, v3_system.hw
-    monkeypatch.setattr(handler.external_midi, "_get_available_ports", lambda: [])
-    hw.external_midi = handler.external_midi
-    _load_board(v3_system, tmp_path, **files)
-    hw.midiout.send_message.reset_mock()
-
-    hw.footswitches[0]._on_switch(RELEASED, timestamp=1.0)
-    _mature(hw.footswitches[0])
-
-    assert [c.args[0][:2] for c in hw.midiout.send_message.call_args_list] == to_mod
-
-
 def test_snapshots_by_name(v3_system: SystemFixture, tmp_path, monkeypatch):
     handler = v3_system.handler
     _load_board(

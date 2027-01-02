@@ -114,7 +114,7 @@
           "maximum": 16
         },
         "device": {
-          "description": "Send to this MIDI device, by its name in `aconnect -l`. Nothing is sent while it is unplugged",
+          "description": "Send to this MIDI device, by its name in `aconnect -l`",
           "type": "string"
         }
       },
@@ -221,7 +221,7 @@
           "maximum": 16
         },
         "device": {
-          "description": "Send to this MIDI device, by its name in `aconnect -l`. Nothing is sent while it is unplugged",
+          "description": "Send to this MIDI device, by its name in `aconnect -l`",
           "type": "string"
         }
       },

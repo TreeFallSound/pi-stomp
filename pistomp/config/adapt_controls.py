@@ -99,11 +99,10 @@ def _added_exp1(config: PedalboardConfig) -> tuple[AnalogBinding, ...]:
 def _sending(binding: _B, action: str | SendCc | SnapshotOrCc, channel: int) -> _B:
     if isinstance(action, str) or action.cc is UNSET:
         # A plugin that learned the old CC would answer as well.
-        return replace(binding, midi_CC=None, midi_channel=channel, midi_port=None, strict_port=False)
+        return replace(binding, midi_CC=None, midi_channel=channel, midi_port=None)
     if action.channel is not UNSET:
         channel = action.channel - 1
-    port = _optional(action.device)
-    return replace(binding, midi_CC=action.cc, midi_channel=channel, midi_port=port, strict_port=port is not None)
+    return replace(binding, midi_CC=action.cc, midi_channel=channel, midi_port=_optional(action.device))
 
 
 def _pressing(binding: FootswitchBinding, press: str | SnapshotOrCc, channel: int) -> FootswitchBinding:
@@ -124,8 +123,7 @@ def _held(hold: str | SnapshotOrCc, channel: int) -> str | LongpressAction | Non
         return None
     if hold.channel is not UNSET:
         channel = hold.channel - 1
-    port = _optional(hold.device)
-    return LongpressMidiCC(cc=hold.cc, midi_channel=channel, midi_port=port, strict_port=port is not None)
+    return LongpressMidiCC(cc=hold.cc, midi_channel=channel, midi_port=_optional(hold.device))
 
 
 def _footswitches(config: PedalboardConfig, controls: Controls) -> list[FootswitchBinding]:

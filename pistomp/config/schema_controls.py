@@ -41,10 +41,7 @@ PEDAL_PATTERN = "^exp1$"
 
 Cc = Annotated[int, Meta(ge=0, le=127, description="MIDI CC to send. MOD-UI can learn it")]
 Channel = Annotated[int, Meta(ge=1, le=16, description="MIDI channel, 1-16. Required with `device`")]
-Device = Annotated[
-    str,
-    Meta(description="Send to this MIDI device, by its name in `aconnect -l`. Nothing is sent while it is unplugged"),
-]
+Device = Annotated[str, Meta(description="Send to this MIDI device, by its name in `aconnect -l`")]
 
 
 class SendCc(Struct, frozen=True, forbid_unknown_fields=True):

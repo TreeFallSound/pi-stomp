@@ -262,7 +262,7 @@ controls:
     assert _switch(config, "A").preset == SnapshotName("Lead")
     assert _switch(config, "A").longpress == LongpressPreset(SnapshotName("12"))
     assert _switch(config, "B").longpress == LongpressMidiCC(64, midi_channel=13)
-    assert ChordBinding((0, 1), LongpressMidiCC(104, midi_channel=2, midi_port="C4", strict_port=True)) in config.chords
+    assert ChordBinding((0, 1), LongpressMidiCC(104, midi_channel=2, midi_port="C4")) in config.chords
     knob = config.encoder(1)
     assert knob is not None
     assert (knob.midi_CC, knob.midi_channel, knob.midi_port) == (5, 0, "C4")
