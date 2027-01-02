@@ -120,6 +120,9 @@ class Plugin:
         hidden = self.customization.hidden_params
         return {s: p for s, p in self.parameters.items() if not p.hidden and s not in hidden}
 
+    def parameter_label(self, symbol: Symbol) -> str:
+        return self.customization.param_labels.get(symbol, self.parameters[symbol].full_name)
+
     def is_bypassed(self) -> bool:
         param = self.parameters.get(BYPASS_SYMBOL)
         if param is not None:

@@ -46,6 +46,15 @@ class TestIsHiddenPort:
     def test_plain_port_is_visible(self):
         assert not is_hidden_port(_port("gain"))
 
+    @pytest.mark.parametrize("name", ["unused", " Unused 2 ", "unused_1", "E/R (unused)"])
+    def test_unused_placeholders_are_hidden(self, name):
+        plugin = _plugin([PortInfo(name=name, symbol="placeholder")])
+        assert Symbol("placeholder") in plugin.parameters
+        assert Symbol("placeholder") not in plugin.visible_parameters
+
+    def test_meaningful_name_takes_precedence_over_unused_symbol(self):
+        assert not is_hidden_port(PortInfo(name="Mute unused channels", symbol="unused", shortName="unused"))
+
     def test_not_on_gui_is_hidden(self):
         assert is_hidden_port(_port("thresholdRMS", properties=["notOnGUI"]))
 

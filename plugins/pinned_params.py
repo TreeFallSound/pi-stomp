@@ -74,7 +74,6 @@ def _channels(label: str) -> str:
 
 GX_DELAY_LABELS = _labels(
     {
-        "BPM": "BPM",
         "FEEDBACK": "Feedback",
         "GAIN": "Gain",
         "HIGHPASS": "Highpass",
@@ -82,17 +81,6 @@ GX_DELAY_LABELS = _labels(
         "LEVEL": "Level",
         "MODE": "Mode",
         "NOTES": "Notes",
-    }
-)
-
-ECHO_LABELS = _labels(
-    {
-        "ldelay": "L Delay",
-        "rhaasdelay": "R Delay",
-        "lfeedback": "L Feedback",
-        "rhaasfeedback": "R Feedback",
-        "lecholevel": "L Echo",
-        "recholevel": "R Echo",
     }
 )
 
@@ -124,11 +112,7 @@ MUSICAL_LABELS = _labels(
 
 STRING_LABELS = _labels(
     {
-        "env_attack": "Attack",
-        "env_release": "Release",
-        "cho_depth": "Chorus",
         "master_gain": "Level",
-        "osc_detune": "Detune",
         "osc_pwm_depth": "PWM depth",
         "osc_pwm_frequency": "PWM rate",
         "osc_hp_cutoff_upper": "HP cutoff 4′",
@@ -148,10 +132,10 @@ register(
     customization=PluginCustomization(
         display_name="Collision Drive",
         pinned_params=(
-            PinnedParam(Symbol("DRIVE"), "Drive"),
-            PinnedParam(Symbol("LEVEL"), "Level"),
-            PinnedParam(Symbol("BRIGHT"), "Bright"),
-            PinnedParam(Symbol("GATE"), "Gate"),
+            PinnedParam(Symbol("DRIVE")),
+            PinnedParam(Symbol("LEVEL")),
+            PinnedParam(Symbol("BRIGHT")),
+            PinnedParam(Symbol("GATE")),
         ),
     ),
 )
@@ -161,10 +145,10 @@ register(
     customization=PluginCustomization(
         display_name="C* AmpVTS",
         pinned_params=(
-            PinnedParam(Symbol("gain"), "Gain"),
-            PinnedParam(Symbol("bass"), "Bass"),
-            PinnedParam(Symbol("mid"), "Mid"),
-            PinnedParam(Symbol("treble"), "Treble"),
+            PinnedParam(Symbol("gain")),
+            PinnedParam(Symbol("bass")),
+            PinnedParam(Symbol("mid")),
+            PinnedParam(Symbol("treble")),
         ),
     ),
 )
@@ -175,8 +159,8 @@ register(
         display_name="BollieDelay",
         pinned_params=(
             PinnedParam(Symbol("mix"), "Mix"),
-            PinnedParam(Symbol("feedback"), "Feedback"),
-            PinnedParam(Symbol("crossf"), "Crossfeed"),
+            PinnedParam(Symbol("feedback")),
+            PinnedParam(Symbol("crossf")),
             PinnedParam(Symbol("tempo_mode"), "Tempo"),
         ),
     ),
@@ -187,10 +171,10 @@ register(
     customization=PluginCustomization(
         display_name="BollieDelay XT",
         pinned_params=(
-            PinnedParam(Symbol("CP_FB"), "Feedback"),
-            PinnedParam(Symbol("CP_CF"), "Crossfeed"),
-            PinnedParam(Symbol("CP_GAIN_DRY"), "Dry"),
-            PinnedParam(Symbol("CP_GAIN_WET"), "Wet"),
+            PinnedParam(Symbol("CP_FB")),
+            PinnedParam(Symbol("CP_CF")),
+            PinnedParam(Symbol("CP_GAIN_DRY")),
+            PinnedParam(Symbol("CP_GAIN_WET")),
         ),
     ),
 )
@@ -201,10 +185,10 @@ register(
     customization=PluginCustomization(
         display_name="TAP Dynamics",
         pinned_params=(
-            PinnedParam(Symbol("attack"), "Attack"),
+            PinnedParam(Symbol("attack")),
             PinnedParam(Symbol("release"), "Release"),
             PinnedParam(Symbol("offset"), "Offset"),
-            PinnedParam(Symbol("makeup"), "Makeup"),
+            PinnedParam(Symbol("makeup")),
         ),
     ),
 )
@@ -230,9 +214,9 @@ register(
         display_name="TAP Chorus/Flanger",
         pinned_params=(
             PinnedParam(Symbol("Frequency"), "Rate"),
-            PinnedParam(Symbol("Depth"), "Depth"),
-            PinnedParam(Symbol("Delay"), "Delay"),
-            PinnedParam(Symbol("Contour"), "Contour"),
+            PinnedParam(Symbol("Depth")),
+            PinnedParam(Symbol("Delay")),
+            PinnedParam(Symbol("Contour")),
         ),
     ),
 )
@@ -243,10 +227,10 @@ register(
     customization=PluginCustomization(
         display_name="Gx Amp",
         pinned_params=(
-            PinnedParam(Symbol("PreGain"), "PreGain"),
-            PinnedParam(Symbol("Drive"), "Drive"),
-            PinnedParam(Symbol("MasterGain"), "Master"),
-            PinnedParam(Symbol("Presence"), "Presence"),
+            PinnedParam(Symbol("PreGain")),
+            PinnedParam(Symbol("Drive")),
+            PinnedParam(Symbol("MasterGain")),
+            PinnedParam(Symbol("Presence")),
         ),
     ),
 )
@@ -257,7 +241,7 @@ register(
         display_name="Valve",
         pinned_params=(
             PinnedParam(Symbol("q_p"), "Drive"),
-            PinnedParam(Symbol("dist_p"), "Character"),
+            PinnedParam(Symbol("dist_p")),
         ),
     ),
 )
@@ -267,10 +251,10 @@ register(
     customization=PluginCustomization(
         display_name="Kuiza",
         pinned_params=(
-            PinnedParam(Symbol("Low"), "Low"),
-            PinnedParam(Symbol("Lo_Mid"), "LoMid"),
-            PinnedParam(Symbol("Hi_Mid"), "HiMid"),
-            PinnedParam(Symbol("High"), "High"),
+            PinnedParam(Symbol("Low")),
+            PinnedParam(Symbol("Lo_Mid")),
+            PinnedParam(Symbol("Hi_Mid")),
+            PinnedParam(Symbol("High")),
         ),
     ),
 )
@@ -282,10 +266,10 @@ register(
         param_labels=MUSICAL_LABELS,
         param_choice_fns={Symbol(s): _beat for s in ("DEL1", "DEL2", "OFFS")},
         pinned_params=(
-            PinnedParam(Symbol("TEMPO"), "Tempo"),
+            PinnedParam(Symbol("TEMPO")),
             PinnedParam(Symbol("WETDRY"), "Mix"),
-            PinnedParam(Symbol("LRCr"), "L/R cross"),
-            PinnedParam(Symbol("DAMP"), "Damping"),
+            PinnedParam(Symbol("LRCr")),
+            PinnedParam(Symbol("DAMP")),
         ),
     ),
 )
@@ -296,10 +280,10 @@ register(
         display_name="String Machine",
         param_labels=STRING_LABELS,
         pinned_params=(
-            PinnedParam(Symbol("env_attack"), "Attack"),
-            PinnedParam(Symbol("env_release"), "Release"),
-            PinnedParam(Symbol("cho_depth"), "Chorus"),
-            PinnedParam(Symbol("master_gain"), "Level"),
+            PinnedParam(Symbol("env_attack")),
+            PinnedParam(Symbol("env_release")),
+            PinnedParam(Symbol("cho_depth")),
+            PinnedParam(Symbol("master_gain")),
         ),
     ),
 )
@@ -309,10 +293,10 @@ register(
     customization=PluginCustomization(
         display_name="ePiano",
         pinned_params=(
-            PinnedParam(Symbol("env_decay"), "Decay"),
-            PinnedParam(Symbol("env_release"), "Release"),
-            PinnedParam(Symbol("hardness"), "Hardness"),
-            PinnedParam(Symbol("modulation"), "Mod"),
+            PinnedParam(Symbol("env_decay")),
+            PinnedParam(Symbol("env_release")),
+            PinnedParam(Symbol("hardness")),
+            PinnedParam(Symbol("modulation")),
         ),
     ),
 )
@@ -323,9 +307,9 @@ register(
         display_name="Degrade",
         param_display_fns={Symbol("rate"): _frequency, Symbol("post_filt"): _frequency, Symbol("non_lin"): _unitless},
         pinned_params=(
-            PinnedParam(Symbol("quant"), "Quant"),
-            PinnedParam(Symbol("rate"), "Rate"),
-            PinnedParam(Symbol("headroom"), "Headroom"),
+            PinnedParam(Symbol("quant")),
+            PinnedParam(Symbol("rate")),
+            PinnedParam(Symbol("headroom")),
             PinnedParam(Symbol("post_filt"), "Post"),
         ),
     ),
@@ -339,9 +323,8 @@ register(
 register(
     "http://moddevices.com/plugins/tap/echo",
     customization=PluginCustomization(
-        param_labels=ECHO_LABELS,
         pinned_params=tuple(
-            PinnedParam(Symbol(s), ECHO_LABELS[Symbol(s)]) for s in ("ldelay", "rhaasdelay", "lecholevel", "recholevel")
+            PinnedParam(Symbol(s)) for s in ("ldelay", "rhaasdelay", "lecholevel", "recholevel")
         ),
     ),
 )
@@ -351,7 +334,7 @@ register(
     customization=PluginCustomization(
         param_labels=BALANCE_LABELS,
         param_choice_fns={Symbol("monoswap"): _channels},
-        pinned_params=(PinnedParam(Symbol("trim"), "Trim"), PinnedParam(Symbol("balance"), "Balance")),
+        pinned_params=(PinnedParam(Symbol("trim")), PinnedParam(Symbol("balance"))),
     ),
 )
 
@@ -360,8 +343,8 @@ register(
     "http://moddevices.com/plugins/mod-devel/HighPassFilter",
     customization=PluginCustomization(
         pinned_params=(
-            PinnedParam(Symbol("Freq"), "Freq"),
-            PinnedParam(Symbol("Order"), "Order"),
+            PinnedParam(Symbol("Freq")),
+            PinnedParam(Symbol("Order")),
         )
     ),
 )

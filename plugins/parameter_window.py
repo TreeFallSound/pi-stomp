@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable, Sequence
+from functools import lru_cache
 
 from common.contexts import (
     BindingDecl,
@@ -49,6 +50,7 @@ from modalapi.plugin_customization import PinnedParam
 from modalapi.user_files import FileProperty, Folder, UserFile, same_file
 from pistomp.controller import ControlType
 from pistomp.input.event import ControllerEvent, EncoderEvent
+from plugins.parameter_labels import ParameterLabels
 from plugins.chrome import MIN_CHROME_WIDTH, build_bottom_row
 from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
 from plugins.file_picker import PENDING_COLOR, SETTLE_S
@@ -101,8 +103,9 @@ def _fit_text(text: str, font, max_w: int) -> str:
     return text + "…" if text else ""
 
 
-def _slot_box_size() -> tuple[int, int]:
-    return dial_box_size(_ARC_RADIUS, Config().get_font("arc_label"))
+@lru_cache(maxsize=1)
+def _slot_box_size(label_font) -> tuple[int, int]:
+    return dial_box_size(_ARC_RADIUS, label_font)
 
 
 def _discrete_formatter(param: Parameter) -> Callable[[float], tuple[str, str]] | None:
@@ -141,6 +144,7 @@ class ParamSlotWidget(ArcDialWidget):
         parent: Widget,
         badge_char: str | None = None,
     ) -> None:
+        assert slot.label is not None
         self.slot = slot
         self._owner = owner
         param = owner.plugin.parameters.get(slot.symbol)
@@ -231,7 +235,6 @@ class _ListRow(Widget):
         *,
         box: Box,
         symbol: Symbol,
-        label: str,
         badge_char: str | None,
         owner: ParameterWindow,
         font,
@@ -240,7 +243,7 @@ class _ListRow(Widget):
     ) -> None:
         super().__init__(box=box, parent=parent, visible=True)
         self.symbol = symbol
-        self._label = label
+        self._label: str | None = None
         self._badge_char = badge_char
         self._owner = owner
         self._font = font
@@ -260,6 +263,7 @@ class _ListRow(Widget):
         if badge_char == self._badge_char:
             return
         self._badge_char = badge_char
+        self._label = None
         self.refresh()
 
     def _param(self) -> Parameter | None:
@@ -346,9 +350,12 @@ class _ListRow(Widget):
                 self._draw_bar(ctx, param, float(self._value), shade)
 
         # Left column: the name, then its badge (nudged 1px low) just to its right.
-        right_start = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
-        badge_w = BadgeGlyph(self._badge_char).width + _NAME_BADGE_GAP if self._badge_char else 0
-        label = _fit_text(self._label, self._font, max(0, right_start - _NAME_MARGIN - 9 - badge_w))
+        if self._label is None:
+            right_start = ctx.width - _RIGHT_MARGIN - _VALUE_W - _VALUE_GAP - _BAR_LEN
+            badge_w = BadgeGlyph(self._badge_char).width + _NAME_BADGE_GAP if self._badge_char else 0
+            available = right_start - _NAME_MARGIN - 9 - badge_w
+            self._label = self._owner.labels.fit(self.symbol, self._font, available)
+        label = self._label
         ctx.draw_text((_NAME_MARGIN, vy), label, font=self._font, fill=fg)
         if self._badge_char is not None:
             badge = BadgeGlyph(self._badge_char)
@@ -654,8 +661,7 @@ class ParameterWindow(PluginWindow[None]):
                 continue
             if len(slots) >= _MAX_PINNED:
                 break
-            label = self.plugin.customization.param_labels.get(name, param.name)
-            slots.append(PinnedParam(symbol=name, label=label, display_fn=_discrete_formatter(param)))
+            slots.append(PinnedParam(symbol=name, display_fn=_discrete_formatter(param)))
         return slots
 
     # ── PluginWindow contract ───────────────────────────────────────────────
@@ -668,11 +674,19 @@ class ParameterWindow(PluginWindow[None]):
         return self.plugin.file_properties
 
     def _window_size(self) -> tuple[int, int]:
+        self.labels = ParameterLabels(
+            self.plugin.name,
+            {
+                symbol: self.plugin.parameter_label(symbol)
+                for symbol in self.plugin.visible_parameters
+                if symbol != BYPASS_SYMBOL
+            },
+        )
         self.slots = self.build_slots()
         n = len(self.slots)
         cols = min(_MAX_PINNED, n)
         rows = (n + cols - 1) // cols if cols else 0
-        ring_wh, row_h = _slot_box_size()
+        ring_wh, row_h = _slot_box_size(Config().get_font("arc_label"))
         list_params = self._list_params()
         list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
         footer_h = BTN_H + 2 * BTN_GAP
@@ -682,18 +696,26 @@ class ParameterWindow(PluginWindow[None]):
             w = self.WIN_W
         else:
             w = max(_MIN_WINDOW_W, min(self.WIN_W, cols * ring_wh))
-        if list_params:
+        if list_params and w < self.WIN_W:
             font = Config().get_font("default")
-            widest = max(
-                get_text_size(self.plugin.customization.param_labels.get(symbol, p.name), font)[0]
-                for symbol, p in list_params
-            )
-            w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
+            w = max(w, _MIN_ROW_WINDOW_W)
+            for symbol, _ in list_params:
+                width = get_text_size(self.plugin.parameter_label(symbol), font)[0]
+                w = max(w, width + 4 + 8 + 72 + 5 + 42 + 4 + 16)
+                if w >= self.WIN_W:
+                    w = self.WIN_W
+                    break
         if n:
             label_font = Config().get_font("arc_label")
             limit = w // cols - 4
             self.slots = [
-                PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn)
+                PinnedParam(
+                    s.symbol,
+                    _fit_text(s.label.upper(), label_font, limit)
+                    if s.label
+                    else self.labels.fit(s.symbol, label_font, limit, uppercase=True),
+                    s.display_fn,
+                )
                 for s in self.slots
             ]
         return (w, min(max_h, content_h))
@@ -736,7 +758,7 @@ class ParameterWindow(PluginWindow[None]):
         n = len(self.slots)
         cols = min(_MAX_PINNED, n)
         rows = (n + cols - 1) // cols if cols else 0
-        ring_wh, box_h = _slot_box_size()
+        ring_wh, box_h = _slot_box_size(Config().get_font("arc_label"))
         ring_area_h = rows * box_h
         file_props = self._file_properties()
         list_y = ring_area_h + len(file_props) * _ROW_H
@@ -784,7 +806,6 @@ class ParameterWindow(PluginWindow[None]):
             row = _ListRow(
                 box=Box.xywh(0, y, cb.width, _ROW_H),
                 symbol=name,
-                label=self.plugin.customization.param_labels.get(name, param.name),
                 badge_char=self._badge_for(name),
                 owner=self,
                 font=row_font,

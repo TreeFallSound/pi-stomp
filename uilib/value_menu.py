@@ -40,6 +40,9 @@ class ValueMenu(Menu):
         self.edit_context = edit_context
         self.parameter = edit_context.parameter
         font = Config().get_font("default")
+        if kwargs.get("title"):
+            title_font = kwargs.get("title_font") or Config().get_font("default_title")
+            kwargs["title"] = truncate_middle(kwargs["title"], title_font, width)
         room = width - 2 * _MARGIN - get_text_size(_CHECK, font)[0]
         items: list[MenuItem] = [
             (truncate_middle(label, font, room), None, value, value == self.parameter.value)

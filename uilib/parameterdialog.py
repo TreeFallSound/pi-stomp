@@ -23,7 +23,7 @@ from uilib.coverage import ink_alpha
 from uilib.dialog import Dialog
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.image import ImageWidget
-from uilib.misc import InputEvent, WidgetAlign, get_text_size, shade_color
+from uilib.misc import InputEvent, WidgetAlign, get_text_size, shade_color, truncate_middle
 from uilib.text import TextWidget
 from uilib.widget import Widget
 from common.contexts import (
@@ -121,11 +121,12 @@ class Parameterdialog(Dialog):
     BAR_UNFILLED = (100, 100, 240)
 
     @staticmethod
-    def title_for(edit_context: EditContext) -> str:
+    def title_for(edit_context: EditContext, label: str | None = None) -> str:
         parameter = edit_context.parameter
+        name = label or parameter.full_name
         if parameter.instance_id is None:
-            return parameter.name
-        return f"{parameter.instance_id}:{parameter.name}"
+            return name
+        return f"{parameter.instance_id}:{name}"
 
     def __init__(
         self,
@@ -140,7 +141,9 @@ class Parameterdialog(Dialog):
     ):
         self._init_attrs(Widget.INH_ATTRS, kwargs)
         self.stack = stack
-        super().__init__(width, height, title or self.title_for(edit_context), title_font, **kwargs)
+        title_font = title_font or Config().get_font("default_title")
+        title = truncate_middle(title or self.title_for(edit_context), title_font, width)
+        super().__init__(width, height, title, title_font, **kwargs)
         self.edit_context = edit_context
         self.parameter = edit_context.parameter
         self.minimum, self.maximum = edit_context.extents
