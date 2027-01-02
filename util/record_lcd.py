@@ -36,7 +36,7 @@ BPP = 4
 FRAME_SIZE = WIDTH * HEIGHT * BPP
 FPS = 60
 STILL_TIMEOUT_S = 30.0
-HANDOFF_TIMEOUT_S = 10.0
+HANDOFF_TIMEOUT_S = 40.0  # pi-stomp can take 27s to draw after recovery exits on a v2
 
 
 def bind_capture_socket(socket_path: str = SOCKET_PATH) -> socket.socket:
