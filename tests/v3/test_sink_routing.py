@@ -147,10 +147,10 @@ def test_physical_encoder_bound_param_rides_cc(v3_system, make_plugin):
     assert v3_system.ws_bridge.sent_values_for("Amp", param.symbol) == []
 
 
-@pytest.mark.parametrize("on_load,first_press", [("", 127), (", messages: {c4: [[0xB2, 5, 127]]}", 0)])
-def test_external_footswitch_starts_off_unless_the_board_turned_it_on(
-    v3_system, tmp_path, monkeypatch, on_load, first_press
-):
+@pytest.mark.parametrize(
+    "on_load,press,turn", [("", 127, 65), (", messages: {c4: [[0xB2, 5, 127], [0xB2, 6, 100]]}", 0, 101)]
+)
+def test_external_controls_start_where_the_board_left_the_gear(v3_system, tmp_path, monkeypatch, on_load, press, turn):
     handler, hw = v3_system.handler, v3_system.hw
     hw.external_midi = handler.external_midi
     sent: list[int] = []
@@ -158,11 +158,13 @@ def test_external_footswitch_starts_off_unless_the_board_turned_it_on(
     monkeypatch.setattr(handler.external_midi, "send_raw", lambda _, message: sent.append(message[2]) or True)
     (tmp_path / "config.yml").write_text(
         f"hardware: {{external_midi: {{enabled: true{on_load}}},"
-        " footswitches: [{id: 0, midi_CC: 5, midi_channel: 2, midi_port: C4}]}"
+        " footswitches: [{id: 0, midi_CC: 5, midi_channel: 2, midi_port: C4}],"
+        " encoders: [{id: 1, midi_CC: 6, midi_channel: 2, midi_port: C4}]}"
     )
     pedalboard = handler.pedalboards["/path/to/new.pedalboard"]
     pedalboard.bundle, pedalboard.plugins = str(tmp_path), []
     handler.set_current_pedalboard(pedalboard)
 
     hw.footswitches[0]._on_switch(switchstate.Value.RELEASED, timestamp=1.0)
-    assert sent == [first_press]
+    next(e for e in hw.encoders if e.id == 1).refresh(1)
+    assert sent == [press, turn]

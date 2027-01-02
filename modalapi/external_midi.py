@@ -187,11 +187,11 @@ class ExternalMidiManager:
             self._invalidate_port(port_name)
             return False
 
-    def value_on_load(self, port_name: str | None, channel: int, cc: int) -> int:
-        """The value that the pedalboard's messages give this CC, or 0."""
-        value = 0
+    def initial_value(self, port_name: str, channel: int, cc: int) -> int | None:
+        """The value that the pedalboard's messages give this CC, if any."""
+        value = None
         for name, messages in self.messages.items() if self.enabled else ():
-            if port_name is not None and name.lower() == port_name.lower():
+            if name.lower() == port_name.lower():
                 for message in messages:
                     if message[:2] == [CONTROL_CHANGE | channel, cc]:
                         value = message[-1]

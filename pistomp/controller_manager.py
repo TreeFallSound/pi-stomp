@@ -231,10 +231,11 @@ class ControllerManager:
                         ranges={"minimum": 0, "maximum": 127},
                         properties=[TTL_INTEGER],
                     )
-                    value = ENCODER_FALLBACK_DEFAULT
-                    if isinstance(controller, Footswitch):
-                        midi = self._hw.external_midi
-                        value = midi.value_on_load(port_name, controller.midi_channel, controller.midi_CC) if midi else 0
+                    midi = self._hw.external_midi
+                    assert midi is not None and port_name is not None
+                    value = midi.initial_value(port_name, controller.midi_channel, controller.midi_CC)
+                    if value is None:
+                        value = 0 if isinstance(controller, Footswitch) else ENCODER_FALLBACK_DEFAULT
                     current.bind(controller, Parameter(ext_info, value, key, EXTERNAL_INSTANCE_ID))
 
             pedalboard_layer.add(
