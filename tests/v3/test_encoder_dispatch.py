@@ -112,7 +112,7 @@ def test_main_panel_volume_encoder_sets_audiocard_master(v3_system: SystemFixtur
     hw = v3_system.hw
 
     # VOLUME branch requires the encoder to be bound to a parameter.
-    handler.bind_volume_encoder()
+    handler.bind_current_pedalboard()
     enc3 = _enc(hw, 3)
     assert enc3.parameter is not None
 
@@ -134,7 +134,7 @@ def test_main_panel_volume_encoder_commits(v3_system: SystemFixture):
 
     _prime_main_panel(v3_system)
     handler = v3_system.handler
-    handler.bind_volume_encoder()
+    handler.bind_current_pedalboard()
     enc3 = _enc(v3_system.hw, 3)
     param = enc3.parameter
     assert param is not None

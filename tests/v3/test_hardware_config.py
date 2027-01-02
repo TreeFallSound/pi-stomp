@@ -1,5 +1,8 @@
 """Per-pedalboard hardware config overlay — reinit correctness tests."""
 
+from typing import cast
+from unittest.mock import MagicMock
+
 import pistomp.config as config
 from pistomp.config.adapt_v1 import adapt
 from pistomp.config.schema_v1 import merge
@@ -354,7 +357,42 @@ def test_encoder_type_transition_rebinds_volume(v3_system: SystemFixture):
     enc = _enc(hw, 1)
 
     hw.reinit(_cfg(hw, encoders=[{"id": 1, "type": "VOLUME"}]))
-    v3_system.handler.bind_volume_encoder()
+    v3_system.handler.bind_current_pedalboard()
 
     assert enc.type == "VOLUME"
     assert enc.parameter is not None and enc.parameter.name == "Output Volume"
+
+
+def test_volume_knob_becomes_a_midi_knob_and_back(v3_system: SystemFixture, tmp_path):
+    handler, hw = v3_system.handler, v3_system.hw
+    enc = _enc(hw, 3)
+    assert enc.type is ControlType.VOLUME and enc.parameter is not None
+    pb = handler.pedalboards["/path/to/new.pedalboard"]
+    pb.bundle = str(tmp_path)
+    pb.plugins = []
+
+    (tmp_path / "config.yml").write_text("hardware: {encoders: [{id: 3, type: KNOB, midi_CC: 72}]}")
+    handler.set_current_pedalboard(pb)
+    assert enc.parameter is None
+    hw.midiout.send_message.reset_mock()
+    enc.refresh(1)
+    ((message,), _) = hw.midiout.send_message.call_args
+    assert message[:2] == [0xBD, 72]
+
+    (tmp_path / "config.yml").write_text("")
+    handler.set_current_pedalboard(pb)
+    assert enc.parameter is not None and enc.parameter.name == "Output Volume"
+
+
+def test_rebinding_keeps_the_volume_knob_without_reading_the_card(v3_system: SystemFixture):
+    handler = v3_system.handler
+    enc = _enc(v3_system.hw, 3)
+    volume = enc.parameter
+    assert volume is not None
+    read = cast(MagicMock, handler.audiocard.get_volume_parameter)
+    read.reset_mock()
+
+    handler._rebind_pedalboard()
+
+    assert enc.parameter is volume
+    read.assert_not_called()
