@@ -122,7 +122,7 @@ register(
 )
 ```
 
-`PinnedParam(symbol, label, display_fn=None)`. Colour is derived from the param's unit at render time, not declared. Declare no `pinned_params` and a heuristic pins the first few continuous params.
+`PinnedParam(symbol, label=None, display_fn=None)` selects a dial and its position. Omit the label to let the generic window fit the parameter name to the available pixels. It uses all visible plugin parameters for context. Supply a label for a dial-specific term like Drive, or use `param_labels` to correct the parameter name across the UI. Colour comes from the unit. Without `pinned_params` the window pins the first eligible parameters in port order.
 
 ### Hiding redundant ports
 

@@ -50,10 +50,10 @@ register(
     customization=PluginCustomization(
         display_name="CAPS Noisegate",
         pinned_params=(
-            PinnedParam(Symbol("open"), "Open", display_fn=_fmt_db),
-            PinnedParam(Symbol("close"), "Close", display_fn=_fmt_db),
-            PinnedParam(Symbol("attack"), "Attack", display_fn=_fmt_ms),
-            PinnedParam(Symbol("mains"), "Mains", display_fn=_fmt_mains),
+            PinnedParam(Symbol("open"), display_fn=_fmt_db),
+            PinnedParam(Symbol("close"), display_fn=_fmt_db),
+            PinnedParam(Symbol("attack"), display_fn=_fmt_ms),
+            PinnedParam(Symbol("mains"), display_fn=_fmt_mains),
         ),
     ),
 )

@@ -28,6 +28,17 @@ def _port(minimum: float = 0.0, maximum: float = 1.0) -> PortInfo:
     return PortInfo(shortName="gain", symbol="gain", ranges={"minimum": minimum, "maximum": maximum})
 
 
+def test_parameter_preserves_full_name_and_short_name():
+    p = Parameter(PortInfo(name="Oscillator HP Cutoff 4′", shortName="Oscillator HP Cu", symbol="cutoff"), 0.5, None)
+    assert p.full_name == "Oscillator HP Cutoff 4′"
+    assert p.name == "Oscillator HP Cu"
+
+
+def test_parameter_name_falls_back_to_short_name():
+    p = Parameter(PortInfo(shortName="Gain", symbol="gain"), 0.5, None)
+    assert p.full_name == p.name == "Gain"
+
+
 def test_binding_range_sets_physical_extents():
     p = Parameter(_port(0.0, 1.0), 0.25, binding="0:70", binding_range=(0.0, 0.5))
     assert p.minimum == 0.0

@@ -31,14 +31,14 @@ register(
     customization=PluginCustomization(
         display_name="MDA Bandisto",
         pinned_params=(
-            PinnedParam(Symbol("l_m"), "L↔M", display_fn=fmt_hz),
-            PinnedParam(Symbol("m_h"), "M↔H", display_fn=fmt_hz),
-            PinnedParam(Symbol("l_dist"), "L Dist"),
-            PinnedParam(Symbol("m_dist"), "M Dist"),
-            PinnedParam(Symbol("h_dist"), "H Dist"),
-            PinnedParam(Symbol("l_out"), "L Out"),
-            PinnedParam(Symbol("m_out"), "M Out"),
-            PinnedParam(Symbol("h_out"), "H Out"),
+            PinnedParam(Symbol("l_m"), display_fn=fmt_hz),
+            PinnedParam(Symbol("m_h"), display_fn=fmt_hz),
+            PinnedParam(Symbol("l_dist")),
+            PinnedParam(Symbol("m_dist")),
+            PinnedParam(Symbol("h_dist")),
+            PinnedParam(Symbol("l_out")),
+            PinnedParam(Symbol("m_out")),
+            PinnedParam(Symbol("h_out")),
         ),
     ),
 )

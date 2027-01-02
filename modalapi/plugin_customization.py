@@ -54,7 +54,7 @@ class PinnedParam:
     """
 
     symbol: Symbol
-    label: str
+    label: str | None = None
     # value -> (value_text, unit_text); unit "" ⇒ single centred line, non-empty
     # ⇒ unit stacked on a second line (same contract as arc_dial.DialFormatter).
     display_fn: Callable[[float], tuple[str, str]] | None = None

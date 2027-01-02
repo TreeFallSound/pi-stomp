@@ -31,14 +31,14 @@ register(
     customization=PluginCustomization(
         display_name="MDA MultiBand",
         pinned_params=(
-            PinnedParam(Symbol("l_m"), "L↔M", display_fn=fmt_hz),
-            PinnedParam(Symbol("m_h"), "M↔H", display_fn=fmt_hz),
-            PinnedParam(Symbol("l_comp"), "L Comp"),
-            PinnedParam(Symbol("m_comp"), "M Comp"),
-            PinnedParam(Symbol("h_comp"), "H Comp"),
-            PinnedParam(Symbol("l_out"), "L Out"),
-            PinnedParam(Symbol("m_out"), "M Out"),
-            PinnedParam(Symbol("h_out"), "H Out"),
+            PinnedParam(Symbol("l_m"), display_fn=fmt_hz),
+            PinnedParam(Symbol("m_h"), display_fn=fmt_hz),
+            PinnedParam(Symbol("l_comp")),
+            PinnedParam(Symbol("m_comp")),
+            PinnedParam(Symbol("h_comp")),
+            PinnedParam(Symbol("l_out")),
+            PinnedParam(Symbol("m_out")),
+            PinnedParam(Symbol("h_out")),
         ),
     ),
 )

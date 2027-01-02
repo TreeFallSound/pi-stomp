@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from enum import Enum
 from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING, cast
@@ -106,6 +107,9 @@ def is_hidden_port(plugin_info: PortInfo) -> bool:
     """A port the plugin exposes but no UI should paint."""
     if "notOnGUI" in (plugin_info.get("properties") or []):
         return True
+    name = (plugin_info.get("name") or plugin_info.get("shortName") or plugin_info.get("symbol") or "").strip().lower()
+    if re.fullmatch(r"unused(?:[ _]\d+)?", name) or name.endswith("(unused)"):
+        return True
     return plugin_info.get("designation", "") in HIDDEN_DESIGNATIONS
 
 
@@ -146,6 +150,7 @@ class Parameter:
             raise ValueError(f"LV2 port has no symbol: {plugin_info!r}")
         self.symbol: Symbol = Symbol(symbol)
         self.name: str = plugin_info.get("shortName") or plugin_info.get("name") or symbol
+        self.full_name: str = plugin_info.get("name") or self.name
         self.hidden: bool = is_hidden_port(plugin_info)
 
         ranges = plugin_info.get("ranges") or Ranges()

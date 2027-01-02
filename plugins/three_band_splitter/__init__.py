@@ -31,12 +31,12 @@ register(
     customization=PluginCustomization(
         display_name="3 Band Splitter",
         pinned_params=(
-            PinnedParam(Symbol("low"), "Low"),
-            PinnedParam(Symbol("mid"), "Mid"),
-            PinnedParam(Symbol("high"), "High"),
-            PinnedParam(Symbol("master"), "Master"),
-            PinnedParam(Symbol("low_mid"), "L↔M", display_fn=fmt_hz),
-            PinnedParam(Symbol("mid_high"), "M↔H", display_fn=fmt_hz),
+            PinnedParam(Symbol("low")),
+            PinnedParam(Symbol("mid")),
+            PinnedParam(Symbol("high")),
+            PinnedParam(Symbol("master")),
+            PinnedParam(Symbol("low_mid"), display_fn=fmt_hz),
+            PinnedParam(Symbol("mid_high"), display_fn=fmt_hz),
         ),
     ),
 )

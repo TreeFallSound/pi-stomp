@@ -975,6 +975,7 @@ class Lcd:
             height=130,
             auto_destroy=True,
             timeout=timeout,
+            title=self._parameter_title(context),
         )
         d.set_tweak_badge(*self._parameter_dialog_badge_state(parameter))
 
@@ -987,7 +988,7 @@ class Lcd:
         if d is not None and d.parent is not None:
             return d
 
-        d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
+        d = ValueMenu(context, title=self._parameter_title(context), max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
         return d
@@ -1009,6 +1010,7 @@ class Lcd:
             height=130,
             auto_destroy=True,
             timeout=PARAMETER_DIALOG_TIMEOUT,
+            title=self._parameter_title(context),
         )
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
@@ -1549,4 +1551,14 @@ class Lcd:
 
     def _param_label(self, param: Parameter) -> str:
         fn = self._control_label_fn(param)
-        return fn(param) if fn is not None else param.name
+        return fn(param) if fn is not None else self._parameter_name(param)
+
+    def _parameter_name(self, param: Parameter) -> str:
+        if self.current is not None and param.instance_id is not None:
+            plugin = self.current.pedalboard.find_plugin(param.instance_id)
+            if plugin is not None and param.symbol in plugin.parameters:
+                return plugin.parameter_label(param.symbol)
+        return param.full_name
+
+    def _parameter_title(self, context: EditContext) -> str:
+        return Parameterdialog.title_for(context, self._parameter_name(context.parameter))
