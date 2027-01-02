@@ -198,6 +198,20 @@ def _wire_channel(file_channel: int) -> int:
     return file_channel - 1 if file_channel > 0 else 0
 
 
+# v3 files from before chords existed say nothing about them, and nothing updates those files.
+_V3_CHORDS = (
+    ChordBinding(switches=(0, 1), action="previous_pedalboard"),
+    ChordBinding(switches=(2, 3), action="next_pedalboard"),
+)
+
+
+def _standard_chords(document: v1.MergedDocument) -> tuple[ChordBinding, ...]:
+    fitted = {e.id for e in document.footswitches}
+    if int(_value(document.version, 0.0)) != 3:
+        return ()
+    return tuple(c for c in _V3_CHORDS if fitted.issuperset(c.switches))
+
+
 def adapt(document: v1.MergedDocument) -> PedalboardConfig:
     """Apply the built-in defaults and normalise the file vocabulary."""
     midi_channel = _wire_channel(_value(document.midi_channel, 1))
@@ -206,6 +220,8 @@ def adapt(document: v1.MergedDocument) -> PedalboardConfig:
     for layer in document.longpress_layers:
         chords, solo = _hold(chords, layer)
         holds.update(solo)
+        if not chords and layer is document.longpress_layers[0]:
+            chords = _standard_chords(document)
     return PedalboardConfig(
         version=_value(document.version, 0.0),
         midi_channel=midi_channel,

@@ -46,17 +46,30 @@ CHORD_PATTERN = r"^(?=.*\+)(?!.*\+$)" + "".join(rf"({s}(\+|$))?" for s in SWITCH
 KNOB_PATTERN = "^tweak[1-3]$"
 PEDAL_PATTERN = "^exp[12]$"
 
-class ActionSettings(Struct, frozen=True, forbid_unknown_fields=True):
-    """An action with settings: a snapshot by name, or a MIDI CC."""
+Cc = Annotated[int, Meta(ge=0, le=127, description="MIDI CC to send. MOD-UI can learn it")]
+Channel = Annotated[int, Meta(ge=1, le=16, description="MIDI channel, 1-16. Required with `to`")]
+Gear = Annotated[str, Meta(description="Send to this MIDI device, by its name in `aconnect -l`")]
+
+
+class SendCc(Struct, frozen=True, forbid_unknown_fields=True):
+    """Send a MIDI CC."""
+
+    cc: Cc
+    channel: Channel | UnsetType = UNSET
+    to: Gear | UnsetType = UNSET
+
+    def __post_init__(self) -> None:
+        if self.to is not UNSET and self.channel is UNSET:
+            raise ValueError("to needs channel")
+
+
+class SnapshotOrCc(Struct, frozen=True, forbid_unknown_fields=True):
+    """Load a snapshot by name, or send a MIDI CC."""
 
     snapshot: Annotated[str, Meta(description="Name of the snapshot to load")] | UnsetType = UNSET
-    cc: Annotated[int, Meta(ge=0, le=127, description="MIDI CC to send")] | UnsetType = UNSET
-    channel: (
-        Annotated[int, Meta(ge=1, le=16, description="MIDI channel, 1-16. Required with `to`")] | UnsetType
-    ) = UNSET
-    to: (
-        Annotated[str, Meta(description="Send to this MIDI device, by its name in `aconnect -l`")] | UnsetType
-    ) = UNSET
+    cc: Cc | UnsetType = UNSET
+    channel: Channel | UnsetType = UNSET
+    to: Gear | UnsetType = UNSET
 
     def __post_init__(self) -> None:
         if (self.snapshot is UNSET) == (self.cc is UNSET):
@@ -68,7 +81,7 @@ class ActionSettings(Struct, frozen=True, forbid_unknown_fields=True):
 
 
 HoldWord = Literal[
-    "nothing",
+    "none",
     "previous_snapshot",
     "next_snapshot",
     "previous_pedalboard",
@@ -79,18 +92,11 @@ HoldWord = Literal[
     "bypass",
 ]
 Press = Annotated[
-    Literal["parameter", "previous_snapshot", "next_snapshot"] | ActionSettings,
-    Meta(description="Pressed and released. `parameter` toggles whatever the pedalboard assigns to it"),
+    Literal["none", "previous_snapshot", "next_snapshot"] | SnapshotOrCc, Meta(description="Pressed and released")
 ]
-Hold = Annotated[HoldWord | ActionSettings, Meta(description="Held down. `nothing` cancels a hold set by a lower layer")]
-Turn = Annotated[
-    Literal["parameter", "volume"] | ActionSettings,
-    Meta(description="Turned. `parameter` moves whatever the pedalboard assigns to it"),
-]
-Sweep = Annotated[
-    Literal["parameter"] | ActionSettings,
-    Meta(description="Moved. `parameter` moves whatever the pedalboard assigns to it"),
-]
+Hold = Annotated[HoldWord | SnapshotOrCc, Meta(description="Held down")]
+Turn = Annotated[Literal["none", "volume"] | SendCc, Meta(description="Turned")]
+Sweep = Annotated[Literal["none"] | SendCc, Meta(description="Moved")]
 
 
 class SwitchGestures(Struct, frozen=True, forbid_unknown_fields=True):
@@ -135,7 +141,7 @@ _KINDS: dict[str, type[Gestures]] = {
 
 def _refusal(scope: Scope, key: str, value: object) -> str | None:
     """Why a valid setting does not belong in this file."""
-    if scope == "device" and isinstance(value, ActionSettings) and value.snapshot is not UNSET:
+    if scope == "device" and isinstance(value, SnapshotOrCc) and value.snapshot is not UNSET:
         return "only a pedalboard can name a snapshot"
     if scope == "pedalboard" and key == "enabled":
         return f"belongs in {DEVICE_FILE}"
@@ -197,7 +203,8 @@ def json_schema(scope: Scope) -> dict[str, Any]:
     """The JSON Schema of the file, for editors. Stricter than the reader, so
     that an editor marks a typo."""
     refs, defs = msgspec.json.schema_components(list(_KINDS.values()), ref_template="#/$defs/{name}")
-    settings = defs["ActionSettings"]
+    defs["SendCc"]["dependentRequired"] = {"to": ["channel"]}
+    settings = defs["SnapshotOrCc"]
     settings["dependentRequired"] = {"to": ["channel"], "channel": ["cc"]}
     if scope == "device":
         del settings["properties"]["snapshot"]

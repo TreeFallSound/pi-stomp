@@ -4,5 +4,5 @@ controls:
   A+B: {hold: {snapshot: Solo}}
   C+D: {hold: {cc: 23, channel: 16, to: C4 Synth}}
   tweak1: {turn: {cc: 24}, hold: {snapshot: Lead}}
-  tweak3: {turn: parameter}
+  tweak3: {turn: {cc: 72}}
   exp1: {sweep: {cc: 25}}

@@ -99,10 +99,9 @@ def resolve(
     """The configuration in effect for one pedalboard bundle: each file laid over
     the ones before it, the device's before the board's and old before new."""
     base = adapt(merge(default))
-    wired = adapt_controls.wiring(base)
 
     path = Path(directory) / DEVICE_FILE
-    config = adapt_controls.apply(base, parse_controls(_read(path).get("controls"), "device", path), wired)
+    config = adapt_controls.apply(base, parse_controls(_read(path).get("controls"), "device", path))
     old = base
     if bundle is not None:
         document = read_bundle_config(bundle)
@@ -110,7 +109,7 @@ def resolve(
             old = adapt(merge(default, document))
             config = adapt_v1.overlay(config, document, old)
         path = Path(bundle) / PEDALBOARD_FILE
-        config = adapt_controls.apply(config, parse_controls(_read(path).get("controls"), "pedalboard", path), wired)
+        config = adapt_controls.apply(config, parse_controls(_read(path).get("controls"), "pedalboard", path))
 
     if not config.external_midi.get("enabled", False) and _gear(config) - _gear(old):
         # Choosing gear in a new file is enough to send to it, but the old messages stay off.

@@ -57,22 +57,22 @@
       "type": "object",
       "properties": {
         "press": {
-          "description": "Pressed and released. `parameter` toggles whatever the pedalboard assigns to it",
+          "description": "Pressed and released",
           "anyOf": [
             {
               "enum": [
                 "next_snapshot",
-                "parameter",
+                "none",
                 "previous_snapshot"
               ]
             },
             {
-              "$ref": "#/$defs/ActionSettings"
+              "$ref": "#/$defs/SnapshotOrCc"
             }
           ]
         },
         "hold": {
-          "description": "Held down. `nothing` cancels a hold set by a lower layer",
+          "description": "Held down",
           "anyOf": [
             {
               "enum": [
@@ -80,7 +80,7 @@
                 "metronome",
                 "next_pedalboard",
                 "next_snapshot",
-                "nothing",
+                "none",
                 "previous_pedalboard",
                 "previous_snapshot",
                 "tap_tempo",
@@ -88,7 +88,7 @@
               ]
             },
             {
-              "$ref": "#/$defs/ActionSettings"
+              "$ref": "#/$defs/SnapshotOrCc"
             }
           ]
         }
@@ -96,9 +96,9 @@
       "required": [],
       "additionalProperties": false
     },
-    "ActionSettings": {
-      "title": "ActionSettings",
-      "description": "An action with settings: a snapshot by name, or a MIDI CC.",
+    "SnapshotOrCc": {
+      "title": "SnapshotOrCc",
+      "description": "Load a snapshot by name, or send a MIDI CC.",
       "type": "object",
       "properties": {
         "snapshot": {
@@ -106,7 +106,7 @@
           "type": "string"
         },
         "cc": {
-          "description": "MIDI CC to send",
+          "description": "MIDI CC to send. MOD-UI can learn it",
           "type": "integer",
           "minimum": 0,
           "maximum": 127
@@ -150,7 +150,7 @@
       "type": "object",
       "properties": {
         "hold": {
-          "description": "Held down. `nothing` cancels a hold set by a lower layer",
+          "description": "Held down",
           "anyOf": [
             {
               "enum": [
@@ -158,7 +158,7 @@
                 "metronome",
                 "next_pedalboard",
                 "next_snapshot",
-                "nothing",
+                "none",
                 "previous_pedalboard",
                 "previous_snapshot",
                 "tap_tempo",
@@ -166,7 +166,7 @@
               ]
             },
             {
-              "$ref": "#/$defs/ActionSettings"
+              "$ref": "#/$defs/SnapshotOrCc"
             }
           ]
         }
@@ -179,21 +179,21 @@
       "type": "object",
       "properties": {
         "turn": {
-          "description": "Turned. `parameter` moves whatever the pedalboard assigns to it",
+          "description": "Turned",
           "anyOf": [
             {
               "enum": [
-                "parameter",
+                "none",
                 "volume"
               ]
             },
             {
-              "$ref": "#/$defs/ActionSettings"
+              "$ref": "#/$defs/SendCc"
             }
           ]
         },
         "hold": {
-          "description": "Held down. `nothing` cancels a hold set by a lower layer",
+          "description": "Held down",
           "anyOf": [
             {
               "enum": [
@@ -201,7 +201,7 @@
                 "metronome",
                 "next_pedalboard",
                 "next_snapshot",
-                "nothing",
+                "none",
                 "previous_pedalboard",
                 "previous_snapshot",
                 "tap_tempo",
@@ -209,7 +209,7 @@
               ]
             },
             {
-              "$ref": "#/$defs/ActionSettings"
+              "$ref": "#/$defs/SnapshotOrCc"
             }
           ]
         }
@@ -217,20 +217,52 @@
       "required": [],
       "additionalProperties": false
     },
+    "SendCc": {
+      "title": "SendCc",
+      "description": "Send a MIDI CC.",
+      "type": "object",
+      "properties": {
+        "cc": {
+          "description": "MIDI CC to send. MOD-UI can learn it",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "channel": {
+          "description": "MIDI channel, 1-16. Required with `to`",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "to": {
+          "description": "Send to this MIDI device, by its name in `aconnect -l`",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cc"
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "to": [
+          "channel"
+        ]
+      }
+    },
     "PedalGestures": {
       "title": "PedalGestures",
       "type": "object",
       "properties": {
         "sweep": {
-          "description": "Moved. `parameter` moves whatever the pedalboard assigns to it",
+          "description": "Moved",
           "anyOf": [
             {
               "enum": [
-                "parameter"
+                "none"
               ]
             },
             {
-              "$ref": "#/$defs/ActionSettings"
+              "$ref": "#/$defs/SendCc"
             }
           ]
         }

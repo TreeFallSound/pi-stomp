@@ -138,7 +138,7 @@ def test_overriding_a_member_leaves_its_partner_alone(v3_system: SystemFixture, 
 
 def test_pedalboard_yml_sets_a_chord_and_clears_another(v3_system: SystemFixture, chords, tmp_path):
     _load_board(
-        v3_system, tmp_path, pedalboard="controls: {B+C: {hold: tuner}, A+B: {hold: nothing}, C: {hold: bypass}}"
+        v3_system, tmp_path, pedalboard="controls: {B+C: {hold: tuner}, A+B: {hold: none}, C: {hold: bypass}}"
     )
     fs = v3_system.hw.footswitches
     _hold(fs[1])

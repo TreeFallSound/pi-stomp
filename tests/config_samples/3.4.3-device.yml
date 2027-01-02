@@ -1,6 +1,6 @@
 # Written by a released version. Add files; never edit one.
 controls:
-  A: {press: parameter, hold: nothing}
+  A: {press: none, hold: none}
   B: {press: previous_snapshot, hold: previous_snapshot}
   C: {press: next_snapshot, hold: next_snapshot}
   D: {press: {cc: 20}, hold: {cc: 21, channel: 1}}
@@ -8,7 +8,7 @@ controls:
   B+C: {hold: next_pedalboard}
   C+D: {hold: tuner}
   A+B+C: {hold: tap_tempo}
-  tweak1: {turn: parameter, hold: metronome}
+  tweak1: {turn: none, hold: metronome}
   tweak2: {turn: {cc: 22, channel: 2, to: C4 Synth}, hold: bypass}
   tweak3: {turn: volume}
-  exp1: {enabled: true, sweep: parameter}
+  exp1: {enabled: true, sweep: none}

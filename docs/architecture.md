@@ -97,7 +97,7 @@ By default every control emits to the virtual Through port. A control can instea
 | **Device** | 1. `~/data/config/default_config.yml`, written by firstboot from `setup/config_templates/` | 2. `~/data/config/device.yml` |
 | **Pedalboard** | 3. `{bundle}/config.yml` | 4. `{bundle}/pedalboard.yml` |
 
-A pedalboard always wins over the device, even when its file is the old one: a change for the whole pedal must not overwrite a board's own choice. `wiring()` fills in the little that `default_config.yml` cannot say.
+A pedalboard always wins over the device, even when its file is the old one: a change for the whole pedal must not overwrite a board's own choice. On a v3 whose `default_config.yml` has no chords at all, A+B and C+D change the pedalboard; `A+B: {hold: none}` in `device.yml` turns one off.
 
 The new files hold one section per subject, and only what the player changed. `controls` is the first section. Everything else still comes from the old files, and moves one subject at a time.
 
@@ -106,11 +106,18 @@ The new files hold one section per subject, and only what the player changed. `c
 1. **The old files are frozen.** We read them forever. New code never writes them or adds keys: releases 3.3.0 to 3.4.2 reject a whole file for one unknown key, and then do not start.
 2. **Only add.** Never remove or rename a key or an action, or change what it means. Files in `tests/config_samples/` must load forever; add one when a release can write something new.
 3. **Skip what you do not know, one setting at a time.** The layer below shows through. Never do half an action: a release that ignored `only_on` in `{cc: 20, only_on: Lead}` would send CC 20 all the time.
-4. **Left out means inherit.** Off is a word, such as `hold: nothing`.
+4. **Left out means inherit.** Off is the word `none`.
 5. **Turn a file into model types, then layer.** Never merge the raw keys of two formats.
 6. **Use maps with names.** They merge by name. A list replaces the whole list below it.
 
 **To move a subject to the new files:** add its name to `_SECTIONS`, its types and parser, and a function that lays it over a `PedalboardConfig`; call that next to `adapt_controls.apply`. In the same release, change everything that writes the old setting, such as `expression-pedal.sh` in pi-gen-pistomp, or it will appear to do nothing.
+
+**`controls` has no word for "the usual CC".** Write the number, as in `tweak3: {turn: {cc: 72}}`. A board's MIDI-learn was made with a number, so it keeps working if the defaults change. The stock ones:
+
+| | A to D | Tweak1 to 3 | exp1 |
+|---|---|---|---|
+| v3 | 60, 61, 62, 63 | 70, 71, 72 (Tweak3 is the volume unless set) | 75 |
+| v2 | 61, 62, 63 | 70, 71 | 77 |
 
 MOD-UI copies a board's top-level `.yml` files on Save As. pi-Stomp owns them; MOD-UI never reads them.
 

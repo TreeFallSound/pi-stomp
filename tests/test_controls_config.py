@@ -17,7 +17,7 @@ from pistomp.config.model import (
     SnapshotName,
 )
 from pistomp.config.schema_controls import Scope, json_schema
-from pistomp.config.schema_v1 import merge
+from pistomp.config.schema_v1 import ConfigDocument, merge
 from pistomp.controller import ControlType
 from tools.config_schemas import rendered
 
@@ -113,6 +113,29 @@ def test_old_board_file_and_chords(load, board, chords, hold):
     assert _switch(config, "C").longpress == hold
 
 
+def _without_chords(*switches: dict) -> ConfigDocument:
+    """A v3 default_config.yml; the 3.1.0 template listed one plain hold for each footswitch."""
+    return parse({"hardware": {"version": 3.0, "footswitches": [{"id": i, **s} for i, s in enumerate(switches)]}}, "")
+
+
+PLAIN = ({"longpress": "previous_snapshot"}, {"longpress": "next_snapshot"}, {}, {})
+
+
+@pytest.mark.parametrize(
+    "switches,device,chords",
+    [
+        (PLAIN, "", {(0, 1): "previous_pedalboard", (2, 3): "next_pedalboard"}),
+        (PLAIN, "controls: {A+B: {hold: none}}", {(2, 3): "next_pedalboard"}),
+        # A file with a chord of its own was written by someone who knew about them.
+        (({"longpress": "toggle_bypass"}, {"longpress": "toggle_bypass"}, {}, {}), "", {(0, 1): "toggle_bypass"}),
+        (PLAIN[:3], "", {(0, 1): "previous_pedalboard"}),
+    ],
+)
+def test_standard_chords_reach_a_file_that_has_none(tmp_path, switches, device, chords):
+    (tmp_path / "device.yml").write_text(device)
+    assert _chords(resolve(_without_chords(*switches), None, tmp_path)) == chords
+
+
 # --- layers
 
 
@@ -149,11 +172,16 @@ def test_the_board_wins_over_the_device_and_new_over_old(load, files, hold):
     assert _switch(load(**files), "A").longpress == (hold,)
 
 
-def test_nothing_turns_a_gesture_off_and_leaving_it_out_does_not(load):
-    config = load(device="controls: {A: {hold: nothing}, A+B: {hold: nothing}, B: {}}")
+def test_none_turns_a_gesture_off_and_leaving_it_out_does_not(load):
+    config = load(device="controls: {A: {hold: none}, A+B: {hold: none}, B: {}}")
     assert _switch(config, "A").longpress is None
     assert _switch(config, "B").longpress == ("next_snapshot",)
     assert _chords(config) == {(2, 3): "next_pedalboard"}
+
+    config = load(device="controls: {A: {press: none}, tweak1: {turn: none}, tweak3: {turn: none}}")
+    knobs = [(e.id, e.type, e.midi_CC) for e in config.encoders]
+    assert (_switch(config, "A").midi_CC, _switch(config, "A").preset) == (None, None)
+    assert knobs == [(1, ControlType.KNOB, None), (2, ControlType.KNOB, 71), (3, ControlType.KNOB, None)]
 
 
 def test_old_board_file_sets_a_press_whole(load):
@@ -167,7 +195,7 @@ def test_old_board_file_sets_a_press_whole(load):
 
 def test_old_board_file_cannot_turn_a_chord_name_into_a_hold(load):
     config = load(
-        device="controls: {A+B: {hold: nothing}}", config=_old_hold(0, ["previous_snapshot", "previous_pedalboard"])
+        device="controls: {A+B: {hold: none}}", config=_old_hold(0, ["previous_snapshot", "previous_pedalboard"])
     )
     assert _switch(config, "A").longpress == ("previous_snapshot",)
     assert _chords(config) == {(2, 3): "next_pedalboard"}
@@ -188,26 +216,22 @@ def test_old_board_file_keeps_its_blends_and_other_controls(load):
     assert len(config.blend_snapshots) == 1
 
 
-def test_parameter_goes_back_to_the_wired_cc(load):
+def test_a_board_gives_a_control_its_cc_back(load):
     config = load(
-        device="controls: {A: {press: {cc: 9, channel: 2, to: C4}}, tweak3: {turn: parameter}}",
+        device="controls: {A: {press: next_snapshot}}",
         config='{"hardware": {"midi": {"channel": 3}}}',
-        pedalboard="controls: {A: {press: parameter}}",
+        pedalboard="controls: {A: {press: {cc: 60}}, tweak3: {turn: {cc: 72}}}",
     )
-    a = _switch(config, "A")
-    assert (a.midi_CC, a.midi_channel, a.midi_port) == (60, 2, None)
-    tweak3 = config.encoder(3)
+    a, tweak3 = _switch(config, "A"), config.encoder(3)
+    assert (a.midi_CC, a.midi_channel, a.midi_port, a.preset) == (60, 2, None, None)
     assert tweak3 is not None
     assert (tweak3.type, tweak3.midi_CC, tweak3.midi_channel) == (ControlType.KNOB, 72, 2)
 
 
-def test_volume_knob_gets_no_cc_that_another_control_sends(tmp_path):
-    (tmp_path / "pedalboard.yml").write_text("controls: {tweak3: {turn: parameter}}")
-    default = parse(
-        {"hardware": {"version": 3.0, "encoders": [{"id": 1, "midi_CC": 72}, {"id": 3, "type": "VOLUME"}]}}, "<test>"
-    )
-    tweak3 = resolve(default, tmp_path, tmp_path).encoder(3)
-    assert tweak3 is not None and tweak3.midi_CC is None
+def test_a_snapshot_press_sends_no_cc(load):
+    """A plugin that learned the CC would take the press."""
+    config = load(pedalboard="controls: {A: {press: next_snapshot}, B: {press: {snapshot: Lead}}}")
+    assert [_switch(config, s).midi_CC for s in "AB"] == [None, None]
 
 
 def _pedals(config: PedalboardConfig) -> list[tuple[int | None, int | None, bool]]:
@@ -352,6 +376,8 @@ def test_schema_accepts_exactly_the_chords_in_letter_order():
         ("device", "controls: {exp1: {enabled: true}}", True),
         ("pedalboard", "controls: {exp1: {enabled: true}}", False),
         ("device", "controls: {A: {squeeze: tuner}}", False),
+        ("pedalboard", "controls: {tweak1: {turn: {snapshot: Lead}}}", False),
+        ("device", "controls: {tweak1: {turn: {cc: 5, to: C4}}}", False),
     ],
 )
 def test_schema_agrees_with_the_reader(scope, text, valid):
