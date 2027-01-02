@@ -19,9 +19,12 @@ from __future__ import annotations
 
 import logging
 import time
+from queue import SimpleQueue
 from typing import TypedDict
 
 import rtmidi
+
+from modalapi import alsa_announce
 
 MidiMessage = list[int]
 
@@ -57,6 +60,8 @@ class ExternalMidiManager:
         self.enabled: bool = False
         self.send_delay_ms: int = 10
         self._open_failures: dict[str, float] = {}
+        self._addresses: dict[str, str] = {}
+        self._announced: SimpleQueue[tuple[bool, str]] | None = None
 
     def set_config(self, cfg: ExternalMidiConfig) -> None:
         """Replace the configuration. Messages of the previous pedalboard go away."""
@@ -89,7 +94,19 @@ class ExternalMidiManager:
         """Eagerly open a port at routing time so the first poll-loop send doesn't enumerate."""
         return self._init_port(port_name) is not None
 
+    def _drop_dead_ports(self) -> None:
+        """ALSA cuts the connection when a device goes, but sending to it still succeeds."""
+        if self._announced is None:
+            self._announced = alsa_announce.listen()
+        while not self._announced.empty():
+            gone, address = self._announced.get()
+            if gone:
+                for port_name in [n for n, a in self._addresses.items() if a == address and n in self.midi_ports]:
+                    self._invalidate_port(port_name)
+            self._open_failures.clear()
+
     def _init_port(self, port_name: str) -> rtmidi.MidiOut | None:
+        self._drop_dead_ports()
         if port_name in self.midi_ports:
             return self.midi_ports[port_name]
 
@@ -104,6 +121,7 @@ class ExternalMidiManager:
 
         try:
             midi_out = rtmidi.MidiOut()
+            self._addresses[port_name] = midi_out.get_port_name(port_idx).split()[-1]
             midi_out.open_port(port_idx)
             self.midi_ports[port_name] = midi_out
             self._open_failures.pop(port_name, None)
