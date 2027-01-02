@@ -151,30 +151,29 @@ class LcdRecorder:
         self.running = False
 
     def socket_listener(self, server_sock):
+        """Take frames from whichever app owns the LCD: pi-stomp, or recovery after a crash."""
         print(f"Waiting for pi-stomp to connect to {SOCKET_PATH}...")
         server_sock.listen(1)
         try:
-            conn, _ = server_sock.accept()
-            conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
-            print("Connected to pi-stomp!")
-            with conn:
-                while self.running:
-                    data = b""
-                    while len(data) < FRAME_SIZE and self.running:
-                        chunk = conn.recv(FRAME_SIZE - len(data))
-                        if not chunk:
-                            print("Connection closed by pi-stomp")
-                            self.running = False
-                            break
-                        data += chunk
-
-                    if len(data) == FRAME_SIZE:
-                        self.current_frame = data
-                        self.frame_received.set()
-        except Exception as e:
+            while self.running:
+                conn, _ = server_sock.accept()
+                with conn:
+                    conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
+                    print("Connected to the LCD")
+                    self._receive_frames(conn)
+        except OSError as e:
             if self.running:
                 print(f"Socket error: {e}")
             self.running = False
+
+    def _receive_frames(self, conn):
+        try:
+            while self.running:
+                self.current_frame = recv_frame(conn)
+                self.frame_received.set()
+        except (OSError, RuntimeError):
+            if self.running:
+                print("LCD disconnected. Holding the last frame until an app connects, or Ctrl+C.")
 
     def run(self):
         server_sock = bind_capture_socket(SOCKET_PATH)

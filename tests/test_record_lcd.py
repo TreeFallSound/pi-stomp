@@ -20,6 +20,7 @@ _SPEC.loader.exec_module(record_lcd)
 
 W, H = record_lcd.WIDTH, record_lcd.HEIGHT
 RED_BGRA = bytes((0, 0, 255, 255)) * (W * H)
+BLUE_BGRA = bytes((255, 0, 0, 255)) * (W * H)
 
 
 def _short_sock() -> str:
@@ -95,3 +96,32 @@ def test_capture_still_times_out(tmp_path):
     finally:
         if os.path.exists(sock_path):
             os.remove(sock_path)
+
+
+def _wait_for_frame(recorder, frame: bytes) -> None:
+    deadline = time.time() + 5
+    while recorder.current_frame != frame:
+        assert time.time() < deadline
+        time.sleep(0.01)
+
+
+def test_recording_carries_on_when_another_app_takes_the_lcd(tmp_path):
+    sock_path = _short_sock()
+    recorder = record_lcd.LcdRecorder(str(tmp_path / "lcd.mp4"))
+    server = record_lcd.bind_capture_socket(sock_path)
+    listener = threading.Thread(target=recorder.socket_listener, args=(server,), daemon=True)
+    listener.start()
+    try:
+        with _connect_when_ready(sock_path) as crashing:
+            crashing.sendall(RED_BGRA + BLUE_BGRA[:1000])
+            _wait_for_frame(recorder, RED_BGRA)
+        with _connect_when_ready(sock_path) as recovery:
+            assert recorder.current_frame == RED_BGRA
+            recovery.sendall(BLUE_BGRA)
+            _wait_for_frame(recorder, BLUE_BGRA)
+            recorder.stop()
+        listener.join(5)
+        assert not listener.is_alive()
+    finally:
+        server.close()
+        os.remove(sock_path)
