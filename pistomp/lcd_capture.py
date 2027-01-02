@@ -27,8 +27,6 @@ from uilib import PanelStack
 
 
 class LcdCapture:
-    """Sends the LCD's frames to ps-record-lcd, which listens on SOCKET_PATH."""
-
     SOCKET_PATH = "/tmp/pistomp-lcd.sock"
     CHECK_TICKS = 100
 
@@ -49,7 +47,10 @@ class LcdCapture:
             self._connect()
 
     def _connect(self) -> None:
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        except OSError:
+            return
         try:
             sock.setblocking(False)  # connect() waits if the recorder isn't accepting
             sock.connect(self.SOCKET_PATH)
@@ -66,7 +67,7 @@ class LcdCapture:
 
 
 class _FrameSender(threading.Thread):
-    """Ends when the recorder hangs up. A recorder that stalls blocks this thread, not the UI."""
+    """Only the sender may wait for the recorder. Keep at most one frame pending."""
 
     def __init__(self, sock: socket.socket):
         super().__init__(name="lcd-capture", daemon=True)
@@ -75,7 +76,6 @@ class _FrameSender(threading.Thread):
         self._ready = threading.Event()
 
     def send(self, image: pygame.Surface) -> None:
-        """Replaces a frame that is still waiting, so a slow recorder skips frames."""
         self._frame = image.get_buffer().raw
         self._ready.set()
 
@@ -84,6 +84,7 @@ class _FrameSender(threading.Thread):
             try:
                 while True:
                     while not self._ready.wait(1.0):
+                        # The recorder never writes, so readability means it hung up.
                         if select.select([self._sock], [], [], 0)[0]:
                             return
                     self._ready.clear()

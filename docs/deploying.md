@@ -34,7 +34,9 @@ ssh pistomp@pistomp.local "journalctl -u mod-ala-pi-stomp -f"   # live logs
 ssh pistomp@pistomp.local "ps-record-lcd --still"               # LCD screenshot
 ```
 
-`ps-record-lcd --still` writes `~/pistomp_capture_YYYYMMDD_HHMMSS.png`. `-o FILE` overrides the name; dropping `--still` records `.mp4`. It is a symlink to `util/record_lcd.py`, installed by the `pi-gen-pistomp` image build.
+`ps-record-lcd --still` writes `~/pistomp_capture_YYYYMMDD_HHMMSS.png`. `-o FILE` overrides the name; dropping `--still` records `.mp4` until Ctrl+C. The `pi-gen-pistomp` image build installs `ps-record-lcd` as a symlink to `util/record_lcd.py`.
+
+If pi-Stomp disconnects, the video holds the last complete frame for up to 40 s while it waits for pi-Stomp or a capture-capable `pistomp-recovery` to connect. If neither connects, the recording ends. A static screen does not start the timeout. A slow recorder may skip frames rather than hold up the controls.
 
 The unit allows 3 starts in 60 s, then fails over to `pistomp-recovery`. Rapid redeploys count towards that limit as well as crashes.
 
