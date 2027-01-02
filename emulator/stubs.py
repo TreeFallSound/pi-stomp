@@ -31,7 +31,6 @@ from typing import Callable, Optional
 from modalapi.bluetooth import BtDevice, BtStatus, DeviceKind
 from modalapi.bluetooth.manager import BluetoothManager
 from modalapi.ethernet import EthernetManager, LinkStatus
-from modalapi.jack_mute import JackMute
 from modalapi.wifi import SavedConnection, ScannedNetwork, WifiStatus
 from common.command_queue import CommandQueue
 from modalapi.wifi.manager import WifiManager
@@ -443,28 +442,6 @@ class StubEthernetManager(EthernetManager):
 
     def read_link(self) -> Optional[LinkStatus]:
         return LinkStatus(netadapters=1, ports_wired=6, route="eth0", resyncing=False, restarts=0, xruns=(0, 0, 0))
-
-
-class StubJackMute(JackMute):
-    """In-memory mute state; no JACK calls. Lets the menu's Mute/Unmute MOD
-    button visibly toggle in the emulator.
-
-    Subclasses ``JackMute`` so test fixtures can assign it to
-    ``handler.jack_mute`` (typed ``JackMute``) — matches the StubRelay
-    pattern (subclass + override everything, no super().__init__).
-    """
-
-    def __init__(self) -> None:
-        self._muted = False
-
-    def is_muted(self) -> bool:
-        return self._muted
-
-    def mute(self) -> None:
-        self._muted = True
-
-    def unmute(self) -> None:
-        self._muted = False
 
 
 class StubRelay(pistomp.relay.Relay):

@@ -19,6 +19,7 @@
 #ifndef CLIENT_H
 #define CLIENT_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include <jack/jack.h>
@@ -35,8 +36,8 @@ jack_client_t *open_client(const char *name, JackProcessCallback process, void *
 jack_port_t *add_port(jack_client_t *client, const char *name, unsigned long flags);
 void activate(jack_client_t *client);
 
-/* Only warns, so one missing port does not cost the others. */
-void connect_ports(jack_client_t *client, const char *from, const char *to);
+/* Only warns, so one missing port does not cost the others. False if they are not connected. */
+bool connect_ports(jack_client_t *client, const char *from, const char *to);
 
 /* Blocks until "stop" or EOF on stdin. */
 void wait_for_stop(void);

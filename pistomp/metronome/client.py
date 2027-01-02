@@ -29,18 +29,14 @@ class MetronomeClient(AudioProcessClient):
     def _command(self) -> list[str]:
         return [program("metronome")]
 
-    def start(self, level_db: float) -> None:
-        self._spawn(repr(float(level_db)))
+    def start(self, level_db: float, *, muted: bool) -> None:
+        self._spawn(repr(float(level_db)), "mute" if muted else "unmute")
 
     def stop(self) -> None:
         self._terminate(timeout=TEARDOWN_JOIN_S)
 
     def set_level(self, level_db: float) -> None:
-        proc = self._proc
-        if proc is None or proc.stdin is None:
-            return
-        try:
-            proc.stdin.write(f"level {float(level_db)!r}\n".encode())
-            proc.stdin.flush()
-        except OSError:
-            pass
+        self._send(f"level {float(level_db)!r}")
+
+    def set_muted(self, muted: bool) -> None:
+        self._send("mute" if muted else "unmute")
