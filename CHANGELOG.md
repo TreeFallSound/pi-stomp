@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Pick a plugin's files from the pedal: NAM models, cabinet and reverb IRs, soundfonts and audio files. Long-press the plugin, then click its file row to browse the same files and folders the web UI offers. Tweak1 auditions as you turn, there or right on the file row. Tweak2 jumps between folders, as does clicking the folder name at the top; long-press a row to get there. Apply keeps the file you hear; Cancel puts back the one you had. Reset in the plugin's window restores the file the board was saved with.
 - x42-eq, DISTRHO, ZamEQ2, Calf 5-band and rkr Parametric EQ panels have an output Gain step after the last band. It is the line across the graph, and moves the whole curve with it: Tweak1 turns it, or click it for its dialog. Turn it down if a boost clips.
 - Hold Reset in an EQ panel to flatten it: every gain goes to 0 dB, and x42-eq's high-pass and low-pass switch off. Frequencies and widths stay. A click still resets to the pedalboard.
+- Plugins can name their own controls. When a plugin's knobs depend on the model you load, the pedal shows that model's knobs and switches, such as Gain 6.5 or Boost ON, in the plugin's window and beside the knobs on the main screen. A knob the model doesn't have shows "none" and does nothing.
 
 ### Changed
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
@@ -47,6 +48,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- Footswitch lights follow a plugin's On and Off labels even when On is the lowest value.
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
 - A dialog's corners no longer turn jagged as you use it.
 - A pedalboard that makes the volume knob an ordinary MIDI knob now works after switching from one where it sets the volume.

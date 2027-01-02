@@ -124,6 +124,10 @@ register(
 
 `PinnedParam(symbol, label, display_fn=None)`. Colour is derived from the param's unit at render time, not declared. Declare no `pinned_params` and a heuristic pins the first few continuous params.
 
+### Controls that change with the loaded file
+
+The plugin describes them itself, with no code here: see [port-descriptions.md](port-descriptions.md). Don't pin a port that gets described. Dials keep the label they opened with, and can't be removed. Fullscreen panels don't follow descriptions.
+
 ### Hiding redundant ports
 
 `Plugin.visible_parameters` is what the UI paints; `plugin.parameters` remains the full state. Two filters compose:

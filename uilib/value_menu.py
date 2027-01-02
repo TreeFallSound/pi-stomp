@@ -41,28 +41,34 @@ class ValueMenu(Menu):
         self.parameter = edit_context.parameter
         font = Config().get_font("default")
         room = width - 2 * _MARGIN - get_text_size(_CHECK, font)[0]
+        choices = self.parameter.choices()
+        self._values = [value for _, value in choices]
+        self._checked = self._nearest(self.parameter.value)
         items: list[MenuItem] = [
-            (truncate_middle(label, font, room), None, value, value == self.parameter.value)
-            for label, value in self.parameter.choices()
+            (truncate_middle(label, font, room), None, value, value == self._checked) for label, value in choices
         ]
         super().__init__(items=items, font=font, width=width, action=self._on_chosen, **kwargs)
         self._rows = {item[2]: (w, item[0]) for w, item in self._row_items.items()}
-        self._checked = self.parameter.value
         self._select_value(self._checked)
         self._unsub = self.parameter.subscribe(self._on_param_changed)
+
+    def _nearest(self, value: float) -> float:
+        """The choice in effect: a value can lie between them, or come back rounded."""
+        return min(self._values, key=lambda choice: abs(choice - value), default=value)
 
     def _select_value(self, value: float) -> None:
         if value in self._rows:
             self.sel_widget(self._rows[value][0])
 
     def _on_param_changed(self, param: Parameter) -> None:
-        for value, prefix in ((self._checked, ""), (param.value, _CHECK)):
+        checked = self._nearest(param.value)
+        for value, prefix in ((self._checked, ""), (checked, _CHECK)):
             if value in self._rows:
                 widget, label = self._rows[value]
                 assert isinstance(widget, TextWidget) and isinstance(label, str)
                 widget.set_text(prefix + label)
-        self._checked = param.value
-        self._select_value(param.value)
+        self._checked = checked
+        self._select_value(checked)
 
     def _on_chosen(self, _event: InputEvent, item: MenuItem) -> None:
         if item[2] != self.parameter.value:

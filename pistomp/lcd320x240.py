@@ -92,6 +92,9 @@ if TYPE_CHECKING:
 # Parameter dialog auto-dismiss timeout (seconds)
 PARAMETER_DIALOG_TIMEOUT = 1.0
 
+# Room for a control's name beside its knob icon
+CONTROL_TEXT_W = TILE_W - 16
+
 # Subtitle auto-hide after no nav encoder movement (seconds)
 SUBTITLE_TIMEOUT = 1.3
 
@@ -242,6 +245,7 @@ class Lcd:
         self.grid_panel: Optional[GridPanel] = None
         self.w_footswitches = []
         self.w_controls = []
+        self._icons_by_parameter: dict[tuple[str | None, Symbol], Icon] = {}
         self.w_info_msg = None
         self.w_subtitle: Optional[Subtitle] = None
         self._subtitle_desc = ""  # last selection description seen
@@ -997,6 +1001,21 @@ class Lcd:
             return self._open_parameter_menu(context)
         return self.open_parameter_dialog(context, timeout)
 
+    def on_parameter_described(self, parameter: Parameter) -> None:
+        """The plugin's model renamed this control, or no longer has it. An open editor
+        closes: its title, scale and choices belong to the old one."""
+        key = (parameter.instance_id, parameter.symbol)
+        editor = self.w_parameter_dialogs.get(key)
+        if editor is not None and editor in self.pstack.stack:
+            self.pstack.pop_panel(editor)
+        icon = self._icons_by_parameter.get(key)
+        if icon is not None:
+            icon.subtitle = self._control_subtitle(parameter)
+            icon.set_text(self.shorten_name(self._param_name(parameter), CONTROL_TEXT_W))
+        for footswitch in self.footswitches:
+            if footswitch.parameter is parameter:
+                footswitch.set_value(parameter.value)
+
     def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
@@ -1368,12 +1387,12 @@ class Lcd:
         num = max(minimum, len(controllers) + 1)
         pitch = TILE_W + CHANNEL
         height_per_control = 19
-        text_per_control = TILE_W - 16  # minus height of control icon
 
         # clean up previous control widgets
         for w in self.w_controls:
             w.destroy()
         self.w_controls = []
+        self._icons_by_parameter.clear()
 
         y = 56  # vertical position on screen
         for i in range(0, num):
@@ -1432,17 +1451,20 @@ class Lcd:
                     if port_name:
                         midi_cc = util.DICT_GET(v, "midi_cc")
                         subtitle = f"{port_name}:{midi_cc} (external MIDI)"
-                        name = self.shorten_name(f"{port_name}:{midi_cc}", text_per_control)
+                        name = self.shorten_name(f"{port_name}:{midi_cc}", CONTROL_TEXT_W)
                         color = TILE_DEFAULT_COLOR
                         text_color = (180, 180, 255)  # light blue = external routing
                     else:
-                        subtitle = k.split(":")[1]
                         control_param = analog_control.parameter if analog_control is not None else None
                         control_label_fn = self._control_label_fn(control_param)
-                        if control_label_fn is not None and control_param is not None:
-                            name = control_label_fn(control_param)
+                        if control_param is None:
+                            subtitle = k.split(":")[1]
+                            name = self.shorten_name(subtitle, CONTROL_TEXT_W)
                         else:
-                            name = self.shorten_name(subtitle, text_per_control)
+                            subtitle = self._control_subtitle(control_param)
+                            name = self._param_label(control_param)
+                            if control_label_fn is None:
+                                name = self.shorten_name(name, CONTROL_TEXT_W)
                         color = util.DICT_GET(v, Token.COLOR)
                         if color is None:
                             category = util.DICT_GET(v, Token.CATEGORY)
@@ -1504,6 +1526,8 @@ class Lcd:
             # param: the icon subscribes and re-renders its text on value echo.
             if control_label_fn is not None and control_param is not None and w is not None:
                 w.bind_label(control_param, control_label_fn)
+            elif control_param is not None and w is not None and not isinstance(icon_object, BlendMode):
+                self._icons_by_parameter[(control_param.instance_id, control_param.symbol)] = w
 
             # No control of ours backs this tile (an external pedal): follow the
             # parameter mod-host echoes instead.
@@ -1549,4 +1573,12 @@ class Lcd:
 
     def _param_label(self, param: Parameter) -> str:
         fn = self._control_label_fn(param)
-        return fn(param) if fn is not None else param.name
+        return fn(param) if fn is not None else self._param_name(param)
+
+    @staticmethod
+    def _param_name(param: Parameter) -> str:
+        return "none" if param.unused else param.name
+
+    @staticmethod
+    def _control_subtitle(param: Parameter) -> str:
+        return f"{param.name} (unused)" if param.unused else param.name

@@ -143,7 +143,7 @@ class ControllerManager:
                     event_kind = EventKind.PRESS
                     cls = ControlClass.FOOTSWITCH
                 else:
-                    key = "%s:%s" % (plugin.instance_id, param.name)
+                    key = "%s:%s" % (plugin.instance_id, param.symbol)
                     display_info = controller.get_display_info()
                     display_info["category"] = plugin.category
                     current.analog_controllers[key] = display_info

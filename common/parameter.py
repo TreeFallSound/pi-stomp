@@ -83,6 +83,7 @@ class PortInfo(TypedDict):
     units: NotRequired[Units]
     properties: NotRequired[list[str]]
     scalePoints: NotRequired[list[ScalePoint]]
+    displayRanges: NotRequired[Ranges]  # what `ranges` reads as; not from LV2, see Parameter.describe
 
 
 # mod-ui calls these "badports" and excludes them from its own GUI (mod/host.py),
@@ -145,7 +146,8 @@ class Parameter:
         if not symbol:
             raise ValueError(f"LV2 port has no symbol: {plugin_info!r}")
         self.symbol: Symbol = Symbol(symbol)
-        self.name: str = plugin_info.get("shortName") or plugin_info.get("name") or symbol
+        self._port: PortInfo = plugin_info
+        self._description: PortInfo | None = plugin_info
         self.hidden: bool = is_hidden_port(plugin_info)
 
         ranges = plugin_info.get("ranges") or Ranges()
@@ -171,6 +173,10 @@ class Parameter:
         # mod-ui's "channel:controller" mapping, whether or not a control of ours sends it.
         self.binding: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
+        self._apply_description(plugin_info)
+
+    def _apply_description(self, info: PortInfo) -> None:
+        self.name: str = info.get("shortName") or info.get("name") or self.symbol
         self.type = Type.DEFAULT
         self.enum_values: list[ScalePoint] = []
         # Logarithmic taper is independent of the discrete type: an integer
@@ -179,16 +185,17 @@ class Parameter:
         # curve and the step taper follow the log flag.
         self.is_logarithmic: bool = False
 
-        units_info = plugin_info.get("units") or Units()
+        units_info = info.get("units") or Units()
         self.unit_symbol: str | None = units_info.get("symbol")
+        self._display_range: Ranges | None = info.get("displayRanges")
 
-        properties = plugin_info.get("properties") or []
+        properties = info.get("properties") or []
         self.is_trigger = "trigger" in properties
         if len(properties) > 0:
             if TTL_LOGARITHMIC in properties:
                 self.is_logarithmic = True
             if TTL_ENUMERATION in properties:
-                self.enum_values = plugin_info.get("scalePoints") or []
+                self.enum_values = info.get("scalePoints") or []
                 self.type = Type.ENUMERATION
             elif TTL_TOGGLED in properties:
                 self.type = Type.TOGGLED
@@ -198,6 +205,33 @@ class Parameter:
                 self.type = Type.LOGARITHMIC
             elif TTL_TAPTEMPO in properties:
                 self.type = Type.TAPTEMPO
+
+    def describe(self, info: PortInfo | None) -> bool:
+        """Present the port as the plugin's loaded model does: *info* overlays the
+        LV2 port, and None means the model has no such control. The value and its
+        range stay the port's own. True if anything changed."""
+        description: PortInfo | None = None if info is None else {**self._port, **info}
+        if description == self._description:
+            return False
+        self._description = description
+        self._apply_description(description or self._port)
+        for observe in self._observers:
+            observe(self)
+        return True
+
+    @property
+    def description(self) -> PortInfo | None:
+        return self._description
+
+    @property
+    def described(self) -> bool:
+        """The plugin presents this port differently from its LV2 metadata."""
+        return self._description != self._port
+
+    @property
+    def unused(self) -> bool:
+        """The loaded model has no such control, so moving it would do nothing."""
+        return self._description is None
 
     @property
     def declared_extents(self) -> tuple[float, float]:
@@ -308,12 +342,19 @@ class Parameter:
             point["value"] == lo + i for i, point in enumerate(self.enum_values)
         )
 
+    def shown(self, value: float) -> float:
+        """The number a player reads for *value*."""
+        if self._display_range is None or self.declared_maximum == self.declared_minimum:
+            return value
+        lo, hi = self._display_range.get("minimum", 0.0), self._display_range.get("maximum", 1.0)
+        return lo + (hi - lo) * (value - self.declared_minimum) / (self.declared_maximum - self.declared_minimum)
+
     def format_value(self, value) -> str:
         """The numeric text alone. Callers that lay value and unit out
         separately (arc dials) need them unglued."""
         if self.type == Type.INTEGER or self.type == Type.TOGGLED or self.type == Type.ENUMERATION:
-            return "%d" % round(float(value))
-        return util.format_float(value)
+            return "%d" % round(float(self.shown(value)))
+        return util.format_float(self.shown(value))
 
     def format(self, value):
         text = self.format_value(value)

@@ -64,6 +64,7 @@ from common.parameter import BYPASS_SYMBOL, Parameter, PortInfo, Symbol
 from common.param_source import ParamSink
 from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
 from modalapi.plugin import Plugin
+from modalapi.port_descriptions import PORT_DESCRIPTIONS_URI, parse_port_descriptions
 from blend.input_controller import InputController
 import modalapi.pedalboard as Pedalboard
 from modalapi.pedalboard import BPM_SYMBOL, BPB_SYMBOL, ROLLING_SYMBOL
@@ -430,6 +431,8 @@ class Modhandler(Handler):
                 EventKind.ROTATE,
             )
         if c.parameter is not None:
+            if c.parameter.unused:
+                return True
             # One transport per bound turn: the sink (CC to mod-host for a mapped
             # encoder, the WebSocket for :bpm) owns the send.
             new_value = ParameterSteps.for_parameter(c.parameter).move(delta)
@@ -471,6 +474,8 @@ class Modhandler(Handler):
             # Unbound or externally-routed: the raw CC is the whole story — the
             # external port or MIDI-learn is the only transport.
             self._emit_midi(control, event.midi_value)
+            return True
+        if param.unused:
             return True
         steps = ParameterSteps.for_parameter(param)
         value = util.from_normalized(event.midi_value / 127.0, param.minimum, param.maximum, param.is_logarithmic)
@@ -555,19 +560,15 @@ class Modhandler(Handler):
                             controller.parameter.preview(controller.value_for(controller.toggled))
                         self.update_lcd_fs(footswitch=controller)
                 case ParamEffect():
-                    # Footswitch PRESS with a bound plugin param. "on" polarity
-                    # differs by param: :bypass "on" is not-bypassed (0), a plain
-                    # toggle "on" is the max end — value_for encodes both, the
-                    # inverse of Footswitch.set_value. The MIDI CC carries the
-                    # change to mod-host.
-                    if fs is not None:
-                        new_toggled = not fs.toggled
-                        fs.toggled = new_toggled
-                        fs.set_led(new_toggled)
-                        if fs.midi_CC is not None:
-                            self._emit_midi(fs, 127 if new_toggled else 0)
+                    if fs is not None and not (fs.parameter is not None and fs.parameter.unused):
+                        fs.toggled = not fs.toggled
+                        fs.set_led(fs.toggled)
+                        value = fs.value_for(fs.toggled)
+                        cc = fs.cc_for(value)
+                        assert cc is not None
+                        self._emit_midi(fs, cc)
                         if fs.parameter is not None:
-                            fs.parameter.preview(fs.value_for(new_toggled))
+                            fs.parameter.preview(value)
                         self.update_lcd_fs(footswitch=fs)
                 case RelayEffect():
                     if fs is not None:
@@ -1004,12 +1005,18 @@ class Modhandler(Handler):
         elif isinstance(msg, PatchSetMessage):
             self._handle_patch_set(msg)
 
-    @staticmethod
-    def _apply_patch(plugin: Plugin, msg: PatchSetMessage) -> bool:
+    def _apply_patch(self, plugin: Plugin, msg: PatchSetMessage) -> bool:
         """Take one property change from mod-ui. True if the main panel must be
-        redrawn; a file path notifies its own observers."""
+        redrawn; a file path notifies its own observers, and port descriptions
+        update only what shows those ports."""
         if msg.value_type == "p":
             plugin.reconcile_file_path(msg.param_uri, msg.value)
+            return False
+        if msg.param_uri == PORT_DESCRIPTIONS_URI:
+            for symbol, info in (parse_port_descriptions(msg.value, plugin.parameters) or {}).items():
+                param = plugin.parameters[symbol]
+                if param.describe(info):
+                    self.lcd.on_parameter_described(param)
             return False
         extra = patch_extra_data(plugin.uri, msg.param_uri, msg.value)
         if extra is None or extra == plugin.customization.extra_data:
