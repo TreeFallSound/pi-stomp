@@ -34,7 +34,6 @@ import common.token as Token
 from common.color import accent_color_for
 from pistomp.controller import ControlType
 from uilib.misc import InputEvent
-from uilib.parameterdialog import Parameterdialog
 from modalapi.connections import Connection, Endpoint, EndpointKind
 from modalapi.pedalboard import Pedalboard
 from modalapi.plugin import Plugin
@@ -336,7 +335,9 @@ def test_parameter_dialog_snapshot(lcd, snapshot):
     instance, _ = lcd
     setup_main_ui(instance)
     mock_param = _real_param(name="Gain", instance_id="delay", value=0.5)
-    instance.open_parameter_editor(EditContext(mock_param, instance.handler.parameter_ui_value_commit))
+    instance.open_parameter_editor(
+        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
     snapshot()
 
 
@@ -345,8 +346,12 @@ def test_parameter_dialog_cache_separates_parameter_instances(lcd):
     setup_main_ui(instance)
     first = _real_param(instance_id="amp_1")
     second = _real_param(instance_id="amp_2")
-    first_dialog = instance.open_parameter_editor(EditContext(first, instance.handler.parameter_ui_value_commit))
-    second_dialog = instance.open_parameter_editor(EditContext(second, instance.handler.parameter_ui_value_commit))
+    first_dialog = instance.open_parameter_editor(
+        EditContext(first, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
+    second_dialog = instance.open_parameter_editor(
+        EditContext(second, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
     assert first_dialog is not second_dialog
 
 
@@ -359,7 +364,9 @@ def test_parameter_dialog_uses_context_range_and_title(lcd):
         "ranges": {"minimum": 0.0, "maximum": 1.0},
     }
     param = Parameter(info, 0.5, "0:70", None, binding_range=(0.25, 0.75))
-    ui_dialog = instance.open_parameter_editor(EditContext(param, instance.handler.parameter_ui_value_commit))
+    ui_dialog = instance.open_parameter_editor(
+        EditContext(param, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
     assert (ui_dialog.minimum, ui_dialog.maximum) == (0.0, 1.0)
     assert ui_dialog.header.name == "Gain"
     ui_dialog.pop()
@@ -369,7 +376,7 @@ def test_parameter_dialog_uses_context_range_and_title(lcd):
         instance.handler.parameter_value_commit,
         grid_range=(param.minimum, param.maximum),
     )
-    instance.display_parameter_value(physical_context, param.value)
+    instance.display_parameter_value(physical_context, param.value, show_plugin=True)
     physical_dialog = instance.w_parameter_dialogs[physical_context.cache_key]
     assert (physical_dialog.minimum, physical_dialog.maximum) == (0.25, 0.75)
 
@@ -382,14 +389,20 @@ def test_parameter_dialog_shows_its_plugin(lcd, snapshot):
         name="Sidechain High Pass Frequency", instance_id=plugin.instance_id, value=-2.0, minimum=-40.0, maximum=14.0
     )
     param.unit_symbol = "dB"
-    dialog = instance.open_parameter_editor(EditContext(param, instance.handler.parameter_ui_value_commit))
-    assert dialog.header.plugin_name == plugin.display_name
+    context = EditContext(param, instance.handler.parameter_ui_value_commit)
+    dialog = instance.open_parameter_editor(context, show_plugin=True)
     assert dialog.outline_color == accent_color_for(plugin.category)
     instance.poll_updates()
     snapshot("long_name")
 
-    dialog.parameter.preview(7.0)
-    instance.poll_updates()
+    # A turn repaints only part of the graph, which shares its box with the plugin's name.
+    for value in (14.0, -40.0, 7.0):
+        dialog.parameter.preview(value)
+        instance.poll_updates()
+        turned = pygame.image.tobytes(instance.pstack.surface, "RGB")
+        dialog.refresh()
+        instance.poll_updates()
+        assert pygame.image.tobytes(instance.pstack.surface, "RGB") == turned
     snapshot("shorter_value")
 
 
@@ -402,7 +415,9 @@ def test_parameter_dialog_batches_detents(lcd):
     instance, _ = lcd
     setup_main_ui(instance)
     mock_param = _real_param(name="Gain", instance_id="delay", value=0.5)
-    dialog = instance.open_parameter_editor(EditContext(mock_param, instance.handler.parameter_ui_value_commit))
+    dialog = instance.open_parameter_editor(
+        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
 
     renders = 0
     original = dialog._show_value
@@ -420,38 +435,14 @@ def test_parameter_dialog_batches_detents(lcd):
     assert renders == 1
 
 
-def _open_log_dialog(instance: Lcd, value: float) -> Parameterdialog:
-    setup_main_ui(instance)
-    info: PortInfo = {
-        "shortName": "Freq",
-        "symbol": "freq",
-        "ranges": {"minimum": 20.0, "maximum": 20000.0},
-        "properties": ["logarithmic"],
-    }
-    param = Parameter(info, value, None, "eq")
-    dialog = instance.open_parameter_editor(EditContext(param, instance.handler.parameter_ui_value_commit))
-    assert isinstance(dialog, Parameterdialog)
-    return dialog
-
-
-def test_log_dialog_turn_matches_a_full_redraw(lcd):
-    instance, _ = lcd
-    dialog = _open_log_dialog(instance, 632.0)
-    for detents in (3, -3, 20, -45, 125, -125):
-        _enc_step(instance, detents)
-        instance.poll_updates()
-        turned = pygame.image.tobytes(instance.pstack.surface, "RGB")
-        dialog.refresh()
-        instance.poll_updates()
-        assert pygame.image.tobytes(instance.pstack.surface, "RGB") == turned
-
-
 def test_parameter_dialog_applies_encoder_multiplier(lcd):
     """The nav encoder's speed factor scales the step; menus ignore it."""
     instance, _ = lcd
     setup_main_ui(instance)
     mock_param = _real_param(name="Gain", instance_id="delay", value=0.0)
-    dialog = instance.open_parameter_editor(EditContext(mock_param, instance.handler.parameter_ui_value_commit))
+    dialog = instance.open_parameter_editor(
+        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
 
     # 2 detents at 3x = 6 grid steps from the bottom.
     _enc_step(instance, 2, multiplier=3.0)
@@ -497,7 +488,9 @@ def test_tweak_dialog_has_no_timeout_and_shows_close_button(lcd):
     """Tweak-encoder edits (display_parameter_value) must stay open with a Close button."""
     instance, _ = lcd
     setup_main_ui(instance)
-    d = instance.open_parameter_editor(EditContext(_mock_param(), instance.handler.parameter_ui_value_commit))
+    d = instance.open_parameter_editor(
+        EditContext(_mock_param(), instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
     assert d.timeout is None
     assert any(getattr(w, "text", None) == "Close" for w in d.children)
 
@@ -505,7 +498,9 @@ def test_tweak_dialog_has_no_timeout_and_shows_close_button(lcd):
 def test_tweak_dialog_never_autocloses(lcd):
     instance, _ = lcd
     setup_main_ui(instance)
-    d = instance.open_parameter_editor(EditContext(_mock_param(), instance.handler.parameter_ui_value_commit))
+    d = instance.open_parameter_editor(
+        EditContext(_mock_param(), instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
     d.parameter_value_change(1)  # simulate a tweak; reset_timeout() is a no-op when timeout is None
     assert d.expiry_time is None
     d.tick()
@@ -520,7 +515,9 @@ def test_tweak_button_click_closes_parameter_dialog(lcd):
 
     instance, _ = lcd
     setup_main_ui(instance)
-    d = instance.open_parameter_editor(EditContext(_mock_param(), instance.handler.parameter_value_commit))
+    d = instance.open_parameter_editor(
+        EditContext(_mock_param(), instance.handler.parameter_value_commit), show_plugin=False
+    )
     assert d.parent is not None  # open
 
     knob = Controller(midi_channel=0, midi_CC=None)
@@ -729,7 +726,9 @@ def test_parameter_dialog_shows_tweak_badge_snapshot(lcd, snapshot):
         ]
     )
 
-    instance.open_parameter_editor(EditContext(gain_param, instance.handler.parameter_ui_value_commit))
+    instance.open_parameter_editor(
+        EditContext(gain_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
     snapshot()
 
 
@@ -768,7 +767,9 @@ def test_parameter_dialog_shows_tweak_badge_for_external_param(lcd):
         ]
     )
 
-    d = instance.open_parameter_editor(EditContext(ext_param, instance.handler.parameter_ui_value_commit))
+    d = instance.open_parameter_editor(
+        EditContext(ext_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+    )
     assert d.header._badge is not None
 
 

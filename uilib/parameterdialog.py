@@ -43,39 +43,37 @@ from uilib.misc import InputEvent, WidgetAlign, get_line_height, get_text_size, 
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
 from uilib.ruler import LABEL_COLOR, Ruler
-from uilib.tube_graph import GRAPH_H, GRAPH_W, LIT, TubeGraph
+from uilib.text import TextWidget
+from uilib.bar_graph import GRAPH_H, GRAPH_W, LIT, BarGraph
 from uilib.widget import Widget
 
 _OUTLINE = 2
 _RADIUS = 10
-_WIDTH = 288
+_WIDTH = 280
 _PAD = 12
 _HEADER_Y = 11
-_GRAPH_Y = 52
-_RULER_Y = _GRAPH_Y + GRAPH_H + 3
-_BODY_H = 135
+_GRAPH_Y = 36
+_SUBTITLE_Y = 32  # over the graph, where its bars are still short
+_SUBTITLE_W = 176
+_RULER_Y = _GRAPH_Y + GRAPH_H + 5
+_BODY_H = 137
 _NO_FOOTER_PAD = 4
 
 _NAME_COLOR: ColorRGB = (255, 255, 255)
 
 
 class _Header(Widget):
-    """The parameter's name over its plugin's, and the value at the right."""
-
-    _PLUGIN_Y = 20
     _VALUE_GAP = 10
     _BADGE_Y = 3
     _BADGE_GAP = 5
 
-    def __init__(self, *, name: str, plugin_name: str | None, value: str, extremes: tuple[str, str], parent: Widget) -> None:
+    def __init__(self, *, name: str, value: str, extremes: tuple[str, str], parent: Widget) -> None:
         self.name = name
-        self.plugin_name = plugin_name
         self.value = value
         self._font = Config().get_font("default")
-        self._small = Config().get_font("small")
         # Room for the widest value so far, so the name keeps its length as the value changes.
         self._value_room = max(get_text_size(text, self._font)[0] for text in (value, *extremes))
-        super().__init__(box=Box.xywh(_PAD, _HEADER_Y, GRAPH_W, _GRAPH_Y - _HEADER_Y), parent=parent)
+        super().__init__(box=Box.xywh(_PAD, _HEADER_Y, GRAPH_W, _SUBTITLE_Y - _HEADER_Y), parent=parent)
 
     def set_value(self, value: str) -> None:
         if value == self.value:
@@ -90,24 +88,22 @@ class _Header(Widget):
         width = max(old_w, new_w)
         self.refresh(Box.xywh(GRAPH_W - width, 0, width, get_line_height(self._font)).offset(self.box))
 
+    def _title(self) -> str:
+        badge_room = self._badge.width + self._BADGE_GAP if self._badge is not None else 0
+        return truncate_middle(self.name, self._font, GRAPH_W - self._value_room - self._VALUE_GAP - badge_room)
+
     def _draw(self, ctx: PaintContext) -> None:
-        x = self._badge.width + self._BADGE_GAP if self._badge is not None else 0
-        name = truncate_middle(self.name, self._font, GRAPH_W - self._value_room - self._VALUE_GAP - x)
-        ctx.draw_text((x, 0), name, fill=_NAME_COLOR, font=self._font)
-        if self.plugin_name is not None:
-            plugin_name = truncate_middle(self.plugin_name, self._small, GRAPH_W)
-            ctx.draw_text((0, self._PLUGIN_Y), plugin_name, fill=LABEL_COLOR, font=self._small)
+        ctx.draw_text((0, 0), self._title(), fill=_NAME_COLOR, font=self._font)
         value_x = GRAPH_W - get_text_size(self.value, self._font)[0]
         ctx.draw_text((value_x, 0), self.value, fill=LIT, font=self._font)
 
     def _draw_badge(self, ctx: PaintContext) -> None:
         if self._badge is not None:
-            ctx.paste(self._badge.render(), (0, self._BADGE_Y))
+            x = get_text_size(self._title(), self._font)[0] + self._BADGE_GAP
+            ctx.paste(self._badge.render(), (x, self._BADGE_Y))
 
 
 class Parameterdialog(RoundedPanel):
-    """Edits one value. Has no title bar: the name is part of the content."""
-
     def __init__(
         self,
         stack,
@@ -118,7 +114,7 @@ class Parameterdialog(RoundedPanel):
         timeout=None,
         **kwargs,
     ):
-        height = _BODY_H + (_NO_FOOTER_PAD if timeout is not None else footer_height(rule=True))
+        height = _BODY_H + (_NO_FOOTER_PAD if timeout is not None else footer_height(rule=False))
         super().__init__(
             radius=_RADIUS,
             box=Box.xywh(0, 0, _WIDTH, height),
@@ -143,14 +139,25 @@ class Parameterdialog(RoundedPanel):
         extremes = (edit_context.display(self.minimum), edit_context.display(self.maximum))
         self.header = _Header(
             name=self.parameter.name,
-            plugin_name=plugin_name,
             value=edit_context.display(self.parameter.value),
             extremes=extremes,
             parent=self,
         )
-        self.graph = TubeGraph(
+        self.graph = BarGraph(
             x=_PAD, y=_GRAPH_Y, log_ratio=self.maximum / self.minimum if logarithmic else None, parent=self
         )
+        self.plugin_label: TextWidget | None = None
+        if plugin_name is not None:
+            font = Config().get_font("small")
+            text = truncate_middle(plugin_name, font, _SUBTITLE_W)
+            self.plugin_label = TextWidget(
+                box=Box.xywh(_PAD, _SUBTITLE_Y, get_text_size(text, font)[0], get_line_height(font)),
+                text=text,
+                font=font,
+                fgnd_color=LABEL_COLOR,
+                align=WidgetAlign.NONE,
+                parent=self,
+            )
         Ruler(
             x=_PAD,
             y=_RULER_Y,
@@ -164,7 +171,7 @@ class Parameterdialog(RoundedPanel):
         )
         if timeout is None:
             slots = [None, FooterButton("Close", self.pop), None]
-            for button in build_footer(parent=self, width=_WIDTH, bottom=height - _OUTLINE, slots=slots, rule=True):
+            for button in build_footer(parent=self, width=_WIDTH, bottom=height - _OUTLINE, slots=slots):
                 button.set_selected(True)
         self._show_value()
         self._unsub: Callable[[], None] | None = self.parameter.subscribe(self._on_param_changed)

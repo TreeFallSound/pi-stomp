@@ -94,7 +94,7 @@ class Handler(InputSink):
     def add_lcd(self, lcd):
         raise NotImplementedError()
 
-    def open_parameter_dialog(self, parameter: "Parameter | EditContext") -> None:
+    def open_parameter_dialog(self, parameter: "Parameter | EditContext", *, show_plugin: bool) -> None:
         """NAV CLICK on a selection resolving to a single symbol: open the
         same user-dismissable editor the generic plugin-parameter-menu uses.
         The dialog writes `parameter.value`, so a panel open underneath it

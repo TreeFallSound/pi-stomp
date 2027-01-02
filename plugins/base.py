@@ -166,7 +166,6 @@ class PluginPanel(Panel, Generic[TState], ABC):
         self._seen_binding_revision = revision
         self._on_binding_revision(revision)
 
-
     def _start_observing(self) -> None:
         """Subscribe to plugin param changes. Call at the end of a child
         ``__init__``, after ``build_widgets`` and ``_refresh_bypass_style`` —
@@ -267,7 +266,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
         """Open a single-symbol editor for the current selection. Plugin panels
         use the generic parameter dialog; sources without a ``Plugin``
         (audiocard) override to route through their own commit callback."""
-        self.handler.open_parameter_dialog(self.selection_edit_context(parameter))
+        self.handler.open_parameter_dialog(self.selection_edit_context(parameter), show_plugin=False)
         return True
 
     def selection_edit_context(self, parameter: Parameter) -> EditContext:

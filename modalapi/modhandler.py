@@ -225,7 +225,9 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
-        self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.draw_message_dialog(text))
+        self.edit_actions = EditActions(
+            self.root_uri, self._rest_post, on_error=lambda text: self.lcd.draw_message_dialog(text)
+        )
         self._rebuild_on_load = False
         self._revert_snapshot_name: str | None = None
         self._user_files = UserFileLister(self.root_uri)
@@ -439,7 +441,8 @@ class Modhandler(Handler):
                 self.parameter_value_commit,
                 grid_range=(c.parameter.minimum, c.parameter.maximum),
             )
-            self.lcd.display_parameter_value(context, c.parameter.value)
+            # A knob turns from any screen, so say whose value this is.
+            self.lcd.display_parameter_value(context, c.parameter.value, show_plugin=True)
             return True
 
         # Unbound: no sink, no row. This fallback CC is the only way mod-ui sees
@@ -611,9 +614,11 @@ class Modhandler(Handler):
         assert self._lcd is not None, "LCD has not been initialized"
         return self._lcd
 
-    def open_parameter_dialog(self, parameter: Parameter | EditContext) -> None:
-        context = parameter if isinstance(parameter, EditContext) else EditContext(parameter, self.parameter_ui_value_commit)
-        self.lcd.open_parameter_editor(context)
+    def open_parameter_dialog(self, parameter: Parameter | EditContext, *, show_plugin: bool) -> None:
+        context = (
+            parameter if isinstance(parameter, EditContext) else EditContext(parameter, self.parameter_ui_value_commit)
+        )
+        self.lcd.open_parameter_editor(context, show_plugin=show_plugin)
 
     def open_parameter_submenu(self, plugin: Plugin, rows: tuple[tuple[str, Symbol], ...], title: str) -> None:
         self.lcd.draw_symbol_menu(plugin, rows, title)

@@ -961,7 +961,8 @@ class Lcd:
         )
         self.pstack.push_panel(panel)
 
-    def open_parameter_dialog(self, context: EditContext, timeout=None) -> Parameterdialog:
+    def open_parameter_dialog(self, context: EditContext, timeout=None, *, show_plugin: bool) -> Parameterdialog:
+        """``show_plugin``: name the plugin, for a player who did not get here through it."""
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
@@ -973,7 +974,7 @@ class Lcd:
         d = Parameterdialog(
             self.pstack,
             context,
-            plugin_name=plugin.display_name if plugin is not None else parameter.instance_id,
+            plugin_name=plugin.display_name if show_plugin and plugin is not None else None,
             outline_color=accent_color_for(plugin.category) if plugin is not None and plugin.category else None,
             auto_destroy=True,
             timeout=timeout,
@@ -996,10 +997,10 @@ class Lcd:
         self.pstack.push_panel(d)
         return d
 
-    def open_parameter_editor(self, context: EditContext, timeout=None):
+    def open_parameter_editor(self, context: EditContext, timeout=None, *, show_plugin: bool):
         if context.parameter.has_choices:
             return self._open_parameter_menu(context)
-        return self.open_parameter_dialog(context, timeout)
+        return self.open_parameter_dialog(context, timeout, show_plugin=show_plugin)
 
     def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
@@ -1016,11 +1017,11 @@ class Lcd:
         self.pstack.push_panel(d)
         return d
 
-    def display_parameter_value(self, context: EditContext, value: float) -> None:
+    def display_parameter_value(self, context: EditContext, value: float, *, show_plugin: bool) -> None:
         if context.parameter.has_choices:
-            self.open_parameter_editor(context)
+            self.open_parameter_editor(context, show_plugin=show_plugin)
             return
-        self.open_parameter_dialog(context).update_value(value)
+        self.open_parameter_dialog(context, show_plugin=show_plugin).update_value(value)
 
     #
     # Footswitches

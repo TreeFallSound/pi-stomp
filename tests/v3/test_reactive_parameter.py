@@ -578,7 +578,7 @@ def _open_dialog(v3_system: SystemFixture, plugin: Plugin) -> Parameterdialog:
     return cast(
         Parameterdialog,
         v3_system.handler.lcd.open_parameter_editor(
-            EditContext(param, v3_system.handler.parameter_ui_value_commit)
+            EditContext(param, v3_system.handler.parameter_ui_value_commit), show_plugin=False
         ),
     )
 

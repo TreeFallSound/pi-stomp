@@ -203,7 +203,7 @@ def test_parameter_dialog_nav_change_emits_cc_for_external_param(v3_system: Syst
         ]
     )
 
-    d = handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit))
+    d = handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit), show_plugin=False)
     hw.midiout.send_message.reset_mock()
 
     d.input_event(InputEvent.RIGHT)
@@ -227,7 +227,7 @@ def _open_dialog_for_param(v3_system, param, *, tweak_id: int | None = None):
     """Push a Parameterdialog for *param* and (optionally) badge its
     tweak id, mirroring what ``open_parameter_editor`` does for an external CC."""
     handler = v3_system.handler
-    d = handler.lcd.open_parameter_editor(EditContext(param, handler.parameter_ui_value_commit))
+    d = handler.lcd.open_parameter_editor(EditContext(param, handler.parameter_ui_value_commit), show_plugin=False)
     if tweak_id is not None:
         from uilib.glyphs.badge import BadgeGlyph
 
@@ -356,7 +356,7 @@ def test_tweak_bound_to_same_param_as_dialog_edits_once(v3_system: SystemFixture
         ]
     )
 
-    handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit))
+    handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit), show_plugin=False)
     # open_parameter_editor already badges it to tweak1 via tweak_badge_number.
     hw.midiout.send_message.reset_mock()
     before = ext_param.value

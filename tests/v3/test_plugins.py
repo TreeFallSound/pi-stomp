@@ -23,6 +23,7 @@ from tests.types import SystemFixture
 from modalapi.connections import Connection, Endpoint, EndpointKind
 from plugins.customization import lookup
 from plugins.nam import NAM_URIS
+from uilib.parameterdialog import Parameterdialog
 from uilib.text import TextWidget
 from tests.v3.bind_helpers import bind_bypass
 from tests.v3.nav_helpers import nav_click
@@ -367,6 +368,9 @@ def test_v3_parameter_edit(v3_system: SystemFixture, nav_handler, make_parameter
     snapshot("param_menu")
 
     nav_click(handler)
+    dialog = handler.lcd.pstack.current
+    assert isinstance(dialog, Parameterdialog)
+    assert dialog.plugin_label is None
     snapshot("param_dialog")
 
     nav_handler(1)
@@ -384,12 +388,16 @@ def test_v3_parameter_edit(v3_system: SystemFixture, nav_handler, make_parameter
     assert sent[-1] == gain_param.value
 
 
-def test_v3_tweak_encoder_refresh(v3_system: SystemFixture, make_parameter, snapshot):
+def test_v3_tweak_encoder_refresh(v3_system: SystemFixture, make_plugin, make_parameter, snapshot):
     """Rotating a tweak encoder steps the bound value and draws the dialog."""
     hw = v3_system.hw
+    handler = v3_system.handler
 
     enc = next(e for e in hw.encoders if isinstance(e, Encoder) and e.midi_CC is not None)
     param = make_parameter("Gain", "delay", value=0.5)
+    plugin = make_plugin("delay", parameters={"gain": param})
+    assert handler.current
+    handler.current.pedalboard.plugins = [plugin]
     enc.bind_to_parameter(param)
 
     # The first rotation is always at 1x (no prior detent timing), so 8 detents
@@ -399,6 +407,10 @@ def test_v3_tweak_encoder_refresh(v3_system: SystemFixture, make_parameter, snap
     enc.refresh(8)
 
     assert param.value == pytest.approx(expected)
+    dialog = handler.lcd.pstack.current
+    assert isinstance(dialog, Parameterdialog)
+    assert dialog.plugin_label is not None
+    assert dialog.plugin_label.text == plugin.display_name
     snapshot()
 
 

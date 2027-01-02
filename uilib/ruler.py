@@ -28,7 +28,7 @@ from uilib.widget import Widget
 
 _MAX_MARKS = 32
 _MARKS_PER_MAJOR = 5
-_MAX_ALL_MAJOR = 10  # a range of this many steps or fewer labels each one
+_MAX_ALL_MAJOR = 10
 _MINOR_H = 4
 _MAJOR_H = 7
 _LABEL_Y = 8
@@ -76,12 +76,7 @@ def _number(value: float, signed: bool) -> str:
 
 
 class Ruler(Widget):
-    """Graduations under a graph of the same width. The ends always have labels; round values between them
-    do where there is room.
-
-    ``end_labels`` is for a value shown in other units than the parameter's own, where round
-    parameter values mean nothing: it replaces every mark but the ends.
-    """
+    """``end_labels`` replaces the marks for a value in other units, where round port values would mislead."""
 
     def __init__(
         self,
