@@ -20,5 +20,6 @@ class TestModhandlerCleanup:
         h._input_meter = MagicMock()
         h.bluetooth_manager = MagicMock()
         h.ws_bridge = MagicMock()
+        h._controls_service = MagicMock()
         h.cleanup()
         h.external_midi.close.assert_called_once()

@@ -214,6 +214,14 @@ class MidiMapMessage:
 
 
 @dataclass
+class ControlsRequestMessage:
+    """MOD-UI's Controls page asks for, or changes, what controls do."""
+
+    request_id: str  # opaque; goes back with the reply
+    body: str  # JSON, see modalapi.controls_service
+
+
+@dataclass
 class UnknownMessage:
     """Message type we don't handle yet."""
 
@@ -240,6 +248,7 @@ WebSocketMessage = Union[
     DisconnectMessage,
     ParamSetMessage,
     MidiMapMessage,
+    ControlsRequestMessage,
     UnknownMessage,
 ]
 
@@ -371,6 +380,10 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                     minimum=float(mn),
                     maximum=float(mx),
                 )
+
+            # Format: controls_request {id} {json}
+            case ["controls_request", request_id, body]:
+                return ControlsRequestMessage(request_id=request_id, body=body)
 
             # Format: pedalboard_edited {0|1}
             case ["pedalboard_edited", flag]:

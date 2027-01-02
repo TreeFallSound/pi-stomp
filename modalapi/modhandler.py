@@ -87,11 +87,13 @@ from uilib.menu import row_label
 from pistomp.hardware import Hardware
 import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
+from modalapi.controls_service import ControlsAnswer, ControlsService
 from modalapi.edit_actions import Action, EditActions
 from modalapi.edited_state import EditedFlags
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
     coalesce_param_sets,
+    ControlsRequestMessage,
     parse_message,
     LoadingEndMessage,
     LoadingStartMessage,
@@ -111,6 +113,7 @@ from modalapi.ws_protocol import (
 )
 from modalapi.pedalboard_monitor import FileChangeMonitor, read_pedalboard_bundle
 import pistomp.config as config
+from pistomp.config.model import PedalboardConfig
 from pistomp.analogmidicontrol import AnalogMidiControl
 from pistomp.controller import ControlType, Controller
 from modalapi.file_loads import FileLoads
@@ -269,6 +272,10 @@ class Modhandler(Handler):
         # External MIDI device synchronization
         self.external_midi = ExternalMidi.ExternalMidiManager()
 
+        self._controls_service = ControlsService(
+            Path(self.data_dir) / "config", self.external_midi.device_names, lambda: self.hardware.default_cfg
+        )
+
         # Blend mode manager - multiple blend snapshots per pedalboard
         self.blend_modes: dict[str, Any] = {}  # {snapshot_name: BlendMode}
         self.active_blend_mode: Any | None = None  # Currently active blend mode
@@ -288,6 +295,7 @@ class Modhandler(Handler):
             self._lcd.cleanup()
         if self._hardware is not None:
             self._hardware.cleanup()
+        self._controls_service.shutdown()
         self.external_midi.close()
         self.metronome.stop()
         if self._input_meter is not None:
@@ -1005,6 +1013,9 @@ class Modhandler(Handler):
         elif isinstance(msg, PatchSetMessage):
             self._handle_patch_set(msg)
 
+        elif isinstance(msg, ControlsRequestMessage):
+            self._controls_service.submit(msg, self._on_controls_answer)
+
     @staticmethod
     def _apply_patch(plugin: Plugin, msg: PatchSetMessage) -> bool:
         """Take one property change from mod-ui. True if the main panel must be
@@ -1061,6 +1072,7 @@ class Modhandler(Handler):
         A drain's param_set burst collapses to the last per (instance, symbol)
         before dispatch, so a fast scrub repaints once, not once per echo."""
         self.edit_actions.poll()
+        self._controls_service.poll()
         raw = self.ws_bridge.get_received_messages()
         parsed: list[WebSocketMessage] = []
         for msg in raw:
@@ -1073,6 +1085,32 @@ class Modhandler(Handler):
                 self._handle_ws_message(msg)
             except Exception as e:
                 logging.error(f"Error handling WebSocket message '{msg}': {e}")
+
+    def _on_controls_answer(self, answer: ControlsAnswer) -> None:
+        # Apply first: the page shows a change as done once it has the reply.
+        if answer.changed is not None:
+            if self._current is not None and (
+                answer.changed == "device"
+                # mod-ui may spell the path differently from its pedalboard list.
+                or Path(answer.changed).resolve() == Path(self.current.pedalboard.bundle).resolve()
+            ):
+                self._apply_controls()
+            self.ws_bridge.send_controls_changed(answer.changed)
+        self.ws_bridge.send_controls_reply(answer.request_id, answer.body)
+
+    def _apply_controls(self) -> None:
+        """Take a change to device.yml or pedalboard.yml without loading the board again."""
+        blend = self.active_blend_mode
+        if blend is not None:
+            blend.deactivate()
+        self.hardware.reinit(self._resolve_config(self.current.pedalboard.bundle))
+        self.bind_current_pedalboard()
+        if blend is not None:
+            blend.activate()
+        self.lcd.draw_main_panel()
+
+    def _resolve_config(self, bundle: str) -> PedalboardConfig:
+        return config.resolve(self.hardware.default_cfg, bundle, Path(self.data_dir) / "config")
 
     def poll_modui_changes(self):
         """Poll for changes from MOD-UI: websockets and file watching"""
@@ -1266,7 +1304,7 @@ class Modhandler(Handler):
                         self._apply_patch(plugin, msg)
             self._pending_dump_patch.clear()
 
-        pedalboard_config = config.resolve(self.hardware.default_cfg, pedalboard.bundle)
+        pedalboard_config = self._resolve_config(pedalboard.bundle)
         self.hardware.reinit(pedalboard_config)
 
         # Initialize the data and draw on LCD

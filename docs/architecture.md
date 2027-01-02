@@ -125,6 +125,8 @@ The new files hold one section per subject, and only what the player changed. `c
 
 MOD-UI copies a board's top-level `.yml` files on Save As. pi-Stomp owns them; MOD-UI never reads them.
 
+**MOD-UI's Controls page edits these files through us.** It sends `controls_request <id> <json>` on our WebSocket, and we answer `controls_reply <id> <json>`; `client_hello pistomp` tells MOD-UI which socket is ours. `ControlsService` (`modalapi/controls_service.py`) does the file work on a worker thread, then the handler applies the change to the loaded board and sends `controls_changed`. The page knows no control or action: `describe_controls.py` lists them, so add a new one there. All writes go through `edit_controls.save_action`, which changes one gesture and keeps comments and unknown keys.
+
 `Hardware.reinit(PedalboardConfig)` applies the resolved config: MIDI routing, footswitch profiles, encoder type/longpress, external MIDI. It does not merge layers. A control that the resolved config does not name falls back to its base-config binding, so no state of the pedalboard before it can survive. `ControllerManager.bind(current)` builds the controller–parameter subscriptions onto the `Current`, which owns them; `current.close()` releases them.
 
 ### Config package layers

@@ -139,6 +139,21 @@ def _refusal(scope: Scope, value: object) -> str | None:
     return None
 
 
+def _kind(control: object) -> type[Gestures] | None:
+    return next((k for p, k in _KINDS.items() if isinstance(control, str) and re.match(p, control)), None)
+
+
+def check_action(control: str, gesture: str, raw: Any, scope: Scope) -> None:
+    """Raises ValueError unless a file can hold `raw` there."""
+    kind = _kind(control)
+    known = {f.name: f.type for f in fields(kind)} if kind is not None else {}
+    if gesture not in known:
+        raise ValueError(f"{control} has no {gesture}")
+    refusal = _refusal(scope, convert(raw, known[gesture]))
+    if refusal is not None:
+        raise ValueError(refusal)
+
+
 def _entry(body: Any, kind: type[Gestures], scope: Scope, where: str) -> Gestures | None:
     if body is None:
         return None
@@ -173,7 +188,7 @@ def parse_controls(raw: Any, scope: Scope, source: str | Path) -> Controls:
         logging.warning("config: %s: ignoring controls, expected a mapping", source)
         return controls
     for name, body in raw.items():
-        kind = next((k for p, k in _KINDS.items() if isinstance(name, str) and re.match(p, name)), None)
+        kind = _kind(name)
         if kind is None:
             logging.warning("config: %s: ignoring unknown control %r", source, name)
             continue

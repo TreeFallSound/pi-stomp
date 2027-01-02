@@ -158,6 +158,7 @@ class WebSocketWorker:
                                 break
                         if flushed:
                             logging.info(f"Flushed {flushed} stale messages from queue after reconnect")
+                        await ws.send("client_hello pistomp")  # mod-ui sends controls_request only to us
 
                         # FIRST_COMPLETED, not gather: the send loop parks on _wakeup and
                         # cannot notice a closed socket on its own. Whichever loop exits
@@ -337,6 +338,21 @@ class AsyncWebSocketBridge:
         if not self.connected:
             return False
         self.command_queue.put_nowait(f"patch_set /graph/{instance_id} {property_uri} p {path}")
+        self._worker.notify()
+        return True
+
+    def send_controls_reply(self, request_id: str, body: str) -> bool:
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait(f"controls_reply {request_id} {body}")
+        self._worker.notify()
+        return True
+
+    def send_controls_changed(self, where: str) -> bool:
+        """Tell every open Controls page to read again. *where* is "device" or a bundle path."""
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait(f"controls_changed {where}")
         self._worker.notify()
         return True
 
