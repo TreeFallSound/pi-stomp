@@ -1014,7 +1014,7 @@ class Lcd:
             icon.set_text(self.shorten_name(self._param_name(parameter), CONTROL_TEXT_W))
         for footswitch in self.footswitches:
             if footswitch.parameter is parameter:
-                self.update_footswitch(footswitch)
+                footswitch.set_value(parameter.value)
 
     def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)

@@ -129,22 +129,23 @@ class Footswitch(controller.StatefulController):
         return switchstate.Value.RELEASED
 
     @property
-    def _toggle_extents(self) -> tuple[float, float] | None:
-        """The (off, on) values this switch alternates between. None for
-        :bypass and unbound, whose polarity is inverted."""
+    def _toggle_extents(self) -> tuple[float, float]:
+        """Port values for CC 0 and 127. mod-host inverts bypass."""
         param = self.parameter
         if param is None or param.symbol == BYPASS_SYMBOL:
-            return None
-        lo = param.minimum if param.minimum is not None else 0
-        hi = param.maximum if param.maximum is not None else 1
-        return lo, hi
+            return 1, 0
+        return param.minimum, param.maximum
 
     def is_on(self, value: float) -> bool:
-        extents = self._toggle_extents
-        if extents is None:
+        param = self.parameter
+        if param is None or param.symbol == BYPASS_SYMBOL:
             return value < 1
-        lo, hi = extents
-        return value >= (lo + hi) / 2
+        if len(param.enum_values) == 2:
+            choices = param.choices()
+            if {label.casefold() for label, _ in choices} == {"off", "on"}:
+                label, _ = min(choices, key=lambda choice: abs(choice[1] - value))
+                return label.casefold() == "on"
+        return value >= (param.minimum + param.maximum) / 2
 
     @override
     def set_value(self, value: float):
@@ -155,18 +156,16 @@ class Footswitch(controller.StatefulController):
     def cc_for(self, value: float) -> int | None:
         """This switch's CC code for *value*, or None where it has none: it
         reaches the two ends of the binding range and nothing between them."""
-        if value == self.value_for(True):
+        low, high = self._toggle_extents
+        if value == high:
             return 127
-        if value == self.value_for(False):
+        if value == low:
             return 0
         return None
 
     def value_for(self, toggled: bool) -> float:
-        extents = self._toggle_extents
-        if extents is None:
-            return 0 if toggled else 1
-        lo, hi = extents
-        return hi if toggled else lo
+        low, high = self._toggle_extents
+        return low if self.is_on(low) == toggled else high
 
     def toggle_relays(self, enabled: bool):
         for r in self.relay_list:
