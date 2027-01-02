@@ -18,7 +18,7 @@ seam (``lcd.handle`` consuming ids 1-3) is pinned by ``test_graphic_eq_panel``.
 from typing import cast
 from unittest.mock import MagicMock
 
-from pistomp.controller import ControlType
+from pistomp.controller import ControlType, RoutingInfo
 from common.contexts import (
     BindingDecl,
     ContextKind,
@@ -36,6 +36,7 @@ from pistomp.input.event import EncoderEvent
 from rtmidi.midiconstants import CONTROL_CHANGE
 from tests.types import SystemFixture
 from uilib.misc import InputEvent
+from uilib.parameterdialog import Parameterdialog
 
 
 def _enc(hw, enc_id: int) -> EncoderController:
@@ -203,7 +204,7 @@ def test_parameter_dialog_nav_change_emits_cc_for_external_param(v3_system: Syst
         ]
     )
 
-    d = handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit), show_plugin=False)
+    d = handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit), show_source=False)
     hw.midiout.send_message.reset_mock()
 
     d.input_event(InputEvent.RIGHT)
@@ -212,6 +213,26 @@ def test_parameter_dialog_nav_change_emits_cc_for_external_param(v3_system: Syst
     sent_cc = hw.midiout.send_message.call_args[0][0]
     assert sent_cc[0] == (enc1.midi_channel | CONTROL_CHANGE)
     assert sent_cc[1] == enc1.midi_CC
+
+
+def test_tweaking_external_cc_names_its_midi_device(v3_system: SystemFixture):
+    _prime_main_panel(v3_system)
+    handler = v3_system.handler
+    hw = v3_system.hw
+    device = "Source Audio C4 Synth"
+
+    enc1 = _enc(hw, 1)
+    hw.external_routing[enc1] = RoutingInfo.external(device)
+    handler.current.bind(enc1, hw.create_external_parameter(device, enc1.midi_channel, enc1.midi_CC))
+    hw.controllers[f"{enc1.midi_channel}:{enc1.midi_CC}"] = enc1
+
+    enc1.refresh(1)
+
+    dialog = handler.lcd.pstack.current
+    assert isinstance(dialog, Parameterdialog)
+    assert dialog.source_label is not None
+    assert dialog.source_label.text == device
+    assert dialog.header.name == f"CC {enc1.midi_CC}"
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +248,7 @@ def _open_dialog_for_param(v3_system, param, *, tweak_id: int | None = None):
     """Push a Parameterdialog for *param* and (optionally) badge its
     tweak id, mirroring what ``open_parameter_editor`` does for an external CC."""
     handler = v3_system.handler
-    d = handler.lcd.open_parameter_editor(EditContext(param, handler.parameter_ui_value_commit), show_plugin=False)
+    d = handler.lcd.open_parameter_editor(EditContext(param, handler.parameter_ui_value_commit), show_source=False)
     if tweak_id is not None:
         from uilib.glyphs.badge import BadgeGlyph
 
@@ -356,7 +377,7 @@ def test_tweak_bound_to_same_param_as_dialog_edits_once(v3_system: SystemFixture
         ]
     )
 
-    handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit), show_plugin=False)
+    handler.lcd.open_parameter_editor(EditContext(ext_param, handler.parameter_ui_value_commit), show_source=False)
     # open_parameter_editor already badges it to tweak1 via tweak_badge_number.
     hw.midiout.send_message.reset_mock()
     before = ext_param.value

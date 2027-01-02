@@ -88,7 +88,7 @@ def test_unclaimed_tweak_goes_to_the_panel_below(v3_system: SystemFixture):
         scalePoints=[ScalePoint(label="A", value=0), ScalePoint(label="B", value=1)],
     )
     param = Parameter(info, 0, None, "eq10")
-    v3_system.handler.lcd.open_parameter_editor(EditContext(param, lambda _p, _v: None), show_plugin=False)
+    v3_system.handler.lcd.open_parameter_editor(EditContext(param, lambda _p, _v: None), show_source=False)
     _menu(v3_system)
     v3_system.hw.midiout.send_message.reset_mock()
 

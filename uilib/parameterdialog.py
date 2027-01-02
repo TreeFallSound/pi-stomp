@@ -37,13 +37,12 @@ from pistomp.input.dispatch import resolve_local, fire
 from pistomp.input.event import ControllerEvent, EncoderEvent
 from uilib.box import Box
 from uilib.config import Config
-from uilib.footer import FooterButton, build_footer, footer_height
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.misc import InputEvent, WidgetAlign, get_line_height, get_text_size, truncate_middle
 from uilib.paint import PaintContext
 from uilib.panel import RoundedPanel
 from uilib.ruler import LABEL_COLOR, Ruler
-from uilib.text import TextWidget
+from uilib.text import Button, TextWidget
 from uilib.bar_graph import GRAPH_H, GRAPH_W, LIT, BarGraph
 from uilib.widget import Widget
 
@@ -51,12 +50,15 @@ _OUTLINE = 2
 _RADIUS = 10
 _WIDTH = 280
 _PAD = 12
-_HEADER_Y = 11
-_GRAPH_Y = 36
-_SUBTITLE_Y = 32  # over the graph, where its bars are still short
+_HEADER_Y = 13
+_GRAPH_Y = 40
+_SUBTITLE_Y = 34  # over the graph, where its bars are still short
 _SUBTITLE_W = 176
 _RULER_Y = _GRAPH_Y + GRAPH_H + 5
-_BODY_H = 137
+_BODY_H = 141
+_CLOSE_W = 68
+_CLOSE_H = 26
+_CLOSE_PAD = 8
 _NO_FOOTER_PAD = 4
 
 _NAME_COLOR: ColorRGB = (255, 255, 255)
@@ -109,12 +111,13 @@ class Parameterdialog(RoundedPanel):
         stack,
         edit_context: EditContext,
         *,
-        plugin_name: str | None = None,
+        title: str | None = None,
+        source_name: str | None = None,
         outline_color: ColorRGB | None = None,
         timeout=None,
         **kwargs,
     ):
-        height = _BODY_H + (_NO_FOOTER_PAD if timeout is not None else footer_height(rule=False))
+        height = _BODY_H + (_NO_FOOTER_PAD if timeout is not None else _CLOSE_H + _CLOSE_PAD + _OUTLINE)
         super().__init__(
             radius=_RADIUS,
             box=Box.xywh(0, 0, _WIDTH, height),
@@ -138,7 +141,7 @@ class Parameterdialog(RoundedPanel):
         logarithmic = self.parameter.is_logarithmic and 0.0 < self.minimum < self.maximum
         extremes = (edit_context.display(self.minimum), edit_context.display(self.maximum))
         self.header = _Header(
-            name=self.parameter.name,
+            name=title or self.parameter.name,
             value=edit_context.display(self.parameter.value),
             extremes=extremes,
             parent=self,
@@ -146,11 +149,11 @@ class Parameterdialog(RoundedPanel):
         self.graph = BarGraph(
             x=_PAD, y=_GRAPH_Y, log_ratio=self.maximum / self.minimum if logarithmic else None, parent=self
         )
-        self.plugin_label: TextWidget | None = None
-        if plugin_name is not None:
+        self.source_label: TextWidget | None = None
+        if source_name is not None:
             font = Config().get_font("small")
-            text = truncate_middle(plugin_name, font, _SUBTITLE_W)
-            self.plugin_label = TextWidget(
+            text = truncate_middle(source_name, font, _SUBTITLE_W)
+            self.source_label = TextWidget(
                 box=Box.xywh(_PAD, _SUBTITLE_Y, get_text_size(text, font)[0], get_line_height(font)),
                 text=text,
                 font=font,
@@ -170,9 +173,17 @@ class Parameterdialog(RoundedPanel):
             parent=self,
         )
         if timeout is None:
-            slots = [None, FooterButton("Close", self.pop), None]
-            for button in build_footer(parent=self, width=_WIDTH, bottom=height - _OUTLINE, slots=slots):
-                button.set_selected(True)
+            font = Config().get_font("small")
+            close = Button(
+                box=Box.xywh((_WIDTH - _CLOSE_W) // 2, _BODY_H, _CLOSE_W, _CLOSE_H),
+                text="Close",
+                font=font,
+                v_margin=(_CLOSE_H - get_text_size("Close", font)[1]) // 2,
+                outline_radius=4,
+                parent=self,
+                action=lambda _e, _d: self.pop(),
+            )
+            close.set_selected(True)
         self._show_value()
         self._unsub: Callable[[], None] | None = self.parameter.subscribe(self._on_param_changed)
 

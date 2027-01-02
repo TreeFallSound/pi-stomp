@@ -442,7 +442,7 @@ class Modhandler(Handler):
                 grid_range=(c.parameter.minimum, c.parameter.maximum),
             )
             # A knob turns from any screen, so say whose value this is.
-            self.lcd.display_parameter_value(context, c.parameter.value, show_plugin=True)
+            self.lcd.display_parameter_value(context, c.parameter.value, show_source=True)
             return True
 
         # Unbound: no sink, no row. This fallback CC is the only way mod-ui sees
@@ -614,11 +614,11 @@ class Modhandler(Handler):
         assert self._lcd is not None, "LCD has not been initialized"
         return self._lcd
 
-    def open_parameter_dialog(self, parameter: Parameter | EditContext, *, show_plugin: bool) -> None:
+    def open_parameter_dialog(self, parameter: Parameter | EditContext, *, show_source: bool) -> None:
         context = (
             parameter if isinstance(parameter, EditContext) else EditContext(parameter, self.parameter_ui_value_commit)
         )
-        self.lcd.open_parameter_editor(context, show_plugin=show_plugin)
+        self.lcd.open_parameter_editor(context, show_source=show_source)
 
     def open_parameter_submenu(self, plugin: Plugin, rows: tuple[tuple[str, Symbol], ...], title: str) -> None:
         self.lcd.draw_symbol_menu(plugin, rows, title)

@@ -33,6 +33,7 @@ _MINOR_H = 4
 _MAJOR_H = 7
 _LABEL_Y = 8
 _LABEL_GAP = 7
+_OVERHANG = 8  # the end labels reach past their ticks by half a letter
 
 _MINOR_COLOR = (95, 95, 100)
 _MAJOR_COLOR = (170, 170, 175)
@@ -98,28 +99,31 @@ class Ruler(Widget):
         signed = minimum < 0.0 < maximum
         first, last = end_labels or (_number(minimum, signed), _number(maximum, signed))
 
-        self._label(0, first, width)
-        self._label(width, last, width)
+        # Each end label has its outer letter centred on its tick.
+        self._label(-((get_text_size(first[0], self._font)[0] - 1) // 2), first)
+        last_w = get_text_size(last[-1], self._font)[0]
+        self._label(width - 1 - (last_w - 1) // 2 - get_text_size(last, self._font)[0] + last_w, last)
         for value, major in marks:
             tick_x = round(util.to_normalized(value, minimum, maximum, logarithmic) * (width - 1))
             self._ticks.append((tick_x, major))
             if major:
                 text = _number(value, signed)
-                self._label(tick_x - get_text_size(text, self._font)[0] // 2, text, width)
+                self._label(tick_x - get_text_size(text, self._font)[0] // 2, text)
         self._ticks += [(0, True), (width - 1, True)]
-        super().__init__(box=Box.xywh(x, y, width, _LABEL_Y + get_line_height(self._font)), parent=parent)
+        box = Box.xywh(x - _OVERHANG, y, width + 2 * _OVERHANG, _LABEL_Y + get_line_height(self._font))
+        super().__init__(box=box, parent=parent)
 
-    def _label(self, x: int, text: str, width: int) -> None:
+    def _label(self, x: int, text: str) -> None:
         w = get_text_size(text, self._font)[0]
-        x = min(x, width - w)
         taken = ((other, other + get_text_size(label, self._font)[0]) for other, label in self._labels)
-        if x >= 0 and all(x + w + _LABEL_GAP <= x0 or x >= x1 + _LABEL_GAP for x0, x1 in taken):
+        if all(x + w + _LABEL_GAP <= x0 or x >= x1 + _LABEL_GAP for x0, x1 in taken):
             self._labels.append((x, text))
 
     def _draw(self, ctx: PaintContext) -> None:
         for x, major in self._ticks:
             ctx.draw_rectangle(
-                Box.xywh(x, 0, 1, _MAJOR_H if major else _MINOR_H), fill=_MAJOR_COLOR if major else _MINOR_COLOR
+                Box.xywh(_OVERHANG + x, 0, 1, _MAJOR_H if major else _MINOR_H),
+                fill=_MAJOR_COLOR if major else _MINOR_COLOR,
             )
         for x, text in self._labels:
-            ctx.draw_text((x, _LABEL_Y), text, fill=LABEL_COLOR, font=self._font)
+            ctx.draw_text((_OVERHANG + x, _LABEL_Y), text, fill=LABEL_COLOR, font=self._font)

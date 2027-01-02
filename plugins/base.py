@@ -266,7 +266,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
         """Open a single-symbol editor for the current selection. Plugin panels
         use the generic parameter dialog; sources without a ``Plugin``
         (audiocard) override to route through their own commit callback."""
-        self.handler.open_parameter_dialog(self.selection_edit_context(parameter), show_plugin=False)
+        self.handler.open_parameter_dialog(self.selection_edit_context(parameter), show_source=False)
         return True
 
     def selection_edit_context(self, parameter: Parameter) -> EditContext:

@@ -336,7 +336,7 @@ def test_parameter_dialog_snapshot(lcd, snapshot):
     setup_main_ui(instance)
     mock_param = _real_param(name="Gain", instance_id="delay", value=0.5)
     instance.open_parameter_editor(
-        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_source=False
     )
     snapshot()
 
@@ -347,10 +347,10 @@ def test_parameter_dialog_cache_separates_parameter_instances(lcd):
     first = _real_param(instance_id="amp_1")
     second = _real_param(instance_id="amp_2")
     first_dialog = instance.open_parameter_editor(
-        EditContext(first, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(first, instance.handler.parameter_ui_value_commit), show_source=False
     )
     second_dialog = instance.open_parameter_editor(
-        EditContext(second, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(second, instance.handler.parameter_ui_value_commit), show_source=False
     )
     assert first_dialog is not second_dialog
 
@@ -365,7 +365,7 @@ def test_parameter_dialog_uses_context_range_and_title(lcd):
     }
     param = Parameter(info, 0.5, "0:70", None, binding_range=(0.25, 0.75))
     ui_dialog = instance.open_parameter_editor(
-        EditContext(param, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(param, instance.handler.parameter_ui_value_commit), show_source=False
     )
     assert (ui_dialog.minimum, ui_dialog.maximum) == (0.0, 1.0)
     assert ui_dialog.header.name == "Gain"
@@ -376,7 +376,7 @@ def test_parameter_dialog_uses_context_range_and_title(lcd):
         instance.handler.parameter_value_commit,
         grid_range=(param.minimum, param.maximum),
     )
-    instance.display_parameter_value(physical_context, param.value, show_plugin=True)
+    instance.display_parameter_value(physical_context, param.value, show_source=True)
     physical_dialog = instance.w_parameter_dialogs[physical_context.cache_key]
     assert (physical_dialog.minimum, physical_dialog.maximum) == (0.25, 0.75)
 
@@ -390,7 +390,7 @@ def test_parameter_dialog_shows_its_plugin(lcd, snapshot):
     )
     param.unit_symbol = "dB"
     context = EditContext(param, instance.handler.parameter_ui_value_commit)
-    dialog = instance.open_parameter_editor(context, show_plugin=True)
+    dialog = instance.open_parameter_editor(context, show_source=True)
     assert dialog.outline_color == accent_color_for(plugin.category)
     instance.poll_updates()
     snapshot("long_name")
@@ -416,7 +416,7 @@ def test_parameter_dialog_batches_detents(lcd):
     setup_main_ui(instance)
     mock_param = _real_param(name="Gain", instance_id="delay", value=0.5)
     dialog = instance.open_parameter_editor(
-        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_source=False
     )
 
     renders = 0
@@ -441,7 +441,7 @@ def test_parameter_dialog_applies_encoder_multiplier(lcd):
     setup_main_ui(instance)
     mock_param = _real_param(name="Gain", instance_id="delay", value=0.0)
     dialog = instance.open_parameter_editor(
-        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(mock_param, instance.handler.parameter_ui_value_commit), show_source=False
     )
 
     # 2 detents at 3x = 6 grid steps from the bottom.
@@ -489,7 +489,7 @@ def test_tweak_dialog_has_no_timeout_and_shows_close_button(lcd):
     instance, _ = lcd
     setup_main_ui(instance)
     d = instance.open_parameter_editor(
-        EditContext(_mock_param(), instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(_mock_param(), instance.handler.parameter_ui_value_commit), show_source=False
     )
     assert d.timeout is None
     assert any(getattr(w, "text", None) == "Close" for w in d.children)
@@ -499,7 +499,7 @@ def test_tweak_dialog_never_autocloses(lcd):
     instance, _ = lcd
     setup_main_ui(instance)
     d = instance.open_parameter_editor(
-        EditContext(_mock_param(), instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(_mock_param(), instance.handler.parameter_ui_value_commit), show_source=False
     )
     d.parameter_value_change(1)  # simulate a tweak; reset_timeout() is a no-op when timeout is None
     assert d.expiry_time is None
@@ -516,7 +516,7 @@ def test_tweak_button_click_closes_parameter_dialog(lcd):
     instance, _ = lcd
     setup_main_ui(instance)
     d = instance.open_parameter_editor(
-        EditContext(_mock_param(), instance.handler.parameter_value_commit), show_plugin=False
+        EditContext(_mock_param(), instance.handler.parameter_value_commit), show_source=False
     )
     assert d.parent is not None  # open
 
@@ -727,7 +727,7 @@ def test_parameter_dialog_shows_tweak_badge_snapshot(lcd, snapshot):
     )
 
     instance.open_parameter_editor(
-        EditContext(gain_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(gain_param, instance.handler.parameter_ui_value_commit), show_source=False
     )
     snapshot()
 
@@ -768,7 +768,7 @@ def test_parameter_dialog_shows_tweak_badge_for_external_param(lcd):
     )
 
     d = instance.open_parameter_editor(
-        EditContext(ext_param, instance.handler.parameter_ui_value_commit), show_plugin=False
+        EditContext(ext_param, instance.handler.parameter_ui_value_commit), show_source=False
     )
     assert d.header._badge is not None
 

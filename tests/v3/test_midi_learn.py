@@ -155,7 +155,7 @@ def test_v3_midi_learn_uses_mapping_for_physical_grid_and_declared_ui_range(
         handler.parameter_value_commit,
         grid_range=(gain.minimum, gain.maximum),
     )
-    handler.lcd.display_parameter_value(physical_context, gain.value, show_plugin=True)
+    handler.lcd.display_parameter_value(physical_context, gain.value, show_source=True)
     snapshot("bound_0p15")
 
     for _ in range(200):
@@ -186,7 +186,7 @@ def test_v3_log_parameter_dialog_paints_geometric_curve(v3_system: SystemFixture
     handler.lcd.link_data(handler.pedalboard_list, handler.current, hw.footswitches)
     handler.lcd.draw_main_panel()
 
-    handler.lcd.open_parameter_editor(EditContext(freq, handler.parameter_ui_value_commit), show_plugin=False)
+    handler.lcd.open_parameter_editor(EditContext(freq, handler.parameter_ui_value_commit), show_source=False)
     snapshot("log_dialog_midpoint")
 
 
@@ -507,7 +507,7 @@ def test_v3_midi_unlearn_updates_open_parameter_dialog_badge(v3_system: SystemFi
     ws_bridge.inject(learn)
     handler.poll_ws_messages()
 
-    dialog = lcd.open_parameter_editor(EditContext(gain, handler.parameter_ui_value_commit), show_plugin=False)
+    dialog = lcd.open_parameter_editor(EditContext(gain, handler.parameter_ui_value_commit), show_source=False)
     assert isinstance(dialog, Parameterdialog)
     assert dialog._tweak_id == 1
 

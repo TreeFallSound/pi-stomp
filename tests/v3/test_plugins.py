@@ -370,7 +370,7 @@ def test_v3_parameter_edit(v3_system: SystemFixture, nav_handler, make_parameter
     nav_click(handler)
     dialog = handler.lcd.pstack.current
     assert isinstance(dialog, Parameterdialog)
-    assert dialog.plugin_label is None
+    assert dialog.source_label is None
     snapshot("param_dialog")
 
     nav_handler(1)
@@ -409,8 +409,8 @@ def test_v3_tweak_encoder_refresh(v3_system: SystemFixture, make_plugin, make_pa
     assert param.value == pytest.approx(expected)
     dialog = handler.lcd.pstack.current
     assert isinstance(dialog, Parameterdialog)
-    assert dialog.plugin_label is not None
-    assert dialog.plugin_label.text == plugin.display_name
+    assert dialog.source_label is not None
+    assert dialog.source_label.text == plugin.display_name
     snapshot()
 
 
