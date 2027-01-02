@@ -59,23 +59,38 @@ def _log_marks(minimum: float, maximum: float) -> list[tuple[float, bool]]:
     return [(value, major) for value, major in marks if minimum <= value <= maximum]
 
 
+def _has_log_marks(minimum: float, maximum: float, logarithmic: bool) -> bool:
+    """Over less than a doubling, a log range has too few marks at 1, 2, 3 and so on."""
+    return logarithmic and minimum > 0.0 and maximum >= 2.0 * minimum
+
+
 def ruler_marks(minimum: float, maximum: float, logarithmic: bool, whole: bool = False) -> list[tuple[float, bool]]:
     """Round values to mark in a range, and whether each is a major one. ``whole`` keeps to whole numbers."""
     if maximum <= minimum:
         return []
-    if logarithmic and minimum > 0.0:
+    if _has_log_marks(minimum, maximum, logarithmic):
         return [(value, major) for value, major in _log_marks(minimum, maximum) if not whole or value.is_integer()]
     return _linear_marks(minimum, maximum, whole)
 
 
 def _number(value: float, signed: bool) -> str:
-    if abs(value) >= 1000:
-        text = f"{round(value / 1000, 1):g}k"
-    elif abs(value) >= 10:
-        text = f"{round(value, 1):g}"
-    else:
-        text = f"{value:.3g}"
+    text = f"{value / 1000:.7g}k" if abs(value) >= 1000 else f"{value:.7g}"
     return f"+{text}" if signed and value > 0 else text
+
+
+def _end_number(value: float, signed: bool, step: float | None) -> str:
+    """An end need not be a round value, so show one decimal, or more if the marks are closer than that."""
+    thousands = 3 if abs(value) >= 1000 else 0
+    places = 1
+    if step is not None:
+        places = max(places, -math.floor(math.log10(step) + 1e-9) + thousands)
+    if 0.0 < abs(value) < 10.0:
+        places = max(places, 2 - math.floor(math.log10(abs(value))))
+    return _number(round(value, places - thousands), signed)
+
+
+def _leading_digit(value: float) -> int:
+    return round(value / 10.0 ** math.floor(math.log10(value) + 1e-9))
 
 
 class Ruler(Widget):
@@ -99,27 +114,49 @@ class Ruler(Widget):
         self._labels: list[tuple[int, str]] = []
         marks = [] if end_labels is not None else ruler_marks(minimum, maximum, logarithmic, whole)
         signed = minimum < 0.0 < maximum
-        first, last = end_labels or (_number(minimum, signed), _number(maximum, signed))
+        step = min((b - a for (a, _), (b, _) in zip(marks, marks[1:])), default=None)
+        first, last = end_labels or (_end_number(minimum, signed, step), _end_number(maximum, signed, step))
 
         # Each end label has its outer letter centred on its tick.
         self._label(-((get_text_size(first[0], self._font)[0] - 1) // 2), first)
         last_w = get_text_size(last[-1], self._font)[0]
         self._label(width - 1 - (last_w - 1) // 2 - get_text_size(last, self._font)[0] + last_w, last)
-        for value, major in marks:
-            tick_x = round(util.to_normalized(value, minimum, maximum, logarithmic) * (width - 1))
-            self._ticks.append((tick_x, major))
-            if major:
+
+        def place(values: list[float]) -> list[bool]:
+            placed = []
+            for value in values:
                 text = _number(value, signed)
-                self._label(tick_x - get_text_size(text, self._font)[0] // 2, text)
+                x = tick_x(value) - get_text_size(text, self._font)[0] // 2
+                placed.append(self._label(x, text) or value in (minimum, maximum))
+            return placed
+
+        def tick_x(value: float) -> int:
+            return round(util.to_normalized(value, minimum, maximum, logarithmic) * (width - 1))
+
+        named = {value for value, major in marks if major}
+        place(sorted(named))
+        if _has_log_marks(minimum, maximum, logarithmic):
+            # Every 2 or 5 in the range, or none: a few of them would look lopsided.
+            for digits in ((2, 5), (5,), (2,)):
+                values = [value for value, _ in marks if _leading_digit(value) in digits]
+                before = list(self._labels)
+                if all(place(values)):
+                    named.update(values)
+                    break
+                self._labels = before
+        self._ticks += [(tick_x(value), value in named) for value, _ in marks]
         self._ticks += [(0, True), (width - 1, True)]
         box = Box.xywh(x - _OVERHANG, y, width + 2 * _OVERHANG, _LABEL_Y + get_line_height(self._font))
         super().__init__(box=box, parent=parent)
 
-    def _label(self, x: int, text: str) -> None:
+    def _label(self, x: int, text: str) -> bool:
+        """Add a label, unless it would crowd another."""
         w = get_text_size(text, self._font)[0]
         taken = ((other, other + get_text_size(label, self._font)[0]) for other, label in self._labels)
-        if all(x + w + _LABEL_GAP <= x0 or x >= x1 + _LABEL_GAP for x0, x1 in taken):
+        fits = all(x + w + _LABEL_GAP <= x0 or x >= x1 + _LABEL_GAP for x0, x1 in taken)
+        if fits:
             self._labels.append((x, text))
+        return fits
 
     @override
     def _draw_erase(self, ctx: PaintContext) -> None:

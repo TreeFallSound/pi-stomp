@@ -76,6 +76,13 @@ def test_ruler_marks_round_values(minimum: float, maximum: float, logarithmic: b
         (20.0, 20000.0, True, ["20", "100", "1k", "20k"]),
         (-19.75, 12.0, False, ["-19.8", "-10", "-5", "0", "+5", "+12"]),
         (0.0, 127.0, False, ["0", "25", "50", "75", "100", "127"]),
+        (1000.0, 2000.0, False, ["1k", "1.25k", "1.5k", "1.75k", "2k"]),
+        (10.0, 11.0, False, ["10", "10.25", "10.5", "10.75", "11"]),
+        (1234.0, 5678.0, False, ["1.2k", "2k", "3k", "4k", "5k", "5.7k"]),
+        (1050.0, 1100.0, False, ["1.05k", "1.07k", "1.08k", "1.09k", "1.1k"]),
+        (200.0, 800.0, True, ["200", "500", "800"]),
+        (30.0, 800.0, True, ["30", "100", "200", "800"]),
+        (0.1, 10.0, True, ["0.1", "0.2", "0.5", "1", "2", "5", "10"]),
     ],
 )
 def test_ruler_labels_both_ends_and_what_fits_between(
@@ -84,3 +91,18 @@ def test_ruler_labels_both_ends_and_what_fits_between(
     panel = Panel(box=Box.xywh(0, 0, 320, 240))
     ruler = Ruler(x=0, y=0, width=GRAPH_W, minimum=minimum, maximum=maximum, logarithmic=logarithmic, parent=panel)
     assert [text for _, text in sorted(ruler._labels)] == labels
+
+
+@pytest.mark.parametrize("logarithmic", [False, True])
+@pytest.mark.parametrize("minimum", [0.01, 0.1, 1.0, 9.9, 10.0, 50.0, 999.0, 1000.0, 1050.0, 20000.0])
+@pytest.mark.parametrize("ratio", [1.01, 1.05, 1.5, 2.0, 7.0, 40.0, 1000.0])
+def test_ruler_labels_tell_the_truth_and_never_repeat(fake_lcd, minimum: float, ratio: float, logarithmic: bool):
+    maximum = minimum * ratio
+    panel = Panel(box=Box.xywh(0, 0, 320, 240))
+    ruler = Ruler(x=0, y=0, width=GRAPH_W, minimum=minimum, maximum=maximum, logarithmic=logarithmic, parent=panel)
+    texts = [text for _, text in sorted(ruler._labels)]
+    values = [float(text.rstrip("k")) * (1000 if text.endswith("k") else 1) for text in texts]
+    assert values == sorted(set(values))
+    assert values[0] == pytest.approx(minimum, rel=0.05) and values[-1] == pytest.approx(maximum, rel=0.05)
+    marks = [value for value, _ in ruler_marks(minimum, maximum, logarithmic)]
+    assert all(any(value == pytest.approx(mark, rel=1e-6) for mark in marks) for value in values[1:-1])
