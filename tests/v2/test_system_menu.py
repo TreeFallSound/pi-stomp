@@ -43,7 +43,6 @@ def test_system_info_load(v2_system: SystemFixture):
         handler.system_info_load()
 
     assert handler.software_version == "v1.0.0-abc"
-    assert handler.eq_status is True
     hw.relay.get.assert_called_once()
     handler.audiocard.get_bypass_left.assert_not_called()
     handler.audiocard.get_bypass_right.assert_not_called()

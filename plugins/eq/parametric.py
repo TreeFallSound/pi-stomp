@@ -22,7 +22,7 @@ Subclasses provide band specs via ``build_band_specs()``.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Optional
 
@@ -646,6 +646,23 @@ def band_readout_fields(band: BandSpec, p: BandParams) -> tuple[str, str, str, s
     return name, freq, q, gain
 
 
+def read_eq_state(params: Mapping[Symbol, Parameter], specs: Sequence[BandSpec], output_gain_db: float) -> EqState:
+    def _val(symbol: Symbol, default: float) -> float:
+        p = params.get(symbol)
+        return float(p.value) if p is not None else default
+
+    bands: dict[str, BandParams] = {}
+    for band in specs:
+        enable_val = _val(band.enable_sym, 0.0) if band.enable_sym is not None else 1.0
+        bands[band.name] = BandParams(
+            enabled=bool(enable_val),
+            freq=_val(band.freq_sym, 0.5 * (band.freq_min + band.freq_max)),
+            q=_val(band.q_sym, 0.7) if band.q_sym is not None else 1.0,
+            gain_db=_val(band.gain_sym, 0.0) if band.gain_sym else 0.0,
+        )
+    return EqState(plugin_enabled=bool(_val(Symbol("enable"), 1.0)), global_gain_db=output_gain_db, bands=bands)
+
+
 # ── ParametricEqPanel (ABC) ──────────────────────────────────────────────────
 
 
@@ -660,6 +677,8 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
 
     _show_axis_labels: bool = True
     gain_sym: Symbol | None = None  # output gain, if the plugin has one
+    _back_hint = "Close EQ"
+    _reset_hint = "Reset to pedalboard"
 
     # ── subclass contract ──────────────────────────────────────────────────
 
@@ -682,26 +701,7 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
     # ── PluginPanel subclass contract ────────────────────────────────────────
 
     def snapshot_state(self) -> EqState:
-        params = self.plugin.parameters
-
-        def _val(symbol: Symbol, default: float) -> float:
-            p = params.get(symbol)
-            return float(p.value) if p is not None else default
-
-        bands: dict[str, BandParams] = {}
-        for band in self.bands:
-            enable_val = _val(band.enable_sym, 0.0) if band.enable_sym is not None else 1.0
-            bands[band.name] = BandParams(
-                enabled=bool(enable_val),
-                freq=_val(band.freq_sym, 0.5 * (band.freq_min + band.freq_max)),
-                q=_val(band.q_sym, 0.7) if band.q_sym is not None else 1.0,
-                gain_db=_val(band.gain_sym, 0.0) if band.gain_sym else 0.0,
-            )
-        return EqState(
-            plugin_enabled=bool(_val(Symbol("enable"), 1.0)),
-            global_gain_db=self._read_output_gain_db(),
-            bands=bands,
-        )
+        return read_eq_state(self.plugin.parameters, self.bands, self._read_output_gain_db())
 
     def _read_output_gain_db(self) -> float:
         param = self.plugin.parameters.get(self.gain_sym) if self.gain_sym is not None else None
@@ -856,10 +856,10 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
             self._readout.set_message("Plugin bypassed" if self.plugin.is_bypassed() else "Bypass plugin")
             self._readout.set_badged(False)
         elif sel_w is self._btn_back:
-            self._readout.set_message("Close EQ")
+            self._readout.set_message(self._back_hint)
             self._readout.set_badged(False)
         elif sel_w is self._btn_reset:
-            self._readout.set_message("Reset to pedalboard, hold to flatten")
+            self._readout.set_message(f"{self._reset_hint}, hold to flatten")
             self._readout.set_badged(False)
         else:
             self._readout.set_message("")
