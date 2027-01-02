@@ -162,10 +162,10 @@ class Dialog(RoundedPanel):
             self.box.y1 += offset
 
     @override
-    def _build_shape_mask(self) -> pygame.Surface:
+    def _shape_mask(self) -> pygame.Surface:
         # Bottom corners only — the titlebar owns the top, so the panel's top
         # edge must stay square to meet it seamlessly.
-        return render_rounded_mask(int(self.box.width), int(self.box.height), Radius.bottom(self.radius))
+        return render_rounded_mask(int(self.box.width), int(self.box.height), Radius.bottom(self.radius), self._edge_color())
 
     def tick(self) -> None:
         pass

@@ -49,7 +49,8 @@ from modalapi.plugin_customization import PinnedParam
 from modalapi.user_files import FileProperty, Folder, UserFile, same_file
 from pistomp.controller import ControlType
 from pistomp.input.event import ControllerEvent, EncoderEvent
-from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
+from plugins.chrome import MIN_CHROME_WIDTH, build_bottom_row
+from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
 from plugins.file_picker import PENDING_COLOR, SETTLE_S
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
@@ -735,7 +736,6 @@ class ParameterWindow(PluginWindow[None]):
         n = len(self.slots)
         cols = min(_MAX_PINNED, n)
         rows = (n + cols - 1) // cols if cols else 0
-        cell_w = cb.width // cols if cols else cb.width
         ring_wh, box_h = _slot_box_size()
         ring_area_h = rows * box_h
         file_props = self._file_properties()
@@ -756,9 +756,7 @@ class ParameterWindow(PluginWindow[None]):
         for i, slot in enumerate(self.slots):
             col = i % cols
             row = i // cols
-            cx = col * cell_w + cell_w // 2
-            cy = row * box_h + box_h // 2
-            box = Box.xywh(cx - cell_w // 2, cy - box_h // 2, cell_w, box_h)
+            box = Box.xywh(0, row * box_h, cb.width, box_h).column(col, cols)
             w = ParamSlotWidget(
                 box=box,
                 slot=slot,

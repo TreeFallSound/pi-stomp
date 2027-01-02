@@ -376,7 +376,7 @@ class GraphWidget(Widget):
                 if pos is None:
                     continue
                 cx, cy, color, _enabled = pos
-                if cx + node_r <= rx0 or cx - node_r >= rx1:
+                if cx + node_r < rx0 or cx - node_r >= rx1:
                     continue
                 self._paint_node(ctx, cx, cy - GRAPH_Y0, color, band.name == self._selected_band)
 

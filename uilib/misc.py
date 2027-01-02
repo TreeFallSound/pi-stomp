@@ -17,10 +17,12 @@
 
 from __future__ import annotations
 
+import math
 from enum import Enum, Flag
 from functools import lru_cache
 
 from common.parameter import Type
+from uilib.text_raster import TextExtent, text_extent
 
 
 # Input events.
@@ -69,10 +71,10 @@ def trace(obj, *args):
 
 
 @lru_cache(maxsize=1024)
-def get_line_height(font, size=0):
+def get_line_height(font):
     """Fixed line height (ascender + descender) for `font`, independent of text."""
-    asc = int(font.get_sized_ascender(size))
-    desc = abs(int(font.get_sized_descender(size)))
+    asc = int(font.get_sized_ascender())
+    desc = abs(int(font.get_sized_descender()))
     return asc + desc
 
 
@@ -118,64 +120,30 @@ def truncate_middle(text: str, font, max_w: int) -> str:
     return fitted
 
 
+def _right_edge(extent: TextExtent) -> int:
+    # Past the ink, the pen only crosses blank space, so a fraction of a pixel can go.
+    return max(math.ceil(extent.right), math.floor(extent.advance))
+
+
 @lru_cache(maxsize=1024)
-def get_text_size(text_string, font, size=0):
+def get_text_size(text_string, font):
     """Return (width, height) of `text_string` rendered with `font`.
 
-    Width matches PIL's `font.getbbox(text)[2] - getbbox(text)[0]` exactly:
-        bbox_left  = min(0, min_glyph_ink_left_in_pen_coords)
-        bbox_right = max(pen_after_last_glyph, max_glyph_ink_right_in_pen_coords)
-        width      = bbox_right - bbox_left
-    Neither pygame's `rect.x + rect.width` nor `sum(advance_x)` alone matches
-    PIL — the former undercounts when ink overhangs past the advance (e.g. 'j'
-    LSB<0, '█' max_x>advance), the latter overcounts in the same cases.
-
-    Height = font ascender + font descender + per-text glyph descent overflow
-    (for descender glyphs like g/p/y), matching PIL's `bbox[3] + descent`.
-
-    `size` overrides the font's default point size for this measurement only
-    (e.g. for supersampled rendering) — 0 means "use the font's own size".
+    Width covers both the ink and the pen's travel, whichever reaches further on each side, so ink
+    that overhangs its advance ('j', '█') is never clipped. Height is the line height plus any ink
+    below the baseline (g/p/y).
     """
-    line_height = get_line_height(font, size)
+    line_height = get_line_height(font)
     if not text_string:
         return (0, line_height)
+    extent = text_extent(text_string, font)
+    return (_right_edge(extent) - math.floor(min(0.0, extent.left)), line_height + max(0, -extent.bottom))
 
-    # pygame.freetype.Font.get_metrics returns per-glyph
-    # (min_x, max_x, min_y, max_y, advance_x, advance_y). Negative values come
-    # back as 32-bit unsigned ints — wrap them.
-    def _signed(v):
-        return v - 0x100000000 if v >= 0x80000000 else v
 
-    pen = 0.0
-    ink_left = 0.0
-    ink_right = 0.0
-    has_any = False
-    glyph_desc = 0
-    for m in font.get_metrics(text_string, size=size):
-        if m is None:
-            continue
-        min_x = _signed(m[0])
-        max_x = _signed(m[1])
-        min_y = _signed(m[2])
-        adv_x = m[4]
-        left = pen + min_x
-        right = pen + max_x
-        if not has_any:
-            ink_left, ink_right, has_any = left, right, True
-        else:
-            if left < ink_left:
-                ink_left = left
-            if right > ink_right:
-                ink_right = right
-        pen += adv_x
-        if min_y < 0 and -min_y > glyph_desc:
-            glyph_desc = -min_y
-    if not has_any:
-        return (0, line_height)
-    right_edge = max(ink_right, pen)
-    left_edge = min(0.0, ink_left)
-    width = int(round(right_edge - left_edge))
-    return (width, line_height + glyph_desc)
+def centred_x(text: str, font, width: float, margin: int = 0) -> int:
+    """Where to start ``text`` so its ink is centred in ``width`` px, or starts at ``margin`` if it is too wide."""
+    extent = text_extent(text, font)
+    return max(math.ceil(margin - extent.left), round((width - extent.left - extent.right) / 2))
 
 
 # ── common UI utilities ─────────────────────────────────────────────────────
@@ -226,34 +194,12 @@ def get_text_bbox(text_string, font):
     line). PIL clamps the bottom edge to the baseline, so glyphs that sit
     entirely above the baseline ('--', '^') still report bottom == ascender.
     """
-    asc = int(font.get_sized_ascender())
-
-    def _signed(v):
-        return v - 0x100000000 if v >= 0x80000000 else v
-
-    pen = 0.0
-    ink_left = ink_right = 0.0
-    max_y = min_y = 0
-    has_any = False
-    for m in font.get_metrics(text_string):
-        if m is None:
-            continue
-        g_min_x, g_max_x, g_min_y, g_max_y = (_signed(m[0]), _signed(m[1]), _signed(m[2]), _signed(m[3]))
-        left = pen + g_min_x
-        right = pen + g_max_x
-        if not has_any:
-            ink_left, ink_right, has_any = left, right, True
-            max_y, min_y = g_max_y, g_min_y
-        else:
-            ink_left = min(ink_left, left)
-            ink_right = max(ink_right, right)
-            max_y = max(max_y, g_max_y)
-            min_y = min(min_y, g_min_y)
-        pen += m[4]
-    if not has_any:
+    if not text_string:
         return (0, 0, 0, 0)
-    x0 = int(round(min(0.0, ink_left)))
-    x1 = int(round(max(ink_right, pen)))
-    y0 = asc - max_y
-    y1 = asc - min(0, min_y)
+    asc = int(font.get_sized_ascender())
+    extent = text_extent(text_string, font)
+    x0 = math.floor(min(0.0, extent.left))
+    x1 = _right_edge(extent)
+    y0 = asc - extent.top
+    y1 = asc - min(0, extent.bottom)
     return (x0, y0, x1, y1)

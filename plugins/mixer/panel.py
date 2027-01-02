@@ -70,7 +70,7 @@ BAR_W = 3  # track+fill width — identical to the graphic-EQ bar
 
 # Nodes are drawn centred on the value end of a track; NODE_GUTTER keeps the top
 # and bottom halo from clipping against the widget box (the graphic EQ reserves
-# the same clearance via its own BAR_Y0=6).
+# the same clearance via its own BAR_Y0=7).
 NODE_GUTTER = 7
 BAR_TOP = 48  # panel y of a track's top (max value); clears the CH header
 BAR_BOTTOM = 182  # panel y of a track's bottom (min value)

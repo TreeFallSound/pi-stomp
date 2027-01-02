@@ -29,6 +29,9 @@ ColorRGB = tuple[int, int, int]
 
 SELECT_COLOR: ColorRGB = (255, 255, 0)
 
+# Background of a Bypass or Mute button while it is on.
+BUTTON_ON_COLOR: ColorRGB = (173, 62, 0)
+
 # ── Plugin category colors ─────────────────────────────────────────────
 # Two distinct maps for two distinct surfaces. The accent map drives the
 # LED strip and dialog title-bar tinting; the tile map drives on-screen

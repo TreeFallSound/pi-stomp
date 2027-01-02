@@ -27,7 +27,7 @@ from uilib.box import Box
 from uilib.config import Color, Config
 from uilib.glyphs import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
-from uilib.misc import InputEvent, get_text_size
+from uilib.misc import InputEvent, centred_x, get_text_size
 from uilib.paint import PaintContext
 from uilib.panel import ShroudedPanel
 from uilib.widget import Widget
@@ -203,9 +203,7 @@ class FootswitchWidget(Widget):
 
         font = self._slot_font()
         text = self._fit(self.label or "", w - 2, font)
-        tw, _ = get_text_size(text, font)
-        tx = (w - tw) // 2
-        ctx.draw_text((tx, LABEL_TOP), text, fill=label_color, font=font)
+        ctx.draw_text((centred_x(text, font, w), LABEL_TOP), text, fill=label_color, font=font)
 
     def _draw_letter_badge(self, ctx: PaintContext, w: int, is_on: bool) -> None:
         cx = w // 2
