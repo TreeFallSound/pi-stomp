@@ -39,8 +39,8 @@ from common.contexts import (
     SelectionEditEffect,
 )
 from common.param_roles import ParamRole
-from common.parameter import Symbol
-from common.parameter_editing import ParameterSteps, effective_multiplier, resolution
+from common.parameter import Parameter, Symbol
+from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier, resolution
 from plugins.fullscreen import FullscreenPluginPanel
 from plugins.eq.band_spec import BandSpec
 from plugins.eq.filters import as_q
@@ -56,7 +56,7 @@ from plugins.eq.curve import (
 from uilib.box import Box
 from uilib.config import Config
 from uilib.glyphs.badge import BadgeGlyph
-from uilib.glyphs.circle_handle import HALO_R, paint_circle_handle
+from uilib.glyphs.circle_handle import HALO_COLOR, HALO_R, paint_circle_handle
 from uilib.glyphs.curve import CURVE_BLEED, paint_curve, paint_curve_smear, smear_end
 from uilib.misc import INACTIVE_SHADE, InputEvent, get_text_size, shade_color
 from uilib.widget import Widget
@@ -85,7 +85,7 @@ DB_MAX = 18.0
 
 BG_BLACK = (0, 0, 0)
 GRID_DIM = (45, 45, 45)
-GRID_0DB = (140, 140, 140)
+GAIN_LINE_COLOR = (140, 140, 140)
 CURVE_COLOR = (220, 220, 220)
 READOUT_COLOR = (200, 200, 200)
 
@@ -98,7 +98,7 @@ SMEAR_LENGTH_MAX = 60
 
 _FREQ_MAJOR_STEP_PX = 80
 _FREQ_MINOR_STEP_PX = 40
-_DB_GRID = (-18.0, -12.0, -6.0, 6.0, 12.0, 18.0)
+_DB_GRID = (-18.0, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0)
 
 
 def _x_to_freq(x: int) -> float:
@@ -148,7 +148,6 @@ def _render_grid() -> pygame.Surface:
         surf.fill(GRID_DIM, (0, _db_to_y_scalar(db) - GRAPH_Y0, GRAPH_W, 1))
     for x in _FREQ_GRID_X:
         surf.fill(GRID_DIM, (x, 0, 1, GRAPH_H))
-    surf.fill(GRID_0DB, (0, _ZERO_DB_Y - GRAPH_Y0, GRAPH_W, 1))
     return surf
 
 
@@ -197,7 +196,8 @@ def _smear_intensity_from_db(curve_db: np.ndarray) -> np.ndarray:
 
 
 class GraphWidget(Widget):
-    """Owns the curve, grid and band nodes.
+    """Owns the curve, grid, output-gain line and band nodes. The output gain
+    carries the curve, smear and nodes up and down with its line.
 
     State-change setters (`set_state`, `set_selected`, `set_bypassed`) refresh
     only the box that changed; `_draw` paints from scratch, clipped to it.
@@ -217,6 +217,8 @@ class GraphWidget(Widget):
         self._state: Optional[EqState] = None
         self._selected_band: Optional[str] = None
         self._curve_y: Optional[np.ndarray] = None
+        self._gain_y: int = _ZERO_DB_Y - GRAPH_Y0
+        self._gain_selected: bool = False
         self._node_positions: dict[str, _NodePos] = {}
         self._bypassed: bool = False
         self._smear_colors: Optional[np.ndarray] = None
@@ -230,9 +232,11 @@ class GraphWidget(Widget):
         new_curve_y = np.minimum(db_to_y_float(new_curve_db, 0, GRAPH_H, DB_MAX), GRAPH_H - 1)
         new_nodes = self._compute_nodes(state)
         new_smear_colors = _smear_colors_for_state(state, self._bands)
-        new_smear_intensity = _smear_intensity_from_db(new_curve_db)
+        new_smear_intensity = _smear_intensity_from_db(new_curve_db - state.global_gain_db)
+        new_gain_y = min(_db_to_y_scalar(state.global_gain_db) - GRAPH_Y0, GRAPH_H - 1)
 
         old_curve = self._curve_y
+        gain_moved = new_gain_y != self._gain_y
         old_nodes = self._node_positions
 
         self._state = state
@@ -242,13 +246,19 @@ class GraphWidget(Widget):
             self._curve_y = new_curve_y
             self._smear_colors = new_smear_colors
             self._smear_intensity = new_smear_intensity
+            self._gain_y = new_gain_y
             return
 
         dirty = self._changed_nodes_box(old_nodes, new_nodes)
-        changed = self._changed_columns(new_curve_y, new_smear_colors, new_smear_intensity)
+        if gain_moved:
+            changed = 0, GRAPH_W
+            dirty = dirty.union(self._gain_line_box())
+        else:
+            changed = self._changed_columns(new_curve_y, new_smear_colors, new_smear_intensity)
         if changed is not None:
             x0, x1 = changed
             dirty = dirty.union(self._curve_box(x0, x1))
+            self._gain_y = new_gain_y
             old_curve[x0:x1] = new_curve_y[x0:x1]
             self._smear_intensity[x0:x1] = new_smear_intensity[x0:x1]
             if new_smear_colors is not None and self._smear_colors is not None:
@@ -256,6 +266,8 @@ class GraphWidget(Widget):
             else:
                 self._smear_colors = new_smear_colors
             dirty = dirty.union(self._curve_box(x0, x1))
+        if gain_moved:
+            dirty = dirty.union(self._gain_line_box())
 
         if not dirty.is_empty() and self.box is not None:
             self.refresh(dirty.offset(self.box))
@@ -267,6 +279,13 @@ class GraphWidget(Widget):
         self._selected_band = band_name
         for name in (old, band_name):
             self._refresh_node_bbox(name)
+
+    def set_gain_selected(self, selected: bool) -> None:
+        if selected == self._gain_selected:
+            return
+        self._gain_selected = selected
+        if self.box is not None:
+            self.refresh(self._gain_line_box().offset(self.box))
 
     def _refresh_node_bbox(self, name: Optional[str]) -> None:
         if name is None:
@@ -306,10 +325,13 @@ class GraphWidget(Widget):
         assert self._curve_y is not None
         # One more sample each way: the segments leading to it move too.
         ys = self._curve_y[max(0, x0 - 1) : x1 + 1]
-        ends = smear_end(ys, _ZERO_DB_Y - GRAPH_Y0, SMEAR_LENGTH_MAX)
+        ends = smear_end(ys, self._gain_y, SMEAR_LENGTH_MAX)
         y0 = int(min(ys.min(), ends.min())) - CURVE_BLEED
         y1 = int(max(ys.max(), ends.max())) + CURVE_BLEED + 2
         return Box(x0 - CURVE_BLEED, y0, x1 + CURVE_BLEED, y1).intersection(Box(0, 0, GRAPH_W, GRAPH_H))
+
+    def _gain_line_box(self) -> Box:
+        return Box(0, self._gain_y - 1, GRAPH_W, self._gain_y + 1).intersection(Box(0, 0, GRAPH_W, GRAPH_H))
 
     def _changed_nodes_box(self, old: dict[str, _NodePos], new: dict[str, _NodePos]) -> Box:
         box = Box(0, 0, 0, 0)
@@ -336,7 +358,8 @@ class GraphWidget(Widget):
             if p is None:
                 continue
             cx = int(freq_to_x(p.freq))
-            cy = _ZERO_DB_Y if band.gain_sym is None else _db_to_y_scalar(p.gain_db)
+            band_gain_db = 0.0 if band.gain_sym is None else p.gain_db
+            cy = _db_to_y_scalar(band_gain_db + state.global_gain_db)
             color: tuple[int, int, int] = band.color if p.enabled else (80, 80, 80)
             out[band.name] = (cx, cy, color, p.enabled)
         return out
@@ -351,6 +374,8 @@ class GraphWidget(Widget):
         rx0, rx1 = db.x0, db.x1
 
         ctx.paste(_GRID, (0, 0))
+        if not self._gain_selected:
+            ctx.draw_rectangle(Box(0, self._gain_y, GRAPH_W, self._gain_y + 1), fill=GAIN_LINE_COLOR)
 
         if self._curve_y is not None:
             shade = INACTIVE_SHADE if self._bypassed else 1.0
@@ -358,12 +383,16 @@ class GraphWidget(Widget):
                 paint_curve_smear(
                     ctx,
                     self._curve_y,
-                    _ZERO_DB_Y - GRAPH_Y0,
+                    self._gain_y,
                     SMEAR_LENGTH_MAX,
                     self._smear_colors * shade,
                     self._smear_intensity * SMEAR_ALPHA,
                 )
             paint_curve(ctx, self._curve_y, shade_color(CURVE_COLOR, shade))
+
+        if self._gain_selected:
+            # Over the curve, which would hide it on a flat EQ.
+            ctx.draw_rectangle(self._gain_line_box(), fill=HALO_COLOR)
 
         if self._state is not None and self._node_positions:
             node_r = HALO_R + 1
@@ -495,28 +524,19 @@ class ReadoutWidget(Widget):
             ctx.paste(badge.render(), (x - _BADGE_GAP - badge.width, by))
 
 
-# ── invisible band selectable ────────────────────────────────────────────────
+# ── invisible selectables ─────────────────────────────────────────────────────
 
 
-class BandSelectable(Widget):
-    """Nav-cycle target with no visual presence of its own — the band's
-    coloured circle on the graph is the indicator (halo when selected)."""
+class _GraphSelectable(Widget):
+    """Nav-cycle target with no visual presence of its own; the graph shows
+    what is selected."""
 
-    def __init__(self, panel: ParametricEqPanel, band: BandSpec) -> None:
+    def __init__(self, panel: ParametricEqPanel) -> None:
         super().__init__(box=Box.xywh(0, 0, 1, 1), parent=panel, visible=True)
         self._panel: ParametricEqPanel = panel
-        self.band = band
 
     def set_selected(self, selected: bool) -> None:  # type: ignore[override]
         self.selected = selected
-
-    def input_event(self, event) -> bool:  # type: ignore[override]
-        if event == InputEvent.CLICK:
-            self._panel._toggle_band_enable(self.band)
-            return True
-        if event == InputEvent.LONG_CLICK:
-            return self._panel._open_editor_for_selection()
-        return False
 
     def scroll_into_view(self) -> bool:
         return False
@@ -529,6 +549,38 @@ class BandSelectable(Widget):
 
     def _draw_selection(self, ctx) -> None:
         pass
+
+
+class GainSelectable(_GraphSelectable):
+    """The output gain, shown as the line the curve sits on."""
+
+    def __init__(self, panel: ParametricEqPanel, symbol: Symbol) -> None:
+        super().__init__(panel)
+        self._symbol = symbol
+
+    def input_event(self, event) -> bool:  # type: ignore[override]
+        if event in (InputEvent.CLICK, InputEvent.LONG_CLICK):
+            return self._panel._open_editor_for_selection()
+        return False
+
+    def symbol_for(self, role: ParamRole) -> Symbol | None:
+        return self._symbol if role in (ParamRole.GAIN_DB, ParamRole.GENERIC) else None
+
+
+class BandSelectable(_GraphSelectable):
+    """A band, shown as its coloured circle (halo when selected)."""
+
+    def __init__(self, panel: ParametricEqPanel, band: BandSpec) -> None:
+        super().__init__(panel)
+        self.band = band
+
+    def input_event(self, event) -> bool:  # type: ignore[override]
+        if event == InputEvent.CLICK:
+            self._panel._toggle_band_enable(self.band)
+            return True
+        if event == InputEvent.LONG_CLICK:
+            return self._panel._open_editor_for_selection()
+        return False
 
     def symbol_for(self, role: ParamRole) -> Symbol | None:
         match role:
@@ -569,6 +621,10 @@ def _fmt_freq(hz: float) -> str:
     return f"{hz:.0f} Hz"
 
 
+def _fmt_gain(db: float) -> str:
+    return f"{db:+.1f} dB"
+
+
 def band_readout_fields(band: BandSpec, p: BandParams) -> tuple[str, str, str, str]:
     """Format readout fields for a parametric band. Returns (name, freq, q, gain).
 
@@ -586,7 +642,7 @@ def band_readout_fields(band: BandSpec, p: BandParams) -> tuple[str, str, str, s
     elif not p.enabled:
         gain = "disabled"
     else:
-        gain = f"{p.gain_db:+.1f} dB"
+        gain = _fmt_gain(p.gain_db)
     return name, freq, q, gain
 
 
@@ -603,6 +659,7 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
     plugin: Plugin  # narrowing: parametric EQ panels are always Plugin panels
 
     _show_axis_labels: bool = True
+    gain_sym: Symbol | None = None  # output gain, if the plugin has one
 
     # ── subclass contract ──────────────────────────────────────────────────
 
@@ -613,6 +670,14 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         """Override when the LV2 port uses a different unit than the panel's
         internal representation (e.g. linear gain vs dB). Default: pass through."""
         return value
+
+    def _output_gain_db(self, port_value: float) -> float:
+        """Override when the output gain port isn't in dB."""
+        return port_value
+
+    def _output_gain_port_value(self, db: float) -> float:
+        """The inverse of ``_output_gain_db``."""
+        return db
 
     # ── PluginPanel subclass contract ────────────────────────────────────────
 
@@ -634,9 +699,13 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
             )
         return EqState(
             plugin_enabled=bool(_val(Symbol("enable"), 1.0)),
-            global_gain_db=_val(Symbol("gain"), 0.0),
+            global_gain_db=self._read_output_gain_db(),
             bands=bands,
         )
+
+    def _read_output_gain_db(self) -> float:
+        param = self.plugin.parameters.get(self.gain_sym) if self.gain_sym is not None else None
+        return self._output_gain_db(param.value) if param is not None else 0.0
 
     def apply_state(self, state: EqState) -> None:
         self._state = state
@@ -684,6 +753,8 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
             sel = BandSelectable(self, band)
             self._band_sels[band.name] = sel
             self.add_sel_widget(sel)
+        if self.gain_sym is not None and self.gain_sym in self.plugin.parameters:
+            self.add_sel_widget(GainSelectable(self, self.gain_sym))
 
         self._graph.set_bypassed(self.plugin.is_bypassed())
         self.apply_state(self.snapshot_state())
@@ -715,6 +786,8 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         )
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
+        if symbol == self.gain_sym:
+            return super().edit_symbol(symbol, rotations, multiplier)
         band = self.selected_band
         if band is None:
             return False
@@ -745,6 +818,12 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         self._replace_band(band, **{field_name: new_val})
         return True
 
+    def selection_edit_context(self, parameter: Parameter) -> EditContext:
+        context = super().selection_edit_context(parameter)
+        if parameter.symbol != self.gain_sym:
+            return context
+        return replace(context, format_value=lambda value: _fmt_gain(self._output_gain_db(value)))
+
     def _refresh_bypass_style(self) -> None:
         super()._refresh_bypass_style()
         self._graph.set_bypassed(self.plugin.is_bypassed())
@@ -770,6 +849,9 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
                 name, freq, q, gain = band_readout_fields(sel_w.band, p)
                 self._readout.set_fields(name, freq, q, gain)
                 self._readout.set_badged(True)
+        elif isinstance(sel_w, GainSelectable):
+            self._readout.set_fields("Gain", "", "", _fmt_gain(self._state.global_gain_db))
+            self._readout.set_badged(True)
         elif sel_w is self._btn_bypass:
             self._readout.set_message("Plugin bypassed" if self.plugin.is_bypassed() else "Bypass plugin")
             self._readout.set_badged(False)
@@ -777,7 +859,7 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
             self._readout.set_message("Close EQ")
             self._readout.set_badged(False)
         elif sel_w is self._btn_reset:
-            self._readout.set_message("Reset to pedalboard")
+            self._readout.set_message("Reset to pedalboard, hold to flatten")
             self._readout.set_badged(False)
         else:
             self._readout.set_message("")
@@ -787,7 +869,20 @@ class ParametricEqPanel(FullscreenPluginPanel[EqState]):
         super()._select_widget_ref(w)
         band_name = w.band.name if isinstance(w, BandSelectable) else None
         self._graph.set_selected(band_name)
+        self._graph.set_gain_selected(isinstance(w, GainSelectable))
         self._update_readout()
+
+    def _on_reset_held(self) -> None:
+        """Flatten, but keep each band's frequency and width to shape it again."""
+        flat: dict[Symbol, float] = {}
+        for band in self.bands:
+            if band.gain_sym is not None:
+                flat[band.gain_sym] = self._port_value_for_band_param(band, "gain_db", 0.0)
+            elif band.enable_sym is not None:
+                flat[band.enable_sym] = 0.0
+        if self.gain_sym is not None:
+            flat[self.gain_sym] = self._output_gain_port_value(0.0)
+        self._set_unlocked(self.plugin, flat)
 
     # ── band-selectable callbacks ───────────────────────────────────────────
 

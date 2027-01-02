@@ -153,10 +153,10 @@ def test_eq_nav_cycles_bands(v3_system: SystemFixture, nav_handler, snapshot):
     open_eq(v3_system)
     snapshot(BAND_SPECS[0].name)
 
-    for band in BAND_SPECS[1:]:
+    for name in (*(band.name for band in BAND_SPECS[1:]), "Gain"):
         nav(nav_handler, 1)
         handler.poll_lcd_updates()
-        snapshot(band.name)
+        snapshot(name)
 
 
 # ---------------------------------------------------------------------------
@@ -310,8 +310,8 @@ def test_eq_bypass_button_saga(v3_system: SystemFixture, nav_handler, snapshot):
     snapshot("active_pre_bypass")
 
     # Nav past the remaining bands to Bypass (chrome order: Back, Bypass, Reset)
-    # After B1: B2, B3, B4, HS, LP, Back, Bypass — 7 steps
-    nav(nav_handler, 7)
+    # After B1: B2, B3, B4, HS, LP, Gain, Back, Bypass — 8 steps
+    nav(nav_handler, 8)
     handler.poll_lcd_updates()
     snapshot("bypass_focused")
 
@@ -352,8 +352,8 @@ def test_eq_reset_restores_pedalboard(v3_system: SystemFixture, nav_handler, sna
     snapshot("after_tweaks")
 
     # Nav to Reset: after B3 we're at sel index for B3.  Forward nav cycles
-    # B4, HS, LP, Back, Bypass, Reset → 6 steps.
-    nav(nav_handler, 6)
+    # B4, HS, LP, Gain, Back, Bypass, Reset → 7 steps.
+    nav(nav_handler, 7)
     handler.poll_lcd_updates()
     snapshot("reset_focused")
 
@@ -416,8 +416,8 @@ def test_eq_volume_passthrough_on_chrome(v3_system: SystemFixture, nav_handler):
     # Tweak3 on a band → consumed by the panel (controls Q)
     assert _lcd_consumes(3) is True
 
-    # Nav past all 8 bands to Back (HP→LS→B1→B2→B3→B4→HS→LP→Back = 8 steps)
-    nav(nav_handler, 8)
+    # Nav past all 8 bands and Gain to Back
+    nav(nav_handler, 9)
 
     # On chrome: Tweak3 falls through (panel does NOT consume it)
     assert _lcd_consumes(3) is False

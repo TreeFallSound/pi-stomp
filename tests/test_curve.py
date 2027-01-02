@@ -68,7 +68,8 @@ def test_eq_edits_leave_no_stale_pixels():
     assert parent.surface is not None
     rng = np.random.default_rng(1)
     params = {b.name: BandParams(True, 1000.0, 1.0, 0.0) for b in bands}
-    graph.set_state(EqState(True, 0.0, dict(params)))
+    output_gain = 0.0
+    graph.set_state(EqState(True, output_gain, dict(params)))
     graph.refresh()
 
     for step in range(150):
@@ -81,9 +82,13 @@ def test_eq_edits_leave_no_stale_pixels():
             q=float(np.clip(old.q * np.exp(rng.normal(0, scale)), 0.1, 8)),
             gain_db=float(np.clip(old.gain_db + rng.normal(0, 12 * scale), -18, 18)),
         )
-        graph.set_state(EqState(True, 0.0, dict(params)))
+        if step % 3 == 0:
+            output_gain = float(np.clip(output_gain + rng.normal(0, 12 * scale), -40, 20))
+        graph.set_state(EqState(True, output_gain, dict(params)))
         if step % 7 == 0:
             graph.set_selected(name)
+        if step % 11 == 0:
+            graph.set_gain_selected(step % 2 == 0)
         partial = pygame.surfarray.array3d(parent.surface)
         graph.refresh()
         np.testing.assert_array_equal(partial, pygame.surfarray.array3d(parent.surface), err_msg=f"step {step}")
