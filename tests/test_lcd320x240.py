@@ -5,7 +5,6 @@ Run with --snapshot-update to accept new baselines.
 
 from unittest.mock import patch, MagicMock
 
-import numpy as np
 import pygame
 import pytest
 
@@ -32,6 +31,7 @@ from pistomp.footswitch import Footswitch
 from pistomp.lcd320x240 import Lcd
 from pistomp.taptempo import TapTempo
 import common.token as Token
+from common.color import accent_color_for
 from pistomp.controller import ControlType
 from uilib.misc import InputEvent
 from uilib.parameterdialog import Parameterdialog
@@ -361,7 +361,7 @@ def test_parameter_dialog_uses_context_range_and_title(lcd):
     param = Parameter(info, 0.5, "0:70", None, binding_range=(0.25, 0.75))
     ui_dialog = instance.open_parameter_editor(EditContext(param, instance.handler.parameter_ui_value_commit))
     assert (ui_dialog.minimum, ui_dialog.maximum) == (0.0, 1.0)
-    assert ui_dialog.decorator.title.text == "Gain"
+    assert ui_dialog.header.name == "Gain"
     ui_dialog.pop()
 
     physical_context = EditContext(
@@ -372,6 +372,25 @@ def test_parameter_dialog_uses_context_range_and_title(lcd):
     instance.display_parameter_value(physical_context, param.value)
     physical_dialog = instance.w_parameter_dialogs[physical_context.cache_key]
     assert (physical_dialog.minimum, physical_dialog.maximum) == (0.25, 0.75)
+
+
+def test_parameter_dialog_shows_its_plugin(lcd, snapshot):
+    instance, _ = lcd
+    setup_main_ui(instance)
+    plugin = instance.current.pedalboard.plugins[1]
+    param = _real_param(
+        name="Sidechain High Pass Frequency", instance_id=plugin.instance_id, value=-2.0, minimum=-40.0, maximum=14.0
+    )
+    param.unit_symbol = "dB"
+    dialog = instance.open_parameter_editor(EditContext(param, instance.handler.parameter_ui_value_commit))
+    assert dialog.header.plugin_name == plugin.display_name
+    assert dialog.outline_color == accent_color_for(plugin.category)
+    instance.poll_updates()
+    snapshot("long_name")
+
+    dialog.parameter.preview(7.0)
+    instance.poll_updates()
+    snapshot("shorter_value")
 
 
 def test_parameter_dialog_batches_detents(lcd):
@@ -386,14 +405,14 @@ def test_parameter_dialog_batches_detents(lcd):
     dialog = instance.open_parameter_editor(EditContext(mock_param, instance.handler.parameter_ui_value_commit))
 
     renders = 0
-    original = dialog._draw_graph
+    original = dialog._show_value
 
-    def counting_draw_graph():
+    def counting_show_value():
         nonlocal renders
         renders += 1
         original()
 
-    dialog._draw_graph = counting_draw_graph
+    dialog._show_value = counting_show_value
     _enc_step(instance, 3)
 
     # 0.5 sits on step 63 of the 128-step grid; 3 detents → step 66.
@@ -415,23 +434,7 @@ def _open_log_dialog(instance: Lcd, value: float) -> Parameterdialog:
     return dialog
 
 
-def test_log_dialog_bar_tops_rise_evenly_and_give_off_equal_light(lcd):
-    instance, _ = lcd
-    dialog = _open_log_dialog(instance, 20.0)
-    assert dialog.surface is not None
-    # Blue only: the yellow value text and filled bars have none.
-    blue = pygame.surfarray.array3d(dialog.surface)[:, : dialog.GRAPH_Y0 - 1, 2].astype(float)
-    middles = dialog.GRAPH_X_OFFSET + dialog.bar_width * np.arange(1, dialog.num_points) + 1
-    light = (blue[middles] / dialog.BAR_UNFILLED[2]) ** 2
-
-    total = light.sum(axis=1)
-    assert total == pytest.approx(1.0, abs=0.02)
-    tops = light @ np.arange(light.shape[1]) / total
-    assert np.all(np.diff(tops) < 0.01)
-    assert len(np.unique(tops.round(2))) > 40
-
-
-def test_log_dialog_turn_leaves_no_trace_of_the_old_colour(lcd):
+def test_log_dialog_turn_matches_a_full_redraw(lcd):
     instance, _ = lcd
     dialog = _open_log_dialog(instance, 632.0)
     for detents in (3, -3, 20, -45, 125, -125):
@@ -766,7 +769,7 @@ def test_parameter_dialog_shows_tweak_badge_for_external_param(lcd):
     )
 
     d = instance.open_parameter_editor(EditContext(ext_param, instance.handler.parameter_ui_value_commit))
-    assert d._badge is not None
+    assert d.header._badge is not None
 
 
 def test_parameter_menu_shows_footswitch_badge(lcd, snapshot):

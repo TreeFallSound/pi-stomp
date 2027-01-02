@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Messages and prompts share one compact dialog.
 - About lists each fact on its own row and has room for the long versions of unstable builds.
 - A Back, Save or Discard prompt now appears when you choose another pedalboard from the menu with unsaved edits. For another snapshot, it appears only if you changed a parameter or bypass in the current one. There is no prompt when you use a footswitch.
+- The dialog for a single value has a new look. The parameter's name is above its plugin's, the border is in the plugin's colour, and a ruler under the graph shows where round values fall. The graph is finer, so small turns show.
 - The graph in a logarithmic value's dialog, such as a frequency, climbs smoothly instead of in steps.
 - EQ and compressor curves are smoother and even in weight, line up with the grid and handles, and follow a turning knob more closely.
 - Long-press the Metronome row in the Audio & MIDI menu to set its volume with the NAV encoder. Before, long-press reset the volume. Tweak1 now sets it while the metronome is off, too.

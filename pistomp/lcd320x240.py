@@ -863,12 +863,13 @@ class Lcd:
                 return self._encoder_badge_for_control_id(control_id)
         return None
 
+    def _plugin_of(self, parameter: Parameter) -> Plugin | None:
+        if self.current is None:
+            return None
+        return next((p for p in self.current.pedalboard.plugins if p.instance_id == parameter.instance_id), None)
+
     def _parameter_dialog_badge_state(self, parameter: Parameter) -> tuple[int | None, BadgeGlyph | None]:
-        plugin = (
-            next((p for p in self.current.pedalboard.plugins if p.instance_id == parameter.instance_id), None)
-            if self.current is not None
-            else None
-        )
+        plugin = self._plugin_of(parameter)
         if plugin is not None:
             number = self.tweak_badge_number(plugin, parameter)
         elif parameter.binding is not None:
@@ -968,11 +969,12 @@ class Lcd:
         parameter = context.parameter
         assert not parameter.has_choices
 
+        plugin = self._plugin_of(parameter)
         d = Parameterdialog(
             self.pstack,
             context,
-            width=270,
-            height=130,
+            plugin_name=plugin.display_name if plugin is not None else parameter.instance_id,
+            outline_color=accent_color_for(plugin.category) if plugin is not None and plugin.category else None,
             auto_destroy=True,
             timeout=timeout,
         )
@@ -987,7 +989,9 @@ class Lcd:
         if d is not None and d.parent is not None:
             return d
 
-        d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
+        parameter = context.parameter
+        title = parameter.name if parameter.instance_id is None else f"{parameter.instance_id}:{parameter.name}"
+        d = ValueMenu(context, title=title, max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
         return d
@@ -1005,8 +1009,6 @@ class Lcd:
         d = Parameterdialog(
             self.pstack,
             context,
-            width=270,
-            height=130,
             auto_destroy=True,
             timeout=PARAMETER_DIALOG_TIMEOUT,
         )

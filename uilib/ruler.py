@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This file is part of pi-stomp.
+#
+# pi-stomp is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# pi-stomp is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
+
+from __future__ import annotations
+
+import math
+
+import common.util as util
+from uilib.box import Box
+from uilib.config import Config
+from uilib.misc import get_line_height, get_text_size
+from uilib.paint import PaintContext
+from uilib.widget import Widget
+
+_MAX_MARKS = 32
+_MARKS_PER_MAJOR = 5
+_MAX_ALL_MAJOR = 10  # a range of this many steps or fewer labels each one
+_MINOR_H = 4
+_MAJOR_H = 7
+_LABEL_Y = 8
+_LABEL_GAP = 7
+
+_MINOR_COLOR = (95, 95, 100)
+_MAJOR_COLOR = (170, 170, 175)
+LABEL_COLOR = (150, 150, 160)
+
+
+def _linear_marks(minimum: float, maximum: float, whole: bool) -> list[tuple[float, bool]]:
+    span = maximum - minimum
+    decade = 10.0 ** math.floor(math.log10(span / _MAX_MARKS))
+    step = next(decade * m for m in (1, 2, 5, 10) if span / (decade * m) <= _MAX_MARKS)
+    if whole:
+        step = max(step, 1.0)
+    first, last = math.ceil(minimum / step - 1e-6), math.floor(maximum / step + 1e-6)
+    every = 1 if last - first <= _MAX_ALL_MAJOR else _MARKS_PER_MAJOR
+    return [(round(i * step, 10), i % every == 0) for i in range(first, last + 1)]
+
+
+def _log_marks(minimum: float, maximum: float) -> list[tuple[float, bool]]:
+    decades = range(math.floor(math.log10(minimum)), math.ceil(math.log10(maximum)) + 1)
+    marks = [(round(m * 10.0**d, 10), m == 1) for d in decades for m in range(1, 10)]
+    return [(value, major) for value, major in marks if minimum <= value <= maximum]
+
+
+def ruler_marks(minimum: float, maximum: float, logarithmic: bool, whole: bool = False) -> list[tuple[float, bool]]:
+    """Round values to mark in a range, and whether each is a major one. ``whole`` keeps to whole numbers."""
+    if maximum <= minimum:
+        return []
+    if logarithmic and minimum > 0.0:
+        return [(value, major) for value, major in _log_marks(minimum, maximum) if not whole or value.is_integer()]
+    return _linear_marks(minimum, maximum, whole)
+
+
+def _number(value: float, signed: bool) -> str:
+    if abs(value) >= 1000:
+        text = f"{round(value / 1000, 1):g}k"
+    elif abs(value) >= 10:
+        text = f"{round(value, 1):g}"
+    else:
+        text = f"{value:.3g}"
+    return f"+{text}" if signed and value > 0 else text
+
+
+class Ruler(Widget):
+    """Graduations under a graph of the same width. The ends always have labels; round values between them
+    do where there is room.
+
+    ``end_labels`` is for a value shown in other units than the parameter's own, where round
+    parameter values mean nothing: it replaces every mark but the ends.
+    """
+
+    def __init__(
+        self,
+        *,
+        x: int,
+        y: int,
+        width: int,
+        minimum: float,
+        maximum: float,
+        logarithmic: bool,
+        parent: Widget,
+        whole: bool = False,
+        end_labels: tuple[str, str] | None = None,
+    ) -> None:
+        self._font = Config().get_font("small")
+        self._ticks: list[tuple[int, bool]] = []
+        self._labels: list[tuple[int, str]] = []
+        marks = [] if end_labels is not None else ruler_marks(minimum, maximum, logarithmic, whole)
+        signed = minimum < 0.0 < maximum
+        first, last = end_labels or (_number(minimum, signed), _number(maximum, signed))
+
+        self._label(0, first, width)
+        self._label(width, last, width)
+        for value, major in marks:
+            tick_x = round(util.to_normalized(value, minimum, maximum, logarithmic) * (width - 1))
+            self._ticks.append((tick_x, major))
+            if major:
+                text = _number(value, signed)
+                self._label(tick_x - get_text_size(text, self._font)[0] // 2, text, width)
+        self._ticks += [(0, True), (width - 1, True)]
+        super().__init__(box=Box.xywh(x, y, width, _LABEL_Y + get_line_height(self._font)), parent=parent)
+
+    def _label(self, x: int, text: str, width: int) -> None:
+        w = get_text_size(text, self._font)[0]
+        x = min(x, width - w)
+        taken = ((other, other + get_text_size(label, self._font)[0]) for other, label in self._labels)
+        if x >= 0 and all(x + w + _LABEL_GAP <= x0 or x >= x1 + _LABEL_GAP for x0, x1 in taken):
+            self._labels.append((x, text))
+
+    def _draw(self, ctx: PaintContext) -> None:
+        for x, major in self._ticks:
+            ctx.draw_rectangle(
+                Box.xywh(x, 0, 1, _MAJOR_H if major else _MINOR_H), fill=_MAJOR_COLOR if major else _MINOR_COLOR
+            )
+        for x, text in self._labels:
+            ctx.draw_text((x, _LABEL_Y), text, fill=LABEL_COLOR, font=self._font)
