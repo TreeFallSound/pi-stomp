@@ -79,7 +79,7 @@ _CLOSE_Y = _CLOSE_FRAME_H - _CLOSE_H // 2 - 1  # centred on the bottom border
 _TITLE_LIFT = 7  # the name row stands in for a title bar, which Dialog centres its body without
 
 _WHITE: ColorRGB = (255, 255, 255)
-_TINT_LIGHTNESS = 0.2136  # of the background's top edge, in every plugin's colour
+_TINT_LIGHTNESS = 0.1519  # of the background's top edge, in every plugin's colour
 
 
 def _tint(accent: ColorRGB) -> tuple[float, float, float]:

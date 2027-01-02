@@ -21,7 +21,7 @@ import pytest
 from common.color import ACCENT_CATEGORY_COLORS, ACCENT_UNKNOWN_COLOR
 from uilib.coverage import lightness
 from uilib.glyphs.fade import fade_color, render_fade
-from uilib.parameterdialog import _see_through, _tint
+from uilib.parameterdialog import _TINT_LIGHTNESS, _see_through, _tint
 
 
 def _pixels(surface: pygame.Surface) -> np.ndarray:
@@ -47,7 +47,7 @@ def test_fade_ends_in_black():
 @pytest.mark.parametrize("accent", [*ACCENT_CATEGORY_COLORS.values(), ACCENT_UNKNOWN_COLOR])
 def test_every_plugin_colour_is_bright_enough_and_tints_alike(accent):
     assert lightness(accent) >= 0.55
-    assert lightness(_tint(accent)) == pytest.approx(0.2136, abs=1e-3)
+    assert lightness(_tint(accent)) == pytest.approx(_TINT_LIGHTNESS, abs=1e-3)
 
 
 def test_fade_color_is_what_the_fade_gives_off():
