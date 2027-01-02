@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
-- Holding A+B or C+D changes the pedalboard on every v3, including those set up before footswitch chords existed. To turn one off, put `controls: {A+B: {hold: none}}` in `device.yml`.
+- Holding A+B or C+D now changes the pedalboard on a v3 set up before footswitch chords existed. To turn one off, put `controls: {A+B: {hold: none}}` in `device.yml`.
 - Redefining one footswitch in a pedalboard's `config.yml` no longer breaks the chord it is in, or makes its partner's long-press change the pedalboard as well (#230).
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
 - A dialog's corners no longer turn jagged as you use it.
