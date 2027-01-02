@@ -11,13 +11,15 @@ PISTOMP_HOST=192.168.1.50 ./deploy.sh    # another device; PISTOMP_USER also wor
 
 Stock images have no compiler, so the first deploy that needs one installs `make`, `gcc`, `libc6-dev` and `pkg-config` with `apt`: about 40 MB to download, 140 MB on disk. The device must be online for that. If the install fails, `deploy.sh` stops before copying anything; install a `.deb` instead.
 
+Before copying, it installs into the device venv any version pinned in `uv.lock` (runtime and `hardware` extra) that the venv lacks. It needs `uv` on your machine, and the device must be online only if something is missing. It never removes a package, but deploying an older tree moves its pins back. It installs wheels only, so a new or changed package without one (currently `lgpio`, `python-rtmidi`, `rpi-ws281x`, `spidev` and `sysv-ipc`) stops the deploy: install a `.deb` instead.
+
 It runs with `--delete`: files edited or added on the device are lost. Prefer it to `scp`, which leaves deleted and renamed modules behind.
 
 ## What it does not ship
 
 | Skipped | To test a change to it |
 |---|---|
-| `pyproject.toml`, `uv.lock` | Install the package into the device venv: see the root `README.md` |
+| `pyproject.toml`, `uv.lock` | Not copied, but their pinned versions are installed: see above |
 | `setup/`, `*.yml`, `*.yaml` | Copy it by hand; the live config is `~/data/config/default_config.yml` |
 | `*.json`, including `ui/config.json` | `scp` it to the same path |
 | `debian/` (service unit, `postinst`, Depends) | Build and install the `.deb`: see `releasing.md` |

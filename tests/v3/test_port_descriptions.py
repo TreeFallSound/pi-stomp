@@ -128,6 +128,40 @@ def test_switch_menu_checks_the_nearest_position(v3_system: SystemFixture, amp: 
     assert v3_system.handler.lcd.pstack.current is window
 
 
+def test_footswitch_follows_boost(v3_system: SystemFixture, amp: Plugin, snapshot) -> None:
+    handler, hw = v3_system.handler, v3_system.hw
+    fs = hw.footswitches[0]
+    boost = amp.parameters[Symbol("control_2")]
+    boost.binding = fs.dispatch_key
+    boost.reconcile(0.0)
+    handler.bind_current_pedalboard()
+    assert not fs.toggled
+
+    _describe(v3_system, BOOST)
+    assert fs.toggled
+    snapshot("on")
+
+    for value, cc, lit in [(1.0, 127, False), (0.0, 0, True)]:
+        handler.handle(SwitchEvent(controller=fs, kind=SwitchEventKind.PRESS, timestamp=1.0))
+        assert (boost.value, fs.toggled) == (value, lit)
+        assert hw.midiout.send_message.call_args[0][0][2] == cc
+        v3_system.ws_bridge.inject(f"param_set /graph/amp control_2 {value}")
+        handler.poll_ws_messages()
+        assert fs.toggled is lit
+        snapshot("on" if lit else "off")
+
+    handler.parameter_value_commit(boost, 1.0)
+    assert not fs.toggled
+    assert hw.midiout.send_message.call_args[0][0][2] == 127
+
+    boost.reconcile(0.5)
+    assert fs.toggled
+    _describe(v3_system, {"control_2": {"name": "Boost", "positions": ["Off", "On"]}})
+    assert not fs.toggled
+    boost.reconcile(1.0)
+    assert fs.toggled
+
+
 def test_hardware_on_a_missing_control_does_nothing(v3_system: SystemFixture, amp: Plugin) -> None:
     handler, hw = v3_system.handler, v3_system.hw
     knob, pedal, footswitch = _bind(v3_system, 1, "control_3"), _add_pedal(v3_system, external=False), hw.footswitches[0]

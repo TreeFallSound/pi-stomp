@@ -560,19 +560,15 @@ class Modhandler(Handler):
                             controller.parameter.preview(controller.value_for(controller.toggled))
                         self.update_lcd_fs(footswitch=controller)
                 case ParamEffect():
-                    # Footswitch PRESS with a bound plugin param. "on" polarity
-                    # differs by param: :bypass "on" is not-bypassed (0), a plain
-                    # toggle "on" is the max end — value_for encodes both, the
-                    # inverse of Footswitch.set_value. The MIDI CC carries the
-                    # change to mod-host.
                     if fs is not None and not (fs.parameter is not None and fs.parameter.unused):
-                        new_toggled = not fs.toggled
-                        fs.toggled = new_toggled
-                        fs.set_led(new_toggled)
-                        if fs.midi_CC is not None:
-                            self._emit_midi(fs, 127 if new_toggled else 0)
+                        fs.toggled = not fs.toggled
+                        fs.set_led(fs.toggled)
+                        value = fs.value_for(fs.toggled)
+                        cc = fs.cc_for(value)
+                        assert cc is not None
+                        self._emit_midi(fs, cc)
                         if fs.parameter is not None:
-                            fs.parameter.preview(fs.value_for(new_toggled))
+                            fs.parameter.preview(value)
                         self.update_lcd_fs(footswitch=fs)
                 case RelayEffect():
                     if fs is not None:

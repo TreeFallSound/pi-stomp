@@ -28,7 +28,7 @@ uv sync                          # ALWAYS run after touching uv.lock
 ssh pistomp@pistomp.local "ps-record-lcd --still -o /tmp/lcd.png"  # screenshot the LCD, then scp it back
 ```
 
-Deploy with `./deploy.sh`. It skips dependencies, `setup/`, `debian/`, YAML and JSON; `docs/deploying.md` says how to ship those.
+Deploy with `./deploy.sh`. It installs the dependencies in `uv.lock`, but skips `setup/`, `debian/`, YAML and JSON; `docs/deploying.md` says how to ship those.
 
 ## Read before you touch
 
