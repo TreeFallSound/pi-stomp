@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Neural Amp Modeler plugins are a category of their own, "NAM", in the NAM yellow. Their dialogs and LEDs use it instead of the Simulator brown.
 
 ### Fixed
+- Slow sweeps of an expression pedal or v2 knob are smooth and reach both ends. A check for unplugged pedals used to skip most of the movement.
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
 - A dialog's corners no longer turn jagged as you use it.
 - A pedalboard that makes the volume knob an ordinary MIDI knob now works after switching from one where it sets the volume.
