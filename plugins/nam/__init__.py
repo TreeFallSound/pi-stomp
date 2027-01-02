@@ -25,6 +25,7 @@ future change.
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 from common.color import RectBorder
 from modalapi.plugin import Plugin
@@ -38,6 +39,7 @@ NAM_URIS = (
     "http://gareus.org/oss/lv2/nam#stereo",
     "https://tone3000.com/plugins/nam",
 )
+PARAMETRIC_AMP_URI = "https://github.com/TreeFallSound/parametric-amp-lv2"
 
 _NAM_YELLOW = (224, 179, 0)
 _NAM_RED = (220, 20, 20)
@@ -65,22 +67,32 @@ def _nam_subtitle(plugin: Plugin) -> str | None:
     return f"NAM: {name}"
 
 
+_NAM_CUSTOMIZATION = PluginCustomization(
+    category="NAM",
+    tile_border=RectBorder(
+        top=_NAM_RED,
+        right=_NAM_YELLOW,
+        bottom=_NAM_BLUE,
+        left=_NAM_YELLOW,
+    ),
+    display_name_fn=_nam_display_name,
+    subtitle_fn=_nam_subtitle,
+    pinned_params=(
+        PinnedParam(Symbol("input_level"), "Input"),
+        PinnedParam(Symbol("output_level"), "Output"),
+        PinnedParam(Symbol("quality_scale"), "Quality"),
+    ),
+)
+
+register(*NAM_URIS, customization=_NAM_CUSTOMIZATION)
 register(
-    *NAM_URIS,
-    customization=PluginCustomization(
-        category="NAM",
-        tile_border=RectBorder(
-            top=_NAM_RED,
-            right=_NAM_YELLOW,
-            bottom=_NAM_BLUE,
-            left=_NAM_YELLOW,
-        ),
-        display_name_fn=_nam_display_name,
-        subtitle_fn=_nam_subtitle,
+    PARAMETRIC_AMP_URI,
+    customization=replace(
+        _NAM_CUSTOMIZATION,
+        # No Quality: the plugin describes it, and a dial can't follow.
         pinned_params=(
             PinnedParam(Symbol("input_level"), "Input"),
             PinnedParam(Symbol("output_level"), "Output"),
-            PinnedParam(Symbol("quality_scale"), "Quality"),
         ),
     ),
 )

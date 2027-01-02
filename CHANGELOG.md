@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - x42-eq, DISTRHO, ZamEQ2, Calf 5-band and rkr Parametric EQ panels have an output Gain step after the last band. It is the line across the graph, and moves the whole curve with it: Tweak1 turns it, or click it for its dialog. Turn it down if a boost clips.
 - Hold Reset in an EQ panel to flatten it: every gain goes to 0 dB, and x42-eq's high-pass and low-pass switch off. Frequencies and widths stay. A click still resets to the pedalboard.
 - Plugins can name their own controls. When a plugin's knobs depend on the model you load, the pedal shows that model's knobs and switches, such as Gain 6.5 or Boost ON, in the plugin's window and beside the knobs on the main screen. A knob the model doesn't have shows "none" and does nothing.
+- Parametric Amp looks like the other NAM players: its tile is named after the loaded model, and its window has Input and Output dials.
 
 ### Changed
 - Colours look more alike on v2 and v3 screens. Mid-tones are darker than before on v2.
