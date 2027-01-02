@@ -64,7 +64,7 @@ class _Header(Widget):
 
     _PLUGIN_Y = 20
     _VALUE_GAP = 10
-    _BADGE_Y = 2
+    _BADGE_Y = 3
     _BADGE_GAP = 5
 
     def __init__(self, *, name: str, plugin_name: str | None, value: str, extremes: tuple[str, str], parent: Widget) -> None:
