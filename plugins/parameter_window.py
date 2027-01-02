@@ -49,7 +49,8 @@ from modalapi.plugin_customization import PinnedParam
 from modalapi.user_files import FileProperty, Folder, UserFile, same_file
 from pistomp.controller import ControlType
 from pistomp.input.event import ControllerEvent, EncoderEvent
-from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
+from plugins.chrome import MIN_CHROME_WIDTH, build_bottom_row
+from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
 from plugins.file_picker import PENDING_COLOR, SETTLE_S
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
@@ -116,7 +117,7 @@ def _discrete_formatter(param: Parameter) -> Callable[[float], tuple[str, str]] 
             return ("On" if value >= midpoint else "Off", "")
 
         return fmt_toggle
-    if not param.is_ordered_enum():
+    if param.type != Type.ENUMERATION:
         return None
     pairs = param.get_enum_value_list()
 
@@ -622,11 +623,7 @@ class ParameterWindow(PluginWindow[None]):
     # ── subclass contract ──────────────────────────────────────────────────
 
     def build_slots(self) -> Sequence[PinnedParam]:
-        """Return pinned slots. Override in subclasses for custom pinning.
-
-        Default: read ``pinned_params`` from customization, or heuristic
-        (first up-to-4 continuous params in sorted order).
-        """
+        """Resolve explicit pins, or choose up to four numeric or toggle ports."""
         customization = self.plugin.customization
         pinned = customization.pinned_params
         if pinned is None:
@@ -636,12 +633,12 @@ class ParameterWindow(PluginWindow[None]):
             param = self.plugin.visible_parameters.get(slot.symbol)
             if param is None or param.is_trigger:
                 continue
-            if param.type == Type.ENUMERATION and not slot.allow_enum:
+            if param.type == Type.ENUMERATION and not param.is_ordered_enum():
                 continue
             formatter = (
                 slot.display_fn or customization.param_display_fns.get(slot.symbol) or _discrete_formatter(param)
             )
-            result.append(PinnedParam(slot.symbol, slot.label, formatter, slot.allow_enum))
+            result.append(PinnedParam(slot.symbol, slot.label, formatter))
         return result
 
     def _heuristic_slots(self) -> list[PinnedParam]:
@@ -696,7 +693,7 @@ class ParameterWindow(PluginWindow[None]):
             label_font = Config().get_font("arc_label")
             limit = w // cols - 4
             self.slots = [
-                PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn, s.allow_enum)
+                PinnedParam(s.symbol, _fit_text(s.label.upper(), label_font, limit), s.display_fn)
                 for s in self.slots
             ]
         return (w, min(max_h, content_h))
@@ -739,7 +736,6 @@ class ParameterWindow(PluginWindow[None]):
         n = len(self.slots)
         cols = min(_MAX_PINNED, n)
         rows = (n + cols - 1) // cols if cols else 0
-        cell_w = cb.width // cols if cols else cb.width
         ring_wh, box_h = _slot_box_size()
         ring_area_h = rows * box_h
         file_props = self._file_properties()
@@ -760,9 +756,7 @@ class ParameterWindow(PluginWindow[None]):
         for i, slot in enumerate(self.slots):
             col = i % cols
             row = i // cols
-            cx = col * cell_w + cell_w // 2
-            cy = row * box_h + box_h // 2
-            box = Box.xywh(cx - cell_w // 2, cy - box_h // 2, cell_w, box_h)
+            box = Box.xywh(0, row * box_h, cb.width, box_h).column(col, cols)
             w = ParamSlotWidget(
                 box=box,
                 slot=slot,

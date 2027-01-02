@@ -54,9 +54,10 @@ Subclass checklist
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Generic, TypeVar
 
+from common.color import BUTTON_ON_COLOR
 from common.contexts import ControlClass, ControlRef, EventKind
 from common.param_roles import ParamRole
 from common.param_source import ParamSource
@@ -75,10 +76,6 @@ if TYPE_CHECKING:
     pass
 
 TState = TypeVar("TState")
-
-# Bypass button background when the plugin is bypassed. Shared by both children
-# via _refresh_bypass_style.
-BYPASS_ACTIVE_COLOR = (140, 50, 0)
 
 
 class PluginPanel(Panel, Generic[TState], ABC):
@@ -344,14 +341,13 @@ class PluginPanel(Panel, Generic[TState], ABC):
         source = self.plugin
         if not isinstance(source, Plugin):
             return
+        self._set_unlocked(source, {s: v for s, v in source.pedalboard_snapshot.items() if s != BYPASS_SYMBOL})
+
+    def _set_unlocked(self, source: Plugin, values: Mapping[Symbol, float]) -> None:
         self._flush_param_queue()
-        snap = source.pedalboard_snapshot
-        for symbol, value in snap.items():
-            if symbol == BYPASS_SYMBOL:
-                continue
-            if self._is_symbol_locked(source.instance_id, symbol):
-                continue
-            self.set_param(symbol, value)
+        for symbol, value in values.items():
+            if not self._is_symbol_locked(source.instance_id, symbol):
+                self.set_param(symbol, value)
         self._flush_param_queue()
         with self._batch():
             self.apply_state(self.snapshot_state())
@@ -371,7 +367,7 @@ class PluginPanel(Panel, Generic[TState], ABC):
         if bypassed == self._styled_bypassed:
             return
         self._styled_bypassed = bypassed
-        self._btn_bypass.set_background(BYPASS_ACTIVE_COLOR if bypassed else (0, 0, 0))
+        self._btn_bypass.set_background(BUTTON_ON_COLOR if bypassed else (0, 0, 0))
         self._btn_bypass.refresh()
 
     def destroy(self) -> None:

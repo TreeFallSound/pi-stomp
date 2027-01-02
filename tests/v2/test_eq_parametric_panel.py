@@ -12,9 +12,11 @@ from __future__ import annotations
 from plugins.parameter_window import ParameterWindow
 from uilib.parameterdialog import Parameterdialog
 
+from plugins.eq.parametric import GainSelectable
 from plugins.fil4.panel import Fil4Panel
 from tests.types import SystemFixture
 from tests.v3.nav_helpers import nav_click
+from tests.v3.test_eq_output_gain import CALF, open_registered
 from tests.v3.test_eq_panel import open_eq
 
 
@@ -89,3 +91,22 @@ def test_eq_parametric_nav_only_band_submenu(v2_system: SystemFixture, nav_handl
     assert len(sent_gain) > 0 and sent_gain[-1] > 0
     assert len(sent_freq) > 0 and sent_freq[-1] > 0
     assert len(sent_q) > 0
+
+
+def test_click_on_gain_opens_its_dialog_in_db(v2_system: SystemFixture, nav_handler, snapshot):
+    handler = v2_system.handler
+    plugin, panel = open_registered(v2_system, CALF, {"level_out": (1.0, 0.01, 5.0)})
+    panel.sel_widget(next(w for w in panel.sel_list if isinstance(w, GainSelectable)))
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert isinstance(current(v2_system), Parameterdialog)
+    nav(nav_handler, -5)
+    handler.poll_lcd_updates()
+    snapshot("dialog")
+
+    sent = v2_system.ws_bridge.sent_values_for(plugin.instance_id, "level_out")[-1]
+    assert 0.7 < sent < 1.0
+    nav_click(handler)
+    handler.poll_lcd_updates()
+    assert current(v2_system) is panel
+    snapshot("closed")

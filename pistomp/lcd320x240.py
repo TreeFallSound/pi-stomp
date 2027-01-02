@@ -29,7 +29,9 @@ import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
 from modalapi.plugin import Plugin
+from modalapi.usb import UsbDrive
 from modalapi.user_files import FileProperty
+from ui.about import AboutDialog
 from ui.bluetooth_menu import BluetoothMenu
 from ui.ethernet_menu import EthernetMenu
 from ui.footswitch_menu import FootswitchMenu
@@ -53,7 +55,6 @@ from uilib import (
     InputEvent,
     load_surface,
     Menu,
-    MessageDialog,
     Panel,
     PanelStack,
     Parameterdialog,
@@ -62,15 +63,17 @@ from uilib import (
 )
 from common.parameter_editing import EditContext
 from uilib.glyphs.badge import BadgeGlyph
+from uilib.dialog import Choices, MessageDialog
 from uilib.footer import FooterButton
 from uilib.menu import row_label
-from uilib.misc import TextHAlign, truncate_middle
+from uilib.misc import TextHAlign
 from uilib.rich_text import IconSeg, Segment, Spacer, TextSeg
 from uilib.gridpanel import GridPanel, TILE_W, CHANNEL
 from uilib.pygame_init import font as _make_font
-from uilib.lcd_ili9341 import LcdIli9341
+from uilib.lcd_ili9341 import LcdIli9341, PanelGamma
 from uilib.text import PluginTile
 from uilib.edited_mark import BOARD_COLOR, SNAPSHOT_COLOR, EditedMark
+from modalapi.edit_actions import Action
 from modalapi.edited_state import EditedFlags
 from uilib.value_menu import ValueMenu
 from modalapi.layout import build_layout_compress
@@ -159,7 +162,16 @@ def _claim_panel_pin(pin: "board.Pin", value: bool) -> "digitalio.DigitalInOut":
 class Lcd:
     CAPTURE_SOCKET_PATH = "/tmp/pistomp-lcd.sock"
 
-    def __init__(self, cwd, handler: "Modhandler", flip=False, display=None, spi_speed_hz=50_000_000, reset=True):
+    def __init__(
+        self,
+        cwd,
+        handler: "Modhandler",
+        flip=False,
+        display=None,
+        spi_speed_hz=50_000_000,
+        reset=True,
+        gamma: PanelGamma | None = None,
+    ):
         self.cwd = cwd
         self.imagedir = os.path.join(cwd, "images")
         Config(os.path.join(cwd, "ui", "config.json"))
@@ -186,6 +198,7 @@ class Lcd:
                 reset_pin,
                 spi_speed_hz,
                 flip,
+                gamma,
             )
 
         # Colors
@@ -212,6 +225,7 @@ class Lcd:
         # widgets
         self.w_edited: EditedMark | None = None
         self._edited = EditedFlags()
+        self._snapshot_prompt: MessageDialog | None = None
         self.w_wifi = None
         self._wifi_frames: list[pygame.Surface] = [
             load_surface(os.path.join(self.imagedir, f"wifi_processing_{i}.png")) for i in range(1, 4)
@@ -232,6 +246,8 @@ class Lcd:
         self.w_subtitle: Optional[Subtitle] = None
         self._subtitle_desc = ""  # last selection description seen
         self._subtitle_changed_at = 0.0  # monotonic time of last nav change
+        self._backup_menu: Menu | None = None
+        self._backup_menu_drives: list[UsbDrive] = []
         self.w_parameter_dialogs = {}
         self._parameter_dialog_binding_revision: int | None = None
 
@@ -332,6 +348,7 @@ class Lcd:
             panel.tick()
             if panel.opaque:
                 break
+        self._poll_backup_menu()
         self._poll_capture_socket()
 
         # Update control progress bars (analog controls and encoders)
@@ -447,7 +464,6 @@ class Lcd:
             box=Box.xywh(206, 0, 20, 20),
             parent=self.main_panel,
             action=self.draw_edited_menu,
-            subtitle="Unsaved edits",
         )
         self.main_panel.add_sel_widget(self.w_edited)
         self.w_wifi = ImageWidget(
@@ -490,6 +506,8 @@ class Lcd:
 
     def draw_edited(self, flags: EditedFlags):
         self._edited = flags
+        if not flags.snapshot and self._snapshot_prompt in self.pstack.stack:
+            self.pstack.pop_panel(self._snapshot_prompt)
         if self.w_edited is None:
             return
         if flags.snapshot:
@@ -510,8 +528,15 @@ class Lcd:
         self.main_panel.redraw_region(Box.xywh(self._TOOLBAR_X[0], 0, self.display_width - self._TOOLBAR_X[0], 20))
 
     def draw_edited_menu(self, event, widget):
-        items = [("Save", self.handler.save_edits, None), ("Revert", self.handler.revert_edits, None)]
-        self.draw_selection_menu(items, "Unsaved edits", auto_dismiss=True, dismiss_option=True)
+        board = self.current.pedalboard.title
+        if self._edited.snapshot:
+            snapshot = self.current.presets.get(self.current.preset_index, "")
+            message = f"{board} and its snapshot {snapshot} have unsaved edits."
+        else:
+            message = f"{board} has unsaved edits."
+        self.draw_choice_dialog(
+            message, [("Back", None), ("Save", self.handler.save_edits), ("Revert", self.handler.revert_edits)]
+        )
 
     def toggle_bypass(self, event, widget):
         if event == InputEvent.CLICK:
@@ -598,9 +623,13 @@ class Lcd:
         items = []
 
         def pedalboard_change(pb):
-            assert self.handler
-            self._is_pedalboard_load = True
-            self.handler.pedalboard_change(pb)
+            def go():
+                self._is_pedalboard_load = True
+                self.handler.pedalboard_change(pb)
+
+            self._ask_before_leaving(
+                self.current.pedalboard.title, self._edited.pedalboard, self.handler.save_edits, go
+            )
 
         # None → no bank; show all pedalboards as stored (alphabetically).
         pbs = self.handler.pedalboards_in_bank() or self.pedalboards
@@ -613,8 +642,18 @@ class Lcd:
 
     def draw_preset_menu(self, event, widget):
         items = []
+
+        def preset_change(index):
+            current = self.current.presets.get(self.current.preset_index, "")
+            self._snapshot_prompt = self._ask_before_leaving(
+                f"Snapshot {current}",
+                self._edited.snapshot,
+                self.handler.edit_actions.save_snapshot,
+                lambda: self.handler.preset_change(index),
+            )
+
         for i, name in self.current.presets.items():
-            items.append((name, self.handler.preset_change, i))
+            items.append((name, preset_change, i))
         self.draw_selection_menu(items, "Snapshots", auto_dismiss=True, dismiss_option=True)
 
     def draw_selection_menu(
@@ -666,17 +705,30 @@ class Lcd:
 
     def draw_final_message(self, text, title="Please wait"):
         """Last thing on the screen: the stack is frozen, so nothing repaints over it."""
-        self.draw_message_dialog(text, title=title, dismissable=False)
+        self.pstack.push_panel(MessageDialog(self.pstack, text, title=title, choices=()))
         self.pstack.freeze()
 
-    def draw_message_dialog(self, text, title="Error", on_dismiss=None, dismissable=True):
-        d = MessageDialog(self.pstack, text, title=title, on_dismiss=on_dismiss, dismissable=dismissable)
+    def _ask_before_leaving(
+        self, what: str, edited: bool, save: Callable[[Action], None], go: Action
+    ) -> MessageDialog | None:
+        if not edited:
+            go()
+            return None
+        return self.draw_choice_dialog(
+            f"{what} has unsaved edits.", [("Back", None), ("Save", lambda: save(go)), ("Discard", go)]
+        )
+
+    def draw_choice_dialog(self, message: str, choices: Choices) -> MessageDialog:
+        d = MessageDialog(self.pstack, message, title="Unsaved edits", choices=choices)
         self.pstack.push_panel(d)
+        return d
+
+    def draw_message_dialog(self, text, title="Error"):
+        self.pstack.push_panel(MessageDialog(self.pstack, text, title=title))
 
     def draw_file_load_error(self, path: str) -> None:
         name = os.path.splitext(os.path.basename(path))[0]
-        name = truncate_middle(name, Config().get_font("default_title"), 440)  # two lines of the dialog
-        self.pstack.push_panel(MessageDialog(self.pstack, f"Could not load file: {name}", width=300))
+        self.draw_message_dialog(f"Could not load file: {name}")
 
     def draw_plugins(self):
         with self.pstack.batch():
@@ -1084,12 +1136,12 @@ class Lcd:
     def draw_system_menu(self, event, widget):
         state = SystemMenuState(
             card_name=self.handler.audiocard.SHORT_NAME,
-            usb_stick=bool(self.handler.usb_drives()),
             recovery=self.handler.recovery_available,
         )
         menu = SystemMenu(
             state,
             imagedir=self.imagedir,
+            has_usb_stick=lambda: bool(self.handler.displayed_usb_drives()),
             on_tile=self._open_system_tile,
             on_shutdown=lambda: self.handler.system_menu_shutdown(None),
             on_reboot=lambda: self.handler.system_menu_reboot(None),
@@ -1124,20 +1176,38 @@ class Lcd:
         ]
         self.draw_selection_menu(items, "Boards")
 
-    def draw_backup_menu(self):
-        drives = self.handler.usb_drives()
+    def draw_backup_menu(self, default_item: str | None = None) -> None:
+        drives = self.handler.displayed_usb_drives()
         if not drives:
             self.draw_message_dialog("No USB stick found", title="Backup")
             return
+        can_backup = any(d.writable for d in drives)
+        can_restore = any(d.archive for d in drives)
+        if (default_item == "Backup data" and not can_backup) or (
+            default_item == "Restore Backup data" and not can_restore
+        ):
+            default_item = "⬅"
         items = [
-            (row_label("Backup data", enabled=any(d.writable for d in drives)), self.handler.user_backup_data, None),
+            (row_label("Backup data", enabled=can_backup), self.handler.user_backup_data, None),
             (
-                row_label("Restore Backup data", enabled=any(d.archive for d in drives)),
+                row_label("Restore Backup data", enabled=can_restore),
                 self.handler.user_restore_data,
                 None,
             ),
         ]
-        self.draw_selection_menu(items, "Backup")
+        self._backup_menu = self.draw_selection_menu(items, "Backup", default_item=default_item)
+        self._backup_menu_drives = drives
+
+    def _poll_backup_menu(self) -> None:
+        menu = self._backup_menu
+        if menu is None or self.pstack.current is not menu:
+            return
+        if self.handler.displayed_usb_drives() == self._backup_menu_drives:
+            return
+        selected = menu.selected_label()
+        with self.pstack.batch():
+            self.pstack.pop_panel(menu)
+            self.draw_backup_menu(default_item=selected)
 
     def draw_audio_interface_menu(self):
         card = self.handler.audiocard
@@ -1173,26 +1243,23 @@ class Lcd:
         self.main_panel.refresh()
 
         # Show update stdout dialog
-        d = MessageDialog(self.pstack, str(result), title="Pedalboard Update", width=250, height=140)
-        self.pstack.push_panel(d)
+        self.draw_message_dialog(str(result), title="Pedalboard Update")
 
     def draw_about_dialog(self, arg):
-        lines = [
-            f"Software:{self.handler.get_software_version()}",
-            f"Build:{self.handler.build_version}",
-            f"SystemState:{self.handler.SystemState}",
-            f"Temperature:{self.handler.temperature}",
-            f"Throttled:{self.handler.throttled}",
+        facts = [
+            ("Software", self.handler.get_software_version()),
+            ("Build", self.handler.build_version),
+            ("State", self.handler.SystemState),
+            ("Temperature", self.handler.temperature),
+            ("Throttled", self.handler.throttled),
         ]
         wifi_ip = self.handler.wifi_ip
         if wifi_ip:
-            lines.append(f"WiFi:{wifi_ip}")
+            facts.append(("WiFi", wifi_ip))
         eth_ip = self.handler.ethernet_ip
         if eth_ip:
-            lines.append(f"Ethernet:{eth_ip}")
-        msg = "\n".join(lines)
-        d = MessageDialog(self.pstack, msg, title="About", width=300, height=170)
-        self.pstack.push_panel(d)
+            facts.append(("Ethernet", eth_ip))
+        self.pstack.push_panel(AboutDialog(self.pstack, facts))
 
     def draw_bank_menu(self, event):
         current_bank = self.handler.get_bank()

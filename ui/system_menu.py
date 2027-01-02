@@ -30,9 +30,9 @@ from uilib.box import Box
 from uilib.config import Config
 from uilib.dialog import Dialog
 from uilib.footer import RULE_SPACE, FooterButton, build_footer, button_top
-from uilib.glyphs.tint import tint_mask
+from uilib.glyphs.tint import tint_icon
 from uilib.image import load_surface
-from uilib.misc import get_line_height, get_text_size
+from uilib.misc import centred_x, get_line_height
 from uilib.text import Button
 
 TileKey = Literal["tuner", "banks", "backup", "boards", "audio", "capture", "recovery", "about"]
@@ -50,7 +50,6 @@ LABEL_CYCLE_S = 1.5
 @dataclass(frozen=True)
 class SystemMenuState:
     card_name: str
-    usb_stick: bool
     recovery: bool
     updates: bool = False
 
@@ -70,12 +69,16 @@ def recovery_spec(updates: bool, label: str = "Recovery") -> TileSpec:
     return TileSpec("recovery", "recovery", label)
 
 
-def tile_specs(state: SystemMenuState) -> list[TileSpec]:
+def backup_spec(usb_stick: bool) -> TileSpec:
+    return TileSpec("backup", "backup", "Backup", dim=not usb_stick)
+
+
+def tile_specs(state: SystemMenuState, usb_stick: bool) -> list[TileSpec]:
     specs = [
         TileSpec("tuner", "tuner", "Tuner"),
         TileSpec("banks", "banks", "Banks"),
         TileSpec("boards", "boards", "Boards"),
-        TileSpec("backup", "backup", "Backup", dim=not state.usb_stick),
+        backup_spec(usb_stick),
         TileSpec("audio", "chip", state.card_name, CARD),
         TileSpec("capture", "capture", "Capture"),
     ]
@@ -108,7 +111,7 @@ class TintedIcon:
         return _mask(self.path).get_height()
 
     def render(self) -> pygame.Surface:
-        return tint_mask(_mask(self.path), self.color)
+        return tint_icon(_mask(self.path), self.color)
 
 
 class Tile(Button):
@@ -126,11 +129,11 @@ class Tile(Button):
     def _draw(self, ctx):
         s = self.spec
         font = Config().get_font("small")
-        tw, _ = get_text_size(s.label, font)
         top = (ctx.height - (ICON + ICON_GAP + get_line_height(font))) // 2
         icon = TintedIcon(icon_path(self._imagedir, s.icon), DIM if s.dim else s.color)
         ctx.paste(icon.render(), ((ctx.width - ICON) // 2, top))
-        ctx.draw_text(((ctx.width - tw) // 2, top + ICON + ICON_GAP), s.label, fill=DIM if s.dim else WHITE, font=font)
+        label_pos = (centred_x(s.label, font, ctx.width), top + ICON + ICON_GAP)
+        ctx.draw_text(label_pos, s.label, fill=DIM if s.dim else WHITE, font=font)
 
 
 def _tile_action(on_tile: Callable[[TileKey], None], key: TileKey) -> Callable[..., None]:
@@ -147,6 +150,7 @@ class SystemMenu(Dialog):
         state: SystemMenuState,
         *,
         imagedir: str,
+        has_usb_stick: Callable[[], bool],
         on_tile: Callable[[TileKey], None],
         on_shutdown: Callable[[], None],
         on_reboot: Callable[[], None],
@@ -154,6 +158,7 @@ class SystemMenu(Dialog):
     ) -> None:
         super().__init__(width=self.W, height=self.H, title="System", auto_destroy=True)
         self._state = state
+        self._has_usb_stick = has_usb_stick
         self._clock = clock
         self._cycle_from: float | None = None
         self.tiles: dict[TileKey, Tile] = {}
@@ -162,7 +167,7 @@ class SystemMenu(Dialog):
         rule_y = button_top(self.H) - RULE_SPACE
         cell_w = (self.W - (self.COLUMNS + 1) * m) // self.COLUMNS
         cell_h = (rule_y - 3 * m) // 2
-        for i, spec in enumerate(tile_specs(state)):
+        for i, spec in enumerate(tile_specs(state, has_usb_stick())):
             row, col = divmod(i, self.COLUMNS)
             tile = Tile(
                 box=Box.xywh(m + col * (cell_w + m), m + row * (cell_h + m), cell_w, cell_h),
@@ -191,6 +196,7 @@ class SystemMenu(Dialog):
 
     @override
     def tick(self) -> None:
+        self.tiles["backup"].set_spec(backup_spec(self._has_usb_stick()))
         tile = self.tiles.get("recovery")
         if tile is None or not self._state.updates:
             return

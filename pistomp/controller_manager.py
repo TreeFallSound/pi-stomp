@@ -80,7 +80,7 @@ class ControllerManager:
     def binding_revision(self) -> int:
         return self._binding_revision
 
-    def bind(self, current: Current | None) -> None:
+    def bind(self, current: Current | None, output_volume: Parameter | None = None) -> None:
         """Create the runtime associations of the active pedalboard."""
         self.effective_table = ContextStack(layers=[])
         if current is None:
@@ -92,7 +92,7 @@ class ControllerManager:
 
         if current.pedalboard:
             self._bind_plugin_parameters(current, layer)
-            self._bind_volume_encoders(current)
+            self._bind_volume_encoders(current, output_volume)
 
         self._bind_external_controllers(current, layer)
         if current.pedalboard:
@@ -202,11 +202,14 @@ class ControllerManager:
                 }
                 return
 
-    def _bind_volume_encoders(self, current: Current) -> None:
-        """Surface VOLUME-type encoders in the assignment display (v3 only in
-        practice — v1 has no VOLUME-typed encoder)."""
+    def _bind_volume_encoders(self, current: Current, output_volume: Parameter | None) -> None:
+        """Bind the VOLUME-type encoder to the audio card's volume and surface it
+        in the assignment display (v3 only in practice — v1 has no VOLUME-typed
+        encoder)."""
         for e in self._hw.encoders:
             if e.type == ControlType.VOLUME:
+                if output_volume is not None and current.control_for(output_volume) is None:
+                    current.bind(e, output_volume)
                 current.analog_controllers[ControlType.VOLUME] = e.get_display_info()
 
     def _bind_external_controllers(self, current: Current, pedalboard_layer: ContextLayer) -> None:

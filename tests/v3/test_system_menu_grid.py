@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
+from modalapi.modhandler import USB_POLL_S
 from tests.types import SystemFixture
 from tests.usb_fake import drive
 from tests.v3.nav_helpers import nav_click, nav_step
@@ -70,10 +71,11 @@ def test_seven_tiles_without_recovery(handler, snapshot):
 
 def test_updates_turn_recovery_blue_and_cycle_its_label_while_selected(handler, snapshot):
     now = [0.0]
-    state = SystemMenuState(card_name="IQaudIO", usb_stick=True, recovery=True, updates=True)
+    state = SystemMenuState(card_name="IQaudIO", recovery=True, updates=True)
     menu = SystemMenu(
         state,
         imagedir=handler.lcd.imagedir,
+        has_usb_stick=lambda: True,
         on_tile=lambda key: None,
         on_shutdown=lambda: None,
         on_reboot=lambda: None,
@@ -121,15 +123,34 @@ def test_boards_page(handler, snapshot):
     snapshot("boards")
 
 
-def test_backup_page_with_and_without_a_stick(handler, snapshot):
+def test_backup_page_follows_the_sticks(handler, snapshot, fake_clock):
     menu = _open(handler)
-    with patch.object(handler, "usb_drives", return_value=[drive("STICK")]):
+    with patch.object(handler, "usb_drives", return_value=[drive("STICK")]) as drives:
         _click_tile(handler, menu, "backup")
-    snapshot("stick")
-    handler.lcd.pstack.pop_panel(None)
-    with patch.object(handler, "usb_drives", return_value=[]):
-        _click_tile(handler, menu, "backup")
-    snapshot("no_stick")
+        snapshot("stick")
+
+        # The cursor must not slide from Restore to Backup, which would overwrite the archive.
+        nav_step(handler, 1)
+        drives.return_value = [drive("OTHER"), drive("STICK")]
+        fake_clock.advance(USB_POLL_S)
+        handler.poll_lcd_updates()
+        page = handler.lcd.pstack.current
+        assert isinstance(page, Menu)
+        assert page.selected_label() == "Restore Backup data"
+
+        drives.return_value = [drive("OTHER", archive=False)]
+        fake_clock.advance(USB_POLL_S)
+        handler.poll_lcd_updates()
+        page = handler.lcd.pstack.current
+        assert isinstance(page, Menu)
+        assert page.selected_label() == "⬅"
+
+        drives.return_value = []
+        fake_clock.advance(USB_POLL_S)
+        handler.poll_lcd_updates()
+        handler.poll_lcd_updates()
+        assert menu.tiles["backup"].spec.dim
+        snapshot("no_stick")
 
 
 def test_audio_page_restarts_sound(handler, snapshot):

@@ -29,11 +29,18 @@ import pistomp.hardware as hardware
 import pistomp.relay as Relay
 
 import pistomp.lcd320x240 as Lcd
-from uilib.lcd_ili9341 import has_system_splash
+from uilib.lcd_ili9341 import PanelGamma, has_system_splash
 
 # Pins (Unless the hardware has been changed, these should not be altered)
 TOP_ENC_PIN_D = 17
 TOP_ENC_PIN_CLK = 4
+
+# Brings the panel to gamma 2.0, which uilib/coverage.py assumes.
+# Matched by eye on one v2; builders supply their own LCD.
+LCD_GAMMA = PanelGamma(
+    positive=bytes.fromhex("0f312b0c0e0844f12d0710030e0900"),
+    negative=bytes.fromhex("000e140311073bc152080f0c31360f"),
+)
 
 RELAY_RESET_PIN = 16
 RELAY_SET_PIN = 12
@@ -69,7 +76,14 @@ class Pistompcore(hardware.Hardware):
     def init_lcd(self):
         # 66_666_667 = lowest request selecting CDIV=6; one Hz less gives 50 MHz.
         self.mod.add_lcd(
-            Lcd.Lcd(self.mod.homedir, self.mod, flip=True, spi_speed_hz=66_666_667, reset=not has_system_splash())
+            Lcd.Lcd(
+                self.mod.homedir,
+                self.mod,
+                flip=True,
+                spi_speed_hz=66_666_667,
+                reset=not has_system_splash(),
+                gamma=LCD_GAMMA,
+            )
         )
 
     def init_encoders(self):

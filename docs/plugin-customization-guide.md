@@ -93,7 +93,7 @@ class MyPanel(FullscreenPluginPanel[MyState]):  # or PluginWindow[MyState]
 ```
 
 - **Bypass**: toggles `plugin.set_bypass()`, sends WS, refreshes style.
-- **Reset**: restores all non-bypass, non-locked symbols from `plugin.pedalboard_snapshot`.
+- **Reset**: restores all non-bypass, non-locked symbols from `plugin.pedalboard_snapshot`. In the EQ panels, holding it flattens instead (`_on_reset_held`).
 - **Param-send coalescing**: `set_param(symbol, value)` queues a change; `tick()` drains it — rapid encoder spins collapse into one send per symbol. A subclass `tick()` override must call `super().tick()`.
 - **Encoders**: override `declare_bindings()`. The base `on_event` resolves the rows and fires the winner; see `pistomp/input/README.md`.
 
@@ -196,7 +196,7 @@ Most glyphs cache their surface factory with `@lru_cache` so repeated renders wi
 
 ## The Two EQ Panel Families
 
-**Parametric** (`plugins/eq/parametric.py`, `ParametricEqPanel`): frequency- response curve across 320px with selectable band nodes. `BandSpec(name, kind, enable_sym, freq_sym, q_sym, gain_sym, shelf_side, freq_min, freq_max, q_min, q_max, color, gain_min=-18.0, gain_max=18.0)`, `kind` ∈ `peak|shelf|hp|lp`. CLICK toggles band enable, LONG_CLICK resets.
+**Parametric** (`plugins/eq/parametric.py`, `ParametricEqPanel`): frequency- response curve across 320px with selectable band nodes. `BandSpec(name, kind, enable_sym, freq_sym, q_sym, gain_sym, shelf_side, freq_min, freq_max, q_min, q_max, color, gain_min=-18.0, gain_max=18.0)`, `kind` ∈ `peak|shelf|hp|lp`. CLICK toggles band enable, LONG_CLICK resets. Set `gain_sym` to the plugin's output-gain port to give it a Gain step and move the curve with it; override `_output_gain_db()` if that port isn't in dB.
 
 **Graphic** (`plugins/eq/graphic.py`, `GraphicEqPanel`): vertical bars, 10 visible at a time, scrollable. `GraphicBandSpec(name, freq_hz, gain_sym, color, gain_min=-18.0, gain_max=18.0)`.
 

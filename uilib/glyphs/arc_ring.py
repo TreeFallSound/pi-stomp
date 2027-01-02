@@ -40,18 +40,11 @@ import numpy as np
 import pygame
 
 from common.color import ColorRGB
+from uilib.coverage import SOFT_EDGE, edge_coverage, ink_alpha
+from uilib.glyphs.circle_handle import SELECT_GAP, SELECT_LINE
 
 _START_DEG = 210.0  # arc start — 7-o'clock
 _SWEEP_DEG = 300.0  # total arc travel
-_AA_DEG = 1.5       # angular AA falloff (≈1 px at r=35)
-
-# Selection sandwich: an inset border tracing the filled sector's outer contour
-# (outer edge + caps), so a selected dial reads in the same visual language as
-# every other value marker. From the fill inward it stacks black then yellow at
-# the value handle's own weights — the arc's edge becomes a distance field:
-# original colour, black rim, yellow rim.
-_SEL_BLACK = 2.0    # black band width, matching the handle's eraser annulus
-_SEL_YELLOW = 1.5   # yellow band width, matching the handle's halo stroke
 
 __all__ = ["ArcRingGlyph", "ColorRGB"]
 
@@ -73,38 +66,39 @@ class ArcRingGlyph:
         size = 2 * self._half + 1
         self._size = size
 
-        xs = np.arange(size, dtype=float)
+        xs = np.arange(size, dtype=np.float32)
         X, Y = np.meshgrid(xs, xs)
         dx = X - self._half
         dy = Y - self._half
         d = np.sqrt(dx ** 2 + dy ** 2)
 
-        ring_cov = np.clip(ring_half + 0.5 - np.abs(d - self._r), 0.0, 1.0)
-        # Clockwise-from-top angle [0, 360), shifted so _START_DEG maps to 0
-        angle = np.degrees(np.arctan2(dx, -dy)) % 360.0
-        shifted = (angle - _START_DEG) % 360.0
+        ring_cov = edge_coverage(ring_half - np.abs(d - self._r), SOFT_EDGE)
+        # Clockwise from the arc's start, negative just before it.
+        angle = (np.degrees(np.arctan2(dx, -dy)) - _START_DEG) % 360.0
+        angle[angle > (360.0 + _SWEEP_DEG) / 2] -= 360.0
 
         # Keep only the annulus the ring stroke can reach — a third of the
         # grid — so render() works on a ~2k vector, not size². Pixels outside
         # it are transparent under the full-grid formula anyway.
         reach = ring_half + 1.0
         rows, cols = np.nonzero(np.abs(d - self._r) <= reach)
-        self._ring_cov: np.ndarray = ring_cov[rows, cols]
-        self._shifted: np.ndarray = shifted[rows, cols]
-        # Signed radial offset from the track centreline, and the pixel radius —
-        # both needed by the selection sandwich to measure inset depth from the
-        # outer edge and to convert an angular gap to arc length at the cap.
-        self._dr: np.ndarray = (d - self._r)[rows, cols]
+        # Everything below is in px, so an edge is equally soft at any radius.
         self._d: np.ndarray = d[rows, cols]
+        self._along: np.ndarray = np.radians(angle[rows, cols]) * self._d
+        to_end = math.radians(_SWEEP_DEG) * self._d - self._along
+        outer = ring_half - (d - self._r)[rows, cols]
+        self._inset: np.ndarray = np.minimum(outer, np.minimum(self._along, to_end))
 
         # Row-major destination index, with flip_v folded in so the reflection is
         # free at render time. Packing bytes for image.frombuffer beats scattering
         # into a locked surfarray view by ~3x.
         iy = (size - 1 - rows) if self._flip_v else rows
         self._lin: np.ndarray = iy.astype(np.intp) * size + cols.astype(np.intp)
-        # Never cleared: the index set is fixed and every render rewrites all of it.
+        # Never cleared: the index set is fixed and every render rewrites its colours.
         self._rgba: np.ndarray = np.zeros((size * size, 4), dtype=np.uint8)
-        self._sel_rgba: np.ndarray = np.zeros((size * size, 4), dtype=np.uint8)
+        # The ring's outline is the same at every value, so its alpha is set once.
+        ends = edge_coverage(np.minimum(self._along, to_end), SOFT_EDGE)
+        self._rgba[self._lin, 3] = ink_alpha(ring_cov[rows, cols] * ends, np.array((255, 255, 255))) * 255 + 0.5
 
     @property
     def half_size(self) -> int:
@@ -140,95 +134,27 @@ class ArcRingGlyph:
         t: float,
         filled_color: ColorRGB,
         empty_color: ColorRGB,
+        highlight: ColorRGB | None = None,
     ) -> pygame.Surface:
         """Arc in two colours, on an SRCALPHA surface. The value marker (bubble)
         is composed by the caller at the tip position — see ``tip_center``.
 
+        ``highlight`` marks the filled arc as selected: from its outer edge and
+        ends inwards, a rim of that colour, then a black one.
+
         The surface is shared — blit it, never mutate it.
         """
-        t = max(0.0, min(1.0, t))
-        sweep = t * _SWEEP_DEG
-        aa = _AA_DEG
-        shifted = self._shifted
-        ring_cov = self._ring_cov
-
-        # Filled arc: shifted in [0, sweep]
-        filled_cov = (
-            ring_cov
-            * np.clip(shifted / aa + 0.5, 0.0, 1.0)
-            * np.clip((sweep - shifted) / aa + 0.5, 0.0, 1.0)
-        )
-        # Empty arc: shifted in [sweep, 300]
-        empty_cov = (
-            ring_cov
-            * np.clip((shifted - sweep) / aa + 0.5, 0.0, 1.0)
-            * np.clip((_SWEEP_DEG - shifted) / aa + 0.5, 0.0, 1.0)
-        )
-
-        fr, fg_c, fb = filled_color
-        er, eg, eb = empty_color
-
-        R = np.clip(filled_cov * fr + empty_cov * er, 0, 255).astype(np.uint8)
-        G = np.clip(filled_cov * fg_c + empty_cov * eg, 0, 255).astype(np.uint8)
-        B = np.clip(filled_cov * fb + empty_cov * eb, 0, 255).astype(np.uint8)
-        A = np.clip((filled_cov + empty_cov) * 255, 0, 255).astype(np.uint8)
-
-        lin = self._lin
+        # At either end the seam sits off the arc, so the cap is all one colour.
+        tip = -math.inf if t <= 0.0 else math.inf if t >= 1.0 else math.radians(t * _SWEEP_DEG)
+        to_tip = tip * self._d - self._along
+        share = edge_coverage(to_tip, SOFT_EDGE)[:, None]
+        # Squares, because light adds up and raw pixel values do not.
+        filled, empty = np.square(np.array((filled_color, empty_color), dtype=np.float32))
+        if highlight is not None:
+            inset = np.minimum(self._inset, to_tip)[:, None]
+            rim = edge_coverage(SELECT_LINE - inset, SOFT_EDGE)
+            rims = edge_coverage(SELECT_LINE + SELECT_GAP - inset, SOFT_EDGE)
+            filled = filled * (1.0 - rims) + np.square(np.array(highlight, dtype=np.float32)) * rim
         rgba = self._rgba
-        rgba[lin, 0] = R
-        rgba[lin, 1] = G
-        rgba[lin, 2] = B
-        rgba[lin, 3] = A
-        return pygame.image.frombuffer(rgba.tobytes(), (self._size, self._size), "RGBA")
-
-    @lru_cache(maxsize=64)
-    def render_halo(self, t: float, color: ColorRGB) -> pygame.Surface:
-        """Selection sandwich: an overlay for the *filled* sector [0, t] whose
-        outer contour (outer edge + start/end caps) insets into a distance field
-        — original colour, then a black rim, then a ``color`` rim at the edge. The
-        tip cap runs under the value handle, which caps it, so the caller pastes
-        this between the ring and the handle. Blit like render().
-
-        The surface is shared — blit it, never mutate it.
-        """
-        t = max(0.0, min(1.0, t))
-        sweep = t * _SWEEP_DEG
-        aa = _AA_DEG
-        shifted = self._shifted
-
-        # Filled-sector silhouette (same AA'd coverage as render()'s filled arc):
-        # the overlay never spills past it.
-        fill_cov = (
-            self._ring_cov
-            * np.clip(shifted / aa + 0.5, 0.0, 1.0)
-            * np.clip((sweep - shifted) / aa + 0.5, 0.0, 1.0)
-        )
-
-        # Inset depth from the outer contour: radial to the outer edge, angular
-        # (as arc length) to the nearest cap, whichever is closer. The inner edge
-        # is deliberately excluded, so the original colour survives along it.
-        radial = np.clip(self._ring_half - self._dr, 0.0, None)
-        cap_gap = np.minimum(shifted, sweep - shifted)
-        angular = np.radians(np.clip(cap_gap, 0.0, None)) * self._d
-        depth = np.minimum(radial, angular)
-
-        y_edge = _SEL_YELLOW
-        b_edge = _SEL_YELLOW + _SEL_BLACK
-        w_yellow = np.clip(y_edge - depth + 0.5, 0.0, 1.0)
-        w_black = np.clip(depth - y_edge + 0.5, 0.0, 1.0) * np.clip(b_edge - depth + 0.5, 0.0, 1.0)
-        band = np.clip(w_yellow + w_black, 0.0, 1.0)
-        frac_y = w_yellow / (w_yellow + w_black + 1e-6)
-
-        cr, cg, cb = color
-        R = (cr * frac_y).astype(np.uint8)
-        G = (cg * frac_y).astype(np.uint8)
-        B = (cb * frac_y).astype(np.uint8)
-        A = np.clip(fill_cov * band * 255.0, 0, 255).astype(np.uint8)
-
-        lin = self._lin
-        rgba = self._sel_rgba
-        rgba[lin, 0] = R
-        rgba[lin, 1] = G
-        rgba[lin, 2] = B
-        rgba[lin, 3] = A
+        rgba[self._lin, :3] = np.sqrt(empty + (filled - empty) * share) + 0.5
         return pygame.image.frombuffer(rgba.tobytes(), (self._size, self._size), "RGBA")

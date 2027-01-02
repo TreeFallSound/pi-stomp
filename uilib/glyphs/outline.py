@@ -90,33 +90,12 @@ def render_rounded_outline(
     surf.blit(tr_tile, (width - tr_tile.get_width(), 0))
     surf.blit(bl_tile, (0, height - bl_tile.get_height()))
     surf.blit(br_tile, (width - br_tile.get_width(), height - br_tile.get_height()))
-    # Straight spans between corner regions; a corner occupies [0, r].
-    top_len = width - r.top_left - r.top_right
-    bot_len = width - r.bottom_left - r.bottom_right
-    left_len = height - r.top_left - r.bottom_left
-    right_len = height - r.top_right - r.bottom_right
-    if top_len > 0:
-        pygame.draw.line(surf, color, (r.top_left, 0), (width - r.top_right, 0), border_width)
-    if bot_len > 0:
-        # pygame.draw.line centers on the endpoint; land at height-bw so the
-        # full thickness stays on-surface (height-1 would clip half off).
-        pygame.draw.line(
-            surf,
-            color,
-            (r.bottom_left, height - border_width),
-            (width - r.bottom_right, height - border_width),
-            border_width,
-        )
-    if left_len > 0:
-        pygame.draw.line(surf, color, (0, r.top_left), (0, height - r.bottom_left), border_width)
-    if right_len > 0:
-        pygame.draw.line(
-            surf,
-            color,
-            (width - border_width, r.top_right),
-            (width - border_width, height - r.bottom_right),
-            border_width,
-        )
+    # Straight spans between corner regions.
+    bw = border_width
+    surf.fill(rgb, (r.top_left, 0, width - r.top_left - r.top_right, bw))
+    surf.fill(rgb, (r.bottom_left, height - bw, width - r.bottom_left - r.bottom_right, bw))
+    surf.fill(rgb, (0, r.top_left, bw, height - r.top_left - r.bottom_left))
+    surf.fill(rgb, (width - bw, r.top_right, bw, height - r.top_right - r.bottom_right))
     return surf
 
 

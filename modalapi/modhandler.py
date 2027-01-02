@@ -23,6 +23,7 @@ import bisect
 import datetime
 import json
 import logging
+import math
 import os
 import shutil
 import time
@@ -30,6 +31,7 @@ import pistomp.httpclient as req
 from pistomp.httpclient import Response
 import subprocess
 import sys
+import zipfile
 from collections import namedtuple
 from collections.abc import Callable
 from dataclasses import replace
@@ -80,11 +82,12 @@ import modalapi.external_midi as ExternalMidi
 from modalapi.ethernet import EthernetManager
 from modalapi.jack_mute import JackMute
 from pistomp.lcd320x240 import Lcd
+from uilib.dialog import MessageDialog
 from uilib.menu import row_label
 from pistomp.hardware import Hardware
 import pistomp.settings as Settings
 from blend.snapshot import SnapshotManager
-from modalapi.edit_actions import EditActions
+from modalapi.edit_actions import Action, EditActions
 from modalapi.edited_state import EditedFlags
 from modalapi.websocket_bridge import AsyncWebSocketBridge
 from modalapi.ws_protocol import (
@@ -140,6 +143,7 @@ from pathlib import Path
 # Front-loaded: mod-ui usually binds its port within ~300ms of us first asking, so the
 # common case costs one short sleep. Tail covers a slow LV2 scan. 4s total, 6 attempts.
 STARTUP_REST_BACKOFF_S = (0.25, 0.25, 0.5, 1.0, 2.0)
+USB_POLL_S = 0.5
 
 
 class LongpressCcKey(namedtuple("LongpressCcKey", ["channel", "cc", "port"])):
@@ -188,6 +192,7 @@ class Modhandler(Handler):
         self.bypass_right = False
 
         self._current: Current | None = None
+        self._output_volume: Parameter | None = None
         self.edited = EditedFlags()
         self._lcd: Lcd | None = None
         self._hardware: Hardware | None = None
@@ -205,6 +210,8 @@ class Modhandler(Handler):
         self.backup_file = "pistomp_backup.zip"
         self.data_dir = data_dir
         self._restoring = False
+        self._displayed_usb_drives: list[usb.UsbDrive] = []
+        self._usb_checked_at = -math.inf
 
         # Banks
         self.banks_file = os.path.join(self.data_dir, "banks.json")
@@ -220,7 +227,7 @@ class Modhandler(Handler):
         self.sync_mode: SyncMode = SyncMode.INTERNAL
         self.transport_rolling: bool = False  # last transport echo's "rolling" flag
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
-        self.edit_actions = EditActions(self.root_uri, self._rest_post)
+        self.edit_actions = EditActions(self.root_uri, self._rest_post, on_error=lambda text: self.lcd.draw_message_dialog(text))
         self._rebuild_on_load = False
         self._revert_snapshot_name: str | None = None
         self._user_files = UserFileLister(self.root_uri)
@@ -321,32 +328,25 @@ class Modhandler(Handler):
         self._hardware = hardware
         hardware.external_midi = self.external_midi
         self._controller_manager = ControllerManager(hardware)
-        self.bind_volume_encoder()
         hardware.register_sink(self)
 
-    def bind_volume_encoder(self):
-        """Bind the volume-typed encoder to an audio Parameter so it has the
-        right range and quantization. Routing of value changes to the audio
-        card happens in `handle()`, not via a callback."""
-        if self.hardware is None:
-            return
+    def _read_output_volume(self) -> Parameter | None:
+        """The audio card's master as a Parameter, for the range and quantization.
+        Routing of value changes to the card happens in `handle()`, not via a
+        callback. Runs amixer, so only a pedalboard load calls it."""
+        if not any(e.type == ControlType.VOLUME for e in self.hardware.encoders):
+            return None
         master = self.audiocard.MASTER
         if master is None:  # card exposes no master mixer control (e.g. hifiberry)
-            return
-        for enc in self.hardware.encoders:
-            if enc.type != ControlType.VOLUME or not isinstance(enc, EncoderController):
-                continue
-            value = self.audiocard.get_volume_parameter(master)
-            info = PortInfo(
-                name="Output Volume",
-                symbol=Symbol(master),
-                ranges={"minimum": -25.75, "maximum": 6.0},
-            )
-            volume_param = Parameter(info, value, None)
-            volume_param.unit_symbol = "dB"
-            enc.bind_to_parameter(volume_param)
-            logging.info(f"Bound volume encoder to audio parameter: {volume_param.name}")
-            break
+            return None
+        info = PortInfo(
+            name="Output Volume",
+            symbol=Symbol(master),
+            ranges={"minimum": -25.75, "maximum": 6.0},
+        )
+        volume = Parameter(info, self.audiocard.get_volume_parameter(master), None)
+        volume.unit_symbol = "dB"
+        return volume
 
     # ── InputSink: default dispatch for v3 controllers ───────────────
 
@@ -1064,6 +1064,7 @@ class Modhandler(Handler):
         Must not touch next_pedalboard_preset_index (owned by the file-watch path).
         A drain's param_set burst collapses to the last per (instance, symbol)
         before dispatch, so a fast scrub repaints once, not once per echo."""
+        self.edit_actions.poll()
         raw = self.ws_bridge.get_received_messages()
         parsed: list[WebSocketMessage] = []
         for msg in raw:
@@ -1274,7 +1275,6 @@ class Modhandler(Handler):
 
         # Initialize the data and draw on LCD
         self.bind_current_pedalboard()
-        self.bind_volume_encoder()
         self.load_current_presets()
         self.lcd.link_data(self.pedalboard_list, self.current, self.hardware.footswitches)
         self.lcd.draw_main_panel()
@@ -1321,7 +1321,8 @@ class Modhandler(Handler):
         # "current" being the pedalboard mod-host says is current
         # The pedalboard data has already been loaded, but this will overlay
         # any real time settings
-        self._controller_manager.bind(self.current)
+        self._output_volume = self._read_output_volume()
+        self._controller_manager.bind(self.current, self._output_volume)
 
     def _sink_for(self, param: Parameter) -> ParamSink | None:
         """Where a changed value is sent. None means send nothing: the screen
@@ -1389,7 +1390,7 @@ class Modhandler(Handler):
         return self.ws_bridge.send_parameter(param.instance_id, param.symbol, param.value)
 
     def _rebind_pedalboard(self) -> None:
-        self._controller_manager.bind(self._current)
+        self._controller_manager.bind(self._current, self._output_volume)
         self.lcd.draw_main_panel()
         if self._current is not None:
             self.lcd.draw_analog_assignments(self.current.analog_controllers)
@@ -1554,7 +1555,7 @@ class Modhandler(Handler):
         logging.debug("toggle_plugin_bypass")
         param = plugin.parameters.get(BYPASS_SYMBOL)
         if param is not None:
-            plugin.toggle_bypass(self._sink_for(param))
+            plugin.toggle_bypass(self._ui_sink_for(param))
 
     def update_lcd_fs(self, footswitch=None):
         self.lcd.update_footswitch(footswitch)
@@ -1615,7 +1616,7 @@ class Modhandler(Handler):
                     ]
                 )
                 if output:
-                    self.software_version = output.decode()
+                    self.software_version = output.decode().strip()
                     logging.info("pi-Stomp Software Version: %s" % self.software_version)
             except subprocess.CalledProcessError:
                 logging.error("Cannot obtain git software version info")
@@ -1652,11 +1653,17 @@ class Modhandler(Handler):
             self.bypass_right = self.audiocard.get_bypass_right()
             self.lcd.update_bypass(self.bypass_left, self.bypass_right)
 
+    def hold_lcd_for_welcome(self) -> None:
+        """If the welcome screen is due, keep the boot splash up until it draws."""
+        if not self.settings.get_setting(Token.WELCOME_SEEN):
+            self.lcd.pstack.freeze()
+
     def maybe_show_welcome(self):
         if self.settings.get_setting(Token.WELCOME_SEEN):
             return
         from ui.welcome import WelcomePanel
 
+        self.lcd.pstack.thaw()
         self.lcd.pstack.push_panel(WelcomePanel(self))
 
     def get_software_version(self) -> str:
@@ -1698,9 +1705,17 @@ class Modhandler(Handler):
     def usb_drives(self) -> list[usb.UsbDrive]:
         return usb.discover(self.backup_file)
 
+    def displayed_usb_drives(self) -> list[usb.UsbDrive]:
+        """For screens that ask on every tick. Before touching a drive, ask usb_drives()."""
+        now = time.monotonic()
+        if now - self._usb_checked_at >= USB_POLL_S:
+            self._usb_checked_at = now
+            self._displayed_usb_drives = self.usb_drives()
+        return self._displayed_usb_drives
+
     @property
     def usb_restore_available(self) -> bool:
-        return any(d.archive for d in self.usb_drives())
+        return any(d.archive for d in self.displayed_usb_drives())
 
     @staticmethod
     def _human_size(num_bytes: int) -> str:
@@ -1719,7 +1734,7 @@ class Modhandler(Handler):
             return drive.name
         return f"{drive.name} · {self._human_size(usage.free)} free of {self._human_size(usage.total)}"
 
-    def _archive_detail(self, drive: usb.UsbDrive) -> str:
+    def _archive_detail(self, drive: usb.UsbDrive, separator: str = " · ") -> str:
         """Drive name plus the archive's size and age — restore overwrites data/,
         so which vintage is about to land matters more than free space."""
         if drive.archive is None:
@@ -1729,7 +1744,7 @@ class Modhandler(Handler):
         except OSError:
             return drive.name
         when = datetime.datetime.fromtimestamp(st.st_mtime).strftime("%d %b %H:%M")
-        return f"{drive.name} · {self._human_size(st.st_size)} from {when}"
+        return f"{drive.name}{separator}{self._human_size(st.st_size)} from {when}"
 
     def _drive_label(self, drive: usb.UsbDrive) -> str:
         try:
@@ -1764,7 +1779,20 @@ class Modhandler(Handler):
 
     def user_backup_data(self, arg):
         choices = [(d, None if d.writable else "read-only") for d in self.usb_drives()]
-        self._choose_usb_drive(choices, "No writable USB drive", self._do_backup_data)
+        self._choose_usb_drive(choices, "No writable USB drive", self._confirm_backup)
+
+    def _confirm_backup(self, drive: usb.UsbDrive) -> None:
+        if drive.archive is None:
+            self._do_backup_data(drive)
+            return
+        self.lcd.pstack.push_panel(
+            MessageDialog(
+                self.lcd.pstack,
+                self._archive_detail(drive, separator="\n"),
+                title="Replace this backup?",
+                choices=(("Cancel", None), ("Replace", lambda: self._do_backup_data(drive))),
+            )
+        )
 
     def _do_backup_data(self, drive: usb.UsbDrive):
         from modalapi.archive import ArchiveJob
@@ -1803,7 +1831,13 @@ class Modhandler(Handler):
         assert drive.archive is not None
         logging.info("Restoring data backup...")
         cmd = os.path.join(self.homedir, "util", "data-restore.sh")
-        job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir)
+        version = config.hardware_version(self.hardware.default_cfg)
+        try:
+            job = ArchiveJob.restore(cmd, self.username, drive.archive, self.data_dir, version)
+        except (zipfile.BadZipFile, OSError) as e:
+            logging.error(f"Cannot read {drive.archive}: {e}")
+            self.lcd.draw_message_dialog(f"Cannot read the backup on {drive.name}", title="Restore failed")
+            return
         self._restoring = True
         self.lcd.pstack.push_panel(
             ArchiveProgressPanel(
@@ -1846,10 +1880,10 @@ class Modhandler(Handler):
 
         self.save_edits()
 
-    def save_edits(self, _arg: None = None) -> None:
-        self.edit_actions.save(self.current.pedalboard.title)
+    def save_edits(self, then: Action | None = None) -> None:
+        self.edit_actions.save(self.current.pedalboard.title, then)
 
-    def revert_edits(self, _arg: None = None) -> None:
+    def revert_edits(self) -> None:
         # The reload returns to the snapshot saved as current; the player may be on another.
         self._revert_snapshot_name = self.current.presets.get(self.current.preset_index)
         self.pedalboard_change(self.current.pedalboard)
@@ -2051,8 +2085,7 @@ class Modhandler(Handler):
 
         if not _REAMP_WAV.exists():
             self.lcd.draw_message_dialog(
-                f"Reamp WAV not found:\n{_REAMP_WAV}\n\n"
-                "Download T3K-sweep-v3.wav from the NAM trainer and place it there.",
+                f"{_REAMP_WAV.name} is missing.\nDownload it from the NAM trainer into\n{'/'.join(_REAMP_WAV.parent.parts[-3:])}",
                 title="NAM Capture Unavailable",
             )
             return

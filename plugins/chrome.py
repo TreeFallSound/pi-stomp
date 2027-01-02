@@ -27,8 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from uilib.box import Box
-from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
+from uilib.footer import footer_box
 from uilib.text import Button
 from uilib.widget import Widget
 
@@ -52,11 +51,10 @@ def build_bottom_row(
     Returns the three buttons in Nav order. Callers are responsible for
     ``add_sel_widget``.
     """
-    btn_w = (width - 4 * BTN_GAP) // 3
 
-    def _btn(text: str, x: int, action: Callable[..., None]) -> Button:
+    def _btn(text: str, column: int, action: Callable[..., None]) -> Button:
         return Button(
-            box=Box.xywh(x, bottom_y, btn_w, BTN_H),
+            box=footer_box(width, bottom_y, column, 3),
             text=text,
             font=font,
             v_margin=v_margin,
@@ -66,7 +64,7 @@ def build_bottom_row(
         )
 
     return (
-        _btn("Back", BTN_GAP, on_back),
-        _btn("Bypass", BTN_GAP * 2 + btn_w, on_bypass),
-        _btn("Reset", BTN_GAP * 3 + btn_w * 2, on_reset),
+        _btn("Back", 0, on_back),
+        _btn("Bypass", 1, on_bypass),
+        _btn("Reset", 2, on_reset),
     )

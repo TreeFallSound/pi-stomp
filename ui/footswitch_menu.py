@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pistomp.config.model import MINUS, LongpressAction, PedalboardConfig
-from plugins.chrome import BTN_GAP, BTN_H
+from uilib.footer import FOOTER_GAP as BTN_GAP, FOOTER_H as BTN_H
 from uilib import Box, Config, Dialog, TextWidget, WidgetAlign, get_text_size
 from uilib.paint import PaintContext
 from uilib.pygame_init import font as _make_font

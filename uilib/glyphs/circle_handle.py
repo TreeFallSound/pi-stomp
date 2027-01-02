@@ -28,6 +28,7 @@ module.
 from __future__ import annotations
 
 from common.color import SELECT_COLOR
+from uilib.coverage import SOFT_EDGE
 from uilib.glyphs.circle import CircleGlyph, RingGlyph
 from uilib.glyphs.tint import tint_mask
 
@@ -36,6 +37,14 @@ HALO_R = 6
 HALO_COLOR = SELECT_COLOR
 
 _ERASER_COLOR = (0, 0, 0)
+
+# The yellow line and the black gap inside it, in px, around anything selected on a track.
+SELECT_LINE = 1.25
+SELECT_GAP = 2.0
+
+# From the handle's radius out to the edge of its disc and the middle of its halo, in px.
+_FILL = -0.15
+_HALO = _FILL + SELECT_GAP + SELECT_LINE / 2
 
 
 def paint_circle_handle(
@@ -46,21 +55,18 @@ def paint_circle_handle(
     selected: bool,
     *,
     radius: int = HANDLE_R,
-    halo_radius: int = HALO_R,
-    halo_half: float = 0.75,
 ) -> None:
     """Paint the handle (black eraser, coloured fill, optional halo).
 
-    ``radius`` is the filled disc radius; the eraser is ``radius + 2`` so the
-    1.5px annulus between them reads as a permanent black outline against the
-    underlying track/curve. The yellow selection halo sits at ``halo_radius``
-    with stroke half-width ``halo_half`` (1.5px visual at the default 0.75),
-    just outside the eraser.
+    The black annulus between the disc and the eraser reads as a permanent
+    outline against the underlying track/curve. The yellow selection halo sits
+    just outside it.
     """
-    eraser = CircleGlyph(radius + 2)
-    ctx.paste(tint_mask(eraser.render(), _ERASER_COLOR), (cx - eraser.radius, cy - eraser.radius))
-    fill = CircleGlyph(radius)
-    ctx.paste(tint_mask(fill.render(), color), (cx - fill.radius, cy - fill.radius))
+    layers = [
+        (CircleGlyph(radius + _HALO, SOFT_EDGE), _ERASER_COLOR),
+        (CircleGlyph(radius + _FILL, SOFT_EDGE), color),
+    ]
     if selected:
-        halo = RingGlyph(halo_radius, ring_half=halo_half)
-        ctx.paste(tint_mask(halo.render(), HALO_COLOR), (cx - halo.half_size, cy - halo.half_size))
+        layers.append((RingGlyph(radius + _HALO, SELECT_LINE / 2, SOFT_EDGE), HALO_COLOR))
+    for glyph, tint in layers:
+        ctx.paste(tint_mask(glyph.render(), tint), (cx - glyph.half_size, cy - glyph.half_size))

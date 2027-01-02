@@ -15,9 +15,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import functools
-import textwrap
 from typing_extensions import override
 
 import pygame
@@ -25,13 +25,18 @@ import pygame
 from uilib.box import Box
 from uilib.radius import Radius
 from uilib.config import Config
+from uilib.footer import FooterButton, FooterSlot, build_footer, footer_height
 from uilib.glyphs import render_rounded_fill, render_rounded_mask, render_rounded_outline
 from uilib.panel import PanelDecorator, RoundedPanel
 from uilib.text import TextWidget
-from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace
+from uilib.misc import WidgetAlign, TextHAlign, get_line_height, get_text_size, trace, truncate_middle, wrap_text
 
 
 _TITLE_RULE_HEIGHT = 2
+
+Choices = Sequence[tuple[str, Callable[[], None] | None]]
+
+BODY_PAD = 20  # above and below a dialog's text, together
 
 
 @dataclass(frozen=True)
@@ -46,6 +51,18 @@ class DialogScheme:
     title_bkgnd: tuple[int, int, int]
     outline_color: tuple[int, int, int]
     accent: tuple[int, int, int]
+
+
+class _Title(TextWidget):
+    """Erases itself without squaring off the title bar's rounded corners."""
+
+    def __init__(self, radius: int, **kwargs):
+        self._radius = radius
+        super().__init__(**kwargs)
+
+    @override
+    def _draw_erase(self, ctx):
+        ctx.paste(render_rounded_fill(ctx.width, ctx.height, Radius.top(self._radius), self.bkgnd_color), (0, 0))
 
 
 class DialogDecorator(PanelDecorator):
@@ -63,7 +80,8 @@ class DialogDecorator(PanelDecorator):
             kwargs["bkgnd_color"] = self._get_arg(kwargs, "bkgnd_color", Config().get_color("default_title_bkgnd"))
             title_color = self._get_arg(kwargs, "title_color", Config().get_color("default_title_fgnd"))
         super(DialogDecorator, self).__init__(panel, **kwargs)
-        self.title = TextWidget(
+        self.title = _Title(
+            radius=max(0, (self.outline_radius or 0) - self.outline),
             box=None, text_halign=TextHAlign.CENTRE, text=title, font=title_font,
             parent=self, fgnd_color=title_color, badge_gap=6,
         )
@@ -144,124 +162,64 @@ class Dialog(RoundedPanel):
             self.box.y1 += offset
 
     @override
-    def _build_shape_mask(self) -> pygame.Surface:
+    def _shape_mask(self) -> pygame.Surface:
         # Bottom corners only — the titlebar owns the top, so the panel's top
         # edge must stay square to meet it seamlessly.
-        return render_rounded_mask(int(self.box.width), int(self.box.height), Radius.bottom(self.radius))
+        return render_rounded_mask(int(self.box.width), int(self.box.height), Radius.bottom(self.radius), self._edge_color())
 
     def tick(self) -> None:
         pass
 
 
 class MessageDialog(Dialog):
-    def __init__(self, panelstack, message, title="Error", width=200, height=90, on_dismiss=None, dismissable=True):
-        super(MessageDialog, self).__init__(
-            width=width,
-            height=height,
-            title=title,
-            auto_destroy=True,
-            dismissable=dismissable,
-        )
-        font = Config().get_font("default_title")
-        char_w = font.get_rect("a").width if font else 0
-        chars_per_line = width // max(1, int(char_w))
-        chunks = textwrap.wrap(message, width=chars_per_line)
-        wrapped = "\n".join(chunks)
+    """A message over a row of choices. The first has focus, so make it the safe one;
+    ``None`` just dismisses. With no choices the player cannot dismiss it."""
 
-        line_h = get_text_size("", font)[1]
-        num_lines = wrapped.count("\n") + 1
-        text_h = line_h * num_lines
-        text_box_h = max(0, min(text_h, height - 34))
-        # No Ok button — center the message in the body instead of leaving a
-        # top-heavy block above the empty button slot.
-        y_offset = (height - text_box_h) // 2 if not dismissable else 0
-        t = TextWidget(
-            box=Box.xywh(5, y_offset, width - 10, text_box_h),
-            text=wrapped,
-            parent=self,
-            outline=0,
-            sel_width=0,
-            align=WidgetAlign.NONE,
-        )
-        self.add_widget(t)
+    _MAX_TEXT_WIDTH = 232
+    _MIN_TEXT_WIDTH = 100  # keeps a lone button easy to see
+    _MAX_LINES = 8  # the most that fits the screen
+    _SIDE_MARGIN = 20
+    _ONE_LINE_PAD = 10  # a lone line looks cramped at BODY_PAD alone
 
-        def _dismiss(x, y):
-            panelstack.pop_panel(self)
-            if on_dismiss:
-                on_dismiss()
-
-        if dismissable:
-            b = TextWidget(
-                box=Box.xywh(int((width / 2) - 20), height - 30, 0, 0),
-                text="Ok",
+    def __init__(self, panelstack, message: str, title: str, choices: Choices = (("Ok", None),)):
+        font = Config().get_font("default")
+        lines = wrap_text(message, font, self._MAX_TEXT_WIDTH) or [""]
+        if len(lines) > self._MAX_LINES:
+            lines = [*lines[: self._MAX_LINES - 1], lines[self._MAX_LINES - 1] + "…"]
+        title_font = Config().get_font("default_title")
+        title = truncate_middle(title, title_font, self._MAX_TEXT_WIDTH)
+        title_w = get_text_size(title, title_font)[0]
+        line_ws = [get_text_size(line, font)[0] for line in lines]
+        min_text_w = self._MIN_TEXT_WIDTH if len(choices) < 2 else self._MAX_TEXT_WIDTH
+        width = max(min_text_w, title_w, *line_ws) + 2 * self._SIDE_MARGIN
+        text_h = get_text_size("", font)[1] * len(lines)
+        body_h = text_h + BODY_PAD + (self._ONE_LINE_PAD if len(lines) == 1 else 0)
+        height = body_h + (footer_height(rule=False) if choices else 0)
+        super().__init__(width=width, height=height, title=title, auto_destroy=True)
+        self.add_widget(
+            TextWidget(
+                box=Box.xywh(0, (body_h - text_h) // 2, width, text_h),
+                text="\n".join(lines),
+                font=font,
+                text_halign=TextHAlign.CENTRE,
                 parent=self,
-                outline=1,
-                sel_width=3,
-                outline_radius=5,
-                action=_dismiss,
+                outline=0,
+                sel_width=0,
                 align=WidgetAlign.NONE,
-                name="ok_btn",
             )
-            self.add_sel_widget(b)
-            self.sel_widget(b)
-
-
-class ConfirmDialog(Dialog):
-    """Two-button confirmation dialog: Cancel (left, default focus) and a confirm action (right)."""
-
-    def __init__(
-        self,
-        panelstack,
-        message,
-        title="Confirm",
-        on_confirm=None,
-        width=220,
-        height=88,
-        confirm_text="Confirm",
-        cancel_text="Cancel",
-    ):
-        super(ConfirmDialog, self).__init__(width=width, height=height, title=title, auto_destroy=True)
-
-        t = TextWidget(
-            box=Box.xywh(5, 2, width - 10, height - 42),
-            text=message,
-            parent=self,
-            outline=0,
-            sel_width=0,
-            align=WidgetAlign.NONE,
         )
-        self.add_widget(t)
+        if not choices:
+            return
 
-        btn_w = (width - 15) // 2
-
-        cancel = TextWidget(
-            box=Box.xywh(5, height - 32, btn_w, 0),
-            text=cancel_text,
-            parent=self,
-            outline=1,
-            sel_width=3,
-            outline_radius=5,
-            action=lambda x, y: panelstack.pop_panel(self),
-            align=WidgetAlign.NONE,
-            name="cancel_btn",
-        )
-        self.add_sel_widget(cancel)
-
-        def _confirm(x, y):
+        def choose(action: Callable[[], None] | None) -> None:
             panelstack.pop_panel(self)
-            if on_confirm:
-                on_confirm()
+            if action is not None:
+                action()
 
-        confirm_btn = TextWidget(
-            box=Box.xywh(10 + btn_w, height - 32, btn_w, 0),
-            text=confirm_text,
-            parent=self,
-            outline=1,
-            sel_width=3,
-            outline_radius=5,
-            action=_confirm,
-            align=WidgetAlign.NONE,
-            name="confirm_btn",
-        )
-        self.add_sel_widget(confirm_btn)
-        self.sel_widget(cancel)  # default focus on Cancel
+        slots: list[FooterSlot] = [FooterButton(label, functools.partial(choose, action)) for label, action in choices]
+        if len(slots) == 1:
+            slots = [None, *slots, None]
+        buttons = build_footer(parent=self, width=width, bottom=height, slots=slots)
+        for b in buttons:
+            self.add_sel_widget(b)
+        self.sel_widget(buttons[0])
