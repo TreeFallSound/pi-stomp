@@ -188,7 +188,6 @@ class ExternalMidiManager:
             return False
 
     def initial_value(self, port_name: str, channel: int, cc: int) -> int | None:
-        """The value that the pedalboard's messages give this CC, if any."""
         value = None
         for name, messages in self.messages.items() if self.enabled else ():
             if name.lower() == port_name.lower():
