@@ -29,6 +29,7 @@ The maths assumes a panel gamma of 2.0. The panels differ, so each board loads i
 - Icons are the exception: their coverage is used as alpha unchanged. Colour one with `tint_icon`.
 - Dials and value handles fade over `SOFT_EDGE` px, because thin bright lines look stepped with a 1 px edge. Draw a handle with `paint_circle_handle`.
 - Fades, dimming and colour ramps are not coverage. Leave them as raw values.
+- The LCD has few dark levels (RGB565), so a dark gradient shows bands. Draw one with `render_fade` (`uilib/glyphs/fade.py`), which dithers it once, where it is cached. Don't dither in the LCD push: that would speckle every flat colour between two levels. Anything that dims a dithered surface can bring the bands back.
 
 ## Virtual painting
 

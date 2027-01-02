@@ -25,23 +25,26 @@ caching a full-size SRCALPHA mask.
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 
+import numpy as np
 import pygame
 
 from common.color import ColorRGB, RectBorder
+from uilib.coverage import ink_alpha
 from uilib.glyphs.rounded_rect import RoundedRectGlyph, _to_rgb
 from uilib.paint import ColorLike
 from uilib.radius import Radius
 
 
-def _tile_size(rc: int, border_width: int) -> int:
+def _tile_size(rc: int, border_width: float) -> int:
     """Corner tile extent: the corner radius plus the border width plus 1px AA halo."""
-    return max(rc, border_width) + 1
+    return max(rc, math.ceil(border_width)) + 1
 
 
 @lru_cache(maxsize=256)
-def _corner_outline_tile(rc: int, border_width: int, color: ColorRGB, corner: str) -> pygame.Surface:
+def _corner_outline_tile(rc: int, border_width: float, color: ColorRGB, corner: str) -> pygame.Surface:
     """One AA corner of a border ring, for blitting at the matching panel corner.
 
     Renders a ``2(r+w+1)``-square uniform-radius rounded rect and slices the
@@ -69,19 +72,24 @@ def render_rounded_outline(
     height: int,
     radius: Radius | int | None,
     color: ColorLike,
-    border_width: int,
+    border_width: float,
 ) -> pygame.Surface:
-    """Border-only rounded-rect outline on a transparent SRCALPHA surface.
+    """Border-only rounded-rect outline on a transparent SRCALPHA surface. Cached: don't draw on it.
 
     Interior transparent (children show through); border drawn over them.
-    Straight edges are axis-aligned (no AA); corners blit cached AA tiles.
+    Straight edges are whole rows, plus a fainter inner one for a fraction; corners blit cached AA tiles.
     """
+    rgb = _to_rgb(color)
+    assert rgb is not None, "render_rounded_outline requires a non-None color"
+    return _outline(width, height, Radius._coerce(radius), rgb, border_width)
+
+
+# Room for a dialog and its focused button: a partial repaint draws both again.
+@lru_cache(maxsize=4)
+def _outline(width: int, height: int, r: Radius, rgb: ColorRGB, border_width: float) -> pygame.Surface:
     surf = pygame.Surface((width, height), pygame.SRCALPHA)
     if border_width <= 0:
         return surf
-    r = Radius._coerce(radius)
-    rgb = _to_rgb(color)
-    assert rgb is not None, "render_rounded_outline requires a non-None color"
     tl_tile = _corner_outline_tile(r.top_left, border_width, rgb, "tl")
     tr_tile = _corner_outline_tile(r.top_right, border_width, rgb, "tr")
     bl_tile = _corner_outline_tile(r.bottom_left, border_width, rgb, "bl")
@@ -90,12 +98,15 @@ def render_rounded_outline(
     surf.blit(tr_tile, (width - tr_tile.get_width(), 0))
     surf.blit(bl_tile, (0, height - bl_tile.get_height()))
     surf.blit(br_tile, (width - br_tile.get_width(), height - br_tile.get_height()))
-    # Straight spans between corner regions.
-    bw = border_width
-    surf.fill(rgb, (r.top_left, 0, width - r.top_left - r.top_right, bw))
-    surf.fill(rgb, (r.bottom_left, height - bw, width - r.bottom_left - r.bottom_right, bw))
-    surf.fill(rgb, (0, r.top_left, bw, height - r.top_left - r.bottom_left))
-    surf.fill(rgb, (width - bw, r.top_right, bw, height - r.top_right - r.bottom_right))
+    # Straight spans between corner regions, the faint inner row first.
+    part = border_width % 1
+    faint = round(float(ink_alpha(np.array(part), np.array(rgb))) * 255)
+    for bw, alpha in ((math.ceil(border_width), faint), (int(border_width), 255)):
+        color = (*rgb, alpha)
+        surf.fill(color, (r.top_left, 0, width - r.top_left - r.top_right, bw))
+        surf.fill(color, (r.bottom_left, height - bw, width - r.bottom_left - r.bottom_right, bw))
+        surf.fill(color, (0, r.top_left, bw, height - r.top_left - r.bottom_left))
+        surf.fill(color, (width - bw, r.top_right, bw, height - r.top_right - r.bottom_right))
     return surf
 
 

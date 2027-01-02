@@ -23,12 +23,8 @@ from dataclasses import dataclass
 from typing import List
 
 import common.util as util
-from common.parameter import Parameter, Symbol, Type
+from common.parameter import CONTINUOUS_STEPS, Parameter, Symbol, Type
 
-
-# Steps for a continuous parameter. Matches the 0-127 MIDI CC range, so a full
-# sweep of a CC-bound encoder emits every distinct MIDI value.
-CONTINUOUS_STEPS = 128
 
 # A full-speed spin should cross a parameter's whole grid in roughly this many
 # detents, regardless of the grid's resolution. The encoder's raw multiplier
@@ -58,7 +54,7 @@ class EditContext:
     def display(self, value: float) -> str:
         if self.format_value is not None:
             return self.format_value(value)
-        return self.parameter.format(value)
+        return self.parameter.format(value, self.extents)
 
     @property
     def cache_key(self) -> tuple[str | None, Symbol]:

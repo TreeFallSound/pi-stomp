@@ -17,15 +17,14 @@
 
 from __future__ import annotations
 
-from uilib.box import Box
-from uilib.config import Config
-from uilib.coverage import ink_alpha
-from uilib.dialog import Dialog
-from uilib.glyphs.badge import BadgeGlyph
-from uilib.image import ImageWidget
-from uilib.misc import InputEvent, WidgetAlign, get_text_size, shade_color
-from uilib.text import TextWidget
-from uilib.widget import Widget
+from collections.abc import Callable
+from functools import lru_cache
+import time
+
+import pygame
+import pygame._freetype
+from typing_extensions import override
+
 from common.contexts import (
     BindingDecl,
     ContextKind,
@@ -36,111 +35,213 @@ from common.contexts import (
     ParamEffect,
 )
 import common.util as util
-from common.parameter import Parameter, Symbol
+from common.color import SELECT_COLOR, ColorRGB
+from common.parameter import Parameter, Symbol, Type
 from common.parameter_editing import EditContext, ParameterSteps, effective_multiplier
 from pistomp.input.dispatch import resolve_local, fire
 from pistomp.input.event import ControllerEvent, EncoderEvent
+from uilib.box import Box
+from uilib.config import Config
+from uilib.coverage import lightness
+from uilib.glyphs.badge import BadgeGlyph
+from uilib.glyphs.fade import fade_color, render_fade
+from uilib.glyphs.outline import render_rounded_outline
+from uilib.glyphs.rounded_rect import render_rounded_mask
+from uilib.misc import InputEvent, WidgetAlign, get_line_height, get_text_size, truncate_middle
+from uilib.paint import PaintContext
+from uilib.panel import RoundedPanel
+from uilib.radius import Radius
+from uilib.ruler import LABEL_COLOR, Ruler
+from uilib.text import Button, TextWidget
+from uilib.text_raster import text_extent
+from uilib.bar_graph import GRAPH_H, GRAPH_W, LIT, BarGraph
+from uilib.widget import Widget
 
-from collections.abc import Callable
-from functools import lru_cache
+_BORDER = 1.5
+_RADIUS = 10
+_WIDTH = 288
+_TEXT_PAD = 12
+_TEXT_W = _WIDTH - 2 * _TEXT_PAD
+_INK_INSET = 1  # from the text's box to the ink of its outer letters, on both sides
+_PAD = (_WIDTH - GRAPH_W) // 2  # sides of the graph, to match the text's gap from the top border
+_HEADER_Y = 13
+_GRAPH_Y = 40
+_SUBTITLE_Y = 34  # over the graph, where its bars are still short
+_SUBTITLE_W = 176
+_RULER_Y = _GRAPH_Y + GRAPH_H + 5
+_FRAME_H = 149
+_CLOSE_FRAME_H = _FRAME_H + 2  # with Close, the ruler needs more room above it
+_CLOSE_W = 68
+_CLOSE_H = 26
+_CLOSE_RADIUS = 4
+_CLOSE_X = (_WIDTH - _CLOSE_W) // 2
+_CLOSE_Y = _CLOSE_FRAME_H - _CLOSE_H // 2 - 1  # centred on the bottom border
+_TITLE_LIFT = 7  # the name row stands in for a title bar, which Dialog centres its body without
 
-import numpy as np
-import pygame
-import time
-
-
-# A wide-ratio log port's true curve is sub-pixel across the bottom decades,
-# and a fill you can't see reads as "knob at minimum" — squeeze the log
-# envelope to [MIN_BAR_PX, full]. Linear ramps already start visible; they
-# render exactly as they always have.
-MIN_BAR_PX = 3
-
-_MAX_LABEL_X = 220
-_LABEL_RIGHT_MARGIN = 6
-
-
-# Bar geometry/colors are fixed constants so the rendered bar surface depends
-# only on the taper shape and color. A log port's height curve depends only on
-# max/min (bar height = the value at sweep position p as a linear fraction of
-# the range, (r**p - 1)/(r - 1)); log_ratio None is the linear ramp.
-@lru_cache(maxsize=None)
-def _render_bar_surface(
-    log_ratio: float | None,
-    num_points: int,
-    bar_width: int,
-    graph_x_offset: int,
-    graph_y0: int,
-    graph_width: int,
-    graph_height: int,
-    color: tuple[int, int, int],
-) -> pygame.Surface:
-    x = np.linspace(1, num_points, num_points)
-    p = x / len(x)
-    if log_ratio is None:
-        graph_points = num_points * p
-    else:
-        shape = (log_ratio**p - 1.0) / (log_ratio - 1.0)
-        graph_points = MIN_BAR_PX + (num_points - MIN_BAR_PX) * shape
-
-    def on_black(coverage: float) -> tuple[int, int, int]:
-        return shade_color(color, float(ink_alpha(np.array(coverage), np.array(color))))
-
-    surf = pygame.Surface((graph_width, graph_height), pygame.SRCALPHA)
-    for idx in range(num_points):
-        height = round(float(graph_points[idx]), 3)
-        g = int(height)
-        if g <= 0:
-            continue
-        x0 = graph_x_offset + idx * bar_width
-        top = graph_y0 - g
-        pygame.draw.rect(surf, color, pygame.Rect(x0, top, bar_width, g), 1)
-        coverage = height - g
-        if coverage > 0.0:
-            # The top edge straddles two rows. Opaque, so that recolouring a bar needs no erase.
-            surf.fill(on_black(coverage), (x0, top - 1, bar_width, 1))
-            surf.fill(on_black(1.0 - coverage), (x0 + 1, top, bar_width - 2, 1))
-    return surf
+_WHITE: ColorRGB = (255, 255, 255)
+_TINT_LIGHTNESS = 0.1519  # of the background's top edge, in every plugin's colour
+_YELLOW_TINT_LIGHTNESS = 0.184  # a yellow as dark as the others looks black
 
 
-class _GraphWidget(ImageWidget):
-    """Bar graph surface. Skips the background erase: the bars are the same
-    geometry in both colors, so a repaint overwrites them exactly, and the
-    transparent gaps must leave the value text (which sits inside this
-    widget's box) untouched."""
+def _tint(accent: ColorRGB) -> tuple[float, float, float]:
+    r, g, b = accent
+    yellow = min(r, g) > 0.7 * max(r, g) and b < 0.5 * min(r, g)
+    # Lightness goes by the cube root of light, and light by the square of a channel.
+    scale = ((_YELLOW_TINT_LIGHTNESS if yellow else _TINT_LIGHTNESS) / lightness(accent)) ** 1.5
+    return r * scale, g * scale, b * scale
 
-    def _draw_erase(self, ctx):
+
+def _paint_tint(ctx: PaintContext, tint: tuple[float, float, float] | None, x: int = 0, y: int = 0) -> None:
+    """Paint what of the dialog's background is behind a widget at ``x``, ``y`` in it."""
+    if tint is not None:
+        ctx.paste(render_fade(_WIDTH, _FRAME_H, tint), (-x, -y))
+
+
+def _see_through(color: ColorRGB, ground: ColorRGB) -> ColorRGB:
+    """What ``color`` becomes over ``ground``, if on black it is white that lets some of it through."""
+    r, g, b = (round(top + (255 - top) * below / 255) for top, below in zip(color, ground))
+    return r, g, b
+
+
+def _left_aligned(text: str, font: pygame._freetype.Font) -> int:
+    return round(_INK_INSET - text_extent(text, font).left)
+
+
+def _right_aligned(text: str, font: pygame._freetype.Font) -> int:
+    # Every digit counts as a 0, or a number would shake as it changes.
+    last = text_extent("0" if text[-1].isdigit() else text[-1], font)
+    return round(_TEXT_W - _INK_INSET - text_extent(text, font).advance + last.advance - last.right)
+
+
+@lru_cache(maxsize=2)
+def _shape(has_close: bool) -> pygame.Surface:
+    """The frame, plus the part of the Close button that hangs below it."""
+    mask = pygame.Surface((_WIDTH, _CLOSE_Y + _CLOSE_H), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 0))
+    frame_h = _CLOSE_FRAME_H if has_close else _FRAME_H
+    mask.blit(render_rounded_mask(_WIDTH, frame_h, Radius.uniform(_RADIUS), _WHITE), (0, 0))
+    if has_close:
+        button = render_rounded_mask(_CLOSE_W, _CLOSE_H, Radius.uniform(_CLOSE_RADIUS), _WHITE)
+        mask.blit(button, (_CLOSE_X, _CLOSE_Y), special_flags=pygame.BLEND_RGBA_MAX)
+    return mask
+
+
+class _Source(TextWidget):
+    @override
+    def _draw_erase(self, ctx: PaintContext) -> None:
         pass
 
 
+class _Close(Button):
+    @override
+    def _draw_selection(self, ctx: PaintContext) -> None:
+        ring = render_rounded_outline(ctx.width, ctx.height, Radius.uniform(_CLOSE_RADIUS), SELECT_COLOR, _BORDER)
+        ctx.paste(ring, (0, 0))
 
 
-class Parameterdialog(Dialog):
-    GRAPH_Y0 = 80
-    GRAPH_X_OFFSET = 10
-    BAR_FILLED = (255, 255, 0)
-    BAR_UNFILLED = (100, 100, 240)
+class _Header(Widget):
+    _VALUE_GAP = 10
+    _BADGE_Y = 3
+    _BADGE_GAP = 5
+    _LINE_PITCH = _SUBTITLE_Y - _HEADER_Y
 
-    @staticmethod
-    def title_for(edit_context: EditContext) -> str:
-        parameter = edit_context.parameter
-        if parameter.instance_id is None:
-            return parameter.name
-        return f"{parameter.instance_id}:{parameter.name}"
+    def __init__(
+        self,
+        *,
+        name: str,
+        value: str,
+        extremes: tuple[str, str],
+        wrap: bool,
+        tint: tuple[float, float, float] | None,
+        parent: Widget,
+    ) -> None:
+        self.name = name
+        self.value = value
+        self._wrap = wrap
+        self._tint = tint
+        self._font = Config().get_font("default")
+        # Room for the widest value so far, so the name keeps its length as the value changes.
+        self._value_room = max(get_text_size(text, self._font)[0] for text in (value, *extremes))
+        height = self._LINE_PITCH + get_line_height(self._font)
+        super().__init__(box=Box.xywh(_TEXT_PAD, _HEADER_Y, _TEXT_W, height), parent=parent)
 
+    def set_value(self, value: str) -> None:
+        if value == self.value:
+            return
+        old_w, new_w = (get_text_size(text, self._font)[0] for text in (self.value, value))
+        self.value = value
+        if new_w > self._value_room:
+            self._value_room = new_w
+            self._repaint()
+            return
+        assert self.box is not None
+        width = max(old_w, new_w) + 2 * _INK_INSET
+        self.refresh(Box.xywh(_TEXT_W - width, 0, width, get_line_height(self._font)).offset(self.box))
+
+    @override
+    def set_badge(self, badge: BadgeGlyph | None) -> None:
+        if badge != self._badge:
+            self._badge = badge
+            self._repaint()
+
+    def _repaint(self) -> None:
+        # The second line overlaps the graph, so only the whole dialog can redraw it.
+        assert self.parent is not None
+        self.parent.refresh()
+
+    def _lines(self) -> list[str]:
+        badge_room = self._badge.width + self._BADGE_GAP if self._badge is not None else 0
+        width = _TEXT_W - self._value_room - self._VALUE_GAP - badge_room
+        words = self.name.split()
+        n = len(words)
+        while self._wrap and n > 1 and get_text_size(" ".join(words[:n]), self._font)[0] > width:
+            n -= 1
+        lines = [truncate_middle(" ".join(words[:n]), self._font, width)]
+        if n < len(words):
+            lines.append(truncate_middle(" ".join(words[n:]), self._font, _SUBTITLE_W - badge_room))
+        return lines
+
+    @override
+    def _draw_erase(self, ctx: PaintContext) -> None:
+        super()._draw_erase(ctx)
+        _paint_tint(ctx, self._tint, _TEXT_PAD, _HEADER_Y)
+
+    def _draw(self, ctx: PaintContext) -> None:
+        for i, line in enumerate(self._lines()):
+            ctx.draw_text((_left_aligned(line, self._font), i * self._LINE_PITCH), line, fill=_WHITE, font=self._font)
+        ctx.draw_text((_right_aligned(self.value, self._font), 0), self.value, fill=LIT, font=self._font)
+
+    def _draw_badge(self, ctx: PaintContext) -> None:
+        if self._badge is not None:
+            lines = self._lines()
+            x = get_text_size(lines[-1], self._font)[0] + self._BADGE_GAP
+            ctx.paste(self._badge.render(), (x, (len(lines) - 1) * self._LINE_PITCH + self._BADGE_Y))
+
+
+class Parameterdialog(RoundedPanel):
     def __init__(
         self,
         stack,
         edit_context: EditContext,
-        width,
-        height,
+        *,
         title: str | None = None,
-        title_font=None,
+        source_name: str | None = None,
+        outline_color: ColorRGB | None = None,
         timeout=None,
         **kwargs,
     ):
-        self._init_attrs(Widget.INH_ATTRS, kwargs)
+        self._has_close = timeout is None
+        self._tint = _tint(outline_color) if outline_color is not None else None
+        super().__init__(
+            radius=_RADIUS,
+            # Room for the button even without one, so every dialog sits at the same height.
+            box=Box.xywh(0, 0, _WIDTH, _CLOSE_Y + _CLOSE_H),
+            align=WidgetAlign.CENTRE,
+            outline=2,
+            outline_color=outline_color or _WHITE,
+            **kwargs,
+        )
         self.stack = stack
-        super().__init__(width, height, title or self.title_for(edit_context), title_font, **kwargs)
         self.edit_context = edit_context
         self.parameter = edit_context.parameter
         self.minimum, self.maximum = edit_context.extents
@@ -152,180 +253,113 @@ class Parameterdialog(Dialog):
         if self.timeout:
             self.reset_timeout()
 
-        self.num_actual = 256
-        self.num_points = 60
-        self.bar_width = 4
-        self.actual_abscissa = np.linspace(0, self.num_actual, self.num_actual)
-        self.actual_points = self._calc_graph_points(self.actual_abscissa, self.minimum, self.maximum)
-        self.bar_thresholds = self.actual_points[(np.arange(self.num_points) * self.num_actual) // self.num_points]
-        self.graph_width = self.GRAPH_X_OFFSET + self.bar_width * self.num_points
-        self.graph_height = self.GRAPH_Y0 + 1
-
-        self.w_value = None
-        self.w_graph: _GraphWidget | None = None
-        self._graph_surface: pygame.Surface | None = None
-        self._bars_filled: pygame.Surface | None = None
-        self._bars_unfilled: pygame.Surface | None = None
-        self.last_param_value = self.parameter.value
-        self._draw_contents()
+        logarithmic = self.parameter.is_logarithmic and 0.0 < self.minimum < self.maximum
+        extremes = (edit_context.display(self.minimum), edit_context.display(self.maximum))
+        self.header = _Header(
+            name=title or self.parameter.name,
+            value=edit_context.display(self.parameter.value),
+            extremes=extremes,
+            wrap=source_name is None,
+            tint=self._tint,
+            parent=self,
+        )
+        self.graph = BarGraph(
+            x=_PAD, y=_GRAPH_Y, log_ratio=self.maximum / self.minimum if logarithmic else None, parent=self
+        )
+        self.source_label: TextWidget | None = None
+        if source_name is not None:
+            font = Config().get_font("small")
+            text = truncate_middle(source_name, font, _SUBTITLE_W)
+            height = get_line_height(font)
+            ground = fade_color(_FRAME_H, self._tint, _SUBTITLE_Y + height // 2) if self._tint is not None else (0, 0, 0)
+            self.source_label = _Source(
+                box=Box.xywh(_TEXT_PAD + _left_aligned(text, font), _SUBTITLE_Y, get_text_size(text, font)[0], height),
+                text=text,
+                font=font,
+                fgnd_color=_see_through(LABEL_COLOR, ground),
+                bkgnd_color=ground,
+                align=WidgetAlign.NONE,
+                parent=self,
+            )
+        Ruler(
+            x=_PAD,
+            y=_RULER_Y,
+            width=GRAPH_W,
+            minimum=self.minimum,
+            maximum=self.maximum,
+            logarithmic=logarithmic,
+            whole=self.parameter.type is Type.INTEGER,
+            end_labels=extremes if edit_context.format_value is not None else None,
+            parent=self,
+        )
+        if self._has_close:
+            font = Config().get_font("small")
+            close = _Close(
+                box=Box.xywh(_CLOSE_X, _CLOSE_Y, _CLOSE_W, _CLOSE_H),
+                text="Close",
+                font=font,
+                v_margin=(_CLOSE_H - get_text_size("Close", font)[1]) // 2,
+                outline=0,
+                outline_radius=_CLOSE_RADIUS,
+                parent=self,
+                action=lambda _e, _d: self.pop(),
+            )
+            close.set_selected(True)
+        self._show_value()
         self._unsub: Callable[[], None] | None = self.parameter.subscribe(self._on_param_changed)
+
+    @override
+    def _shape_mask(self) -> pygame.Surface:
+        return _shape(self._has_close)
+
+    @override
+    def _draw_erase(self, ctx: PaintContext) -> None:
+        super()._draw_erase(ctx)
+        _paint_tint(ctx, self._tint)
+
+    @override
+    def _draw(self, ctx: PaintContext) -> None:
+        # Painted before the children, so the button covers the border it straddles.
+        self._paint_outline(ctx, _CLOSE_FRAME_H if self._has_close else _FRAME_H, _BORDER)
+
+    @override
+    def _draw_outline(self, ctx: PaintContext) -> None:
+        pass
+
+    def _adjust_box(self):
+        super()._adjust_box()
+        if self.parent is not None and self.box is not None:
+            self.box.y0 -= _TITLE_LIFT
+            self.box.y1 -= _TITLE_LIFT
 
     def _on_param_changed(self, param: Parameter) -> None:
         """Every redraw path runs through here: our own detents write
         `parameter.value` and land back on this observer, same as a tweak encoder
         or a MOD-UI echo does."""
         self.steps.set_value(param.value)
-        self._draw_graph()
+        self._show_value()
 
     def _unsubscribe(self) -> None:
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
 
-    def _calc_graph_points(self, x, min, max):
-        # Same curve the step grid and the CC lattice use, so the bar the dial
-        # paints for a value matches where a detent puts it.
-        return np.array([util.from_normalized(p, min, max, self.parameter.is_logarithmic) for p in x / len(x)])
-
-    def _draw_contents(self):
-        if self.timeout is None:
-            # Only draw close button if not using timeout autoclose
-            b = TextWidget(
-                box=Box.xywh(108, 100, 0, 0),
-                text="Close",
-                parent=self,
-                outline=1,
-                sel_width=3,
-                outline_radius=5,
-                align=WidgetAlign.NONE,
-                name="ok_btn",
-            )
-            b.set_selected(True)
-        self._draw_graph()
-
-    def _update_text_widget(self):
-        val_text = self.edit_context.display(self.parameter.value)
-        y0 = 80
-        min_text = self.edit_context.display(self.minimum)
-        max_text = self.edit_context.display(self.maximum)
-
-        # Calculate centered position
-        font = Config().get_font("default")
-        text_width, text_height = get_text_size(val_text, font)
-        x_centered = (self.box.width - text_width) // 2
-
-        if self.w_value is None:
-            self.w_value = TextWidget(
-                box=Box.xywh(x_centered, 23, text_width, text_height),
-                text=val_text,
-                parent=self,
-                align=WidgetAlign.NONE,
-                name="value",
-            )
-            self.w_value.set_foreground("yellow")
-            TextWidget(
-                box=Box.xywh(0, y0, 0, 0), text=min_text, parent=self, outline=0, align=WidgetAlign.NONE, name="value"
-            )
-            max_w, _ = get_text_size(max_text, font)
-            auto_w = int(1.2 * max_w)
-            hoff = (auto_w - max_w) // 2
-            if _MAX_LABEL_X + hoff + max_w > self.box.width - _LABEL_RIGHT_MARGIN:
-                max_box = Box.xywh(max(0, self.box.width - _LABEL_RIGHT_MARGIN - max_w), y0, max_w, 0)
-            else:
-                max_box = Box.xywh(_MAX_LABEL_X, y0, 0, 0)
-            TextWidget(
-                box=max_box, text=max_text, parent=self, outline=0, align=WidgetAlign.NONE, name="value"
-            )
-        elif val_text != self.w_value.text:
-            # set_text() would refresh at the *old* box, painting the new string
-            # in the old (uncentered) position and pushing it before we move the
-            # box — a visible stale label and a wasted SPI push. Update in place
-            # and recompose the union of both boxes once, as Subtitle does.
-            assert self.w_value.box is not None  # visible ⇒ box set
-            old = self.w_value.box.copy()
-            new = Box.xywh(x_centered, 23, text_width, text_height)
-            self.w_value.text = val_text
-            self.w_value.text_size_valid = False
-            self.w_value.set_box(new, realign=True, refresh=False)
-            self.redraw_region(old.union(new))
-
-    def _filled_count(self, value: float) -> int:
-        """Number of leading bars filled at `value`."""
-        return int(np.searchsorted(self.bar_thresholds, value, side="right"))
-
-    def _blit_bars(self, lo: int, hi: int, filled: bool) -> Box:
-        """Repaint bars [lo, hi) from the matching pre-rendered surface.
-
-        Returns the dirty rect in the graph widget's parent coords.
-        """
-        assert self._graph_surface is not None and self.w_graph is not None
-        assert self._bars_filled is not None and self._bars_unfilled is not None
-        rect = pygame.Rect(self.GRAPH_X_OFFSET + lo * self.bar_width, 0, (hi - lo) * self.bar_width, self.graph_height)
-        src = self._bars_filled if filled else self._bars_unfilled
-        self._graph_surface.fill((0, 0, 0, 0), rect)
-        self._graph_surface.blit(src, rect.topleft, area=rect)
-        return Box.xywh(*rect).offset(self.w_graph.box)
-
-    def _draw_graph(self):
-        self._update_text_widget()
-
-        # Bars are pre-rendered once per dialog in both colors.
-        # Only the strip between the old and new value needs repainting.
+    def _show_value(self) -> None:
         value = self.parameter.value
-
-        if self.w_graph is None:
-            self._graph_surface = pygame.Surface((self.graph_width, self.graph_height), pygame.SRCALPHA)
-            log_ratio = (
-                self.maximum / self.minimum
-                if self.parameter.is_logarithmic and self.minimum > 0.0 and self.maximum > 0.0
-                else None
-            )
-            args = (
-                log_ratio,
-                self.num_points,
-                self.bar_width,
-                self.GRAPH_X_OFFSET,
-                self.GRAPH_Y0,
-                self.graph_width,
-                self.graph_height,
-            )
-            self._bars_filled = _render_bar_surface(*args, self.BAR_FILLED)
-            self._bars_unfilled = _render_bar_surface(*args, self.BAR_UNFILLED)
-            self.w_graph = _GraphWidget(
-                image=self._graph_surface,
-                box=Box.xywh(0, 0, self.graph_width, self.graph_height),
-                parent=self,
-                outline=0,
-                sel_width=0,
-            )
-            k = self._filled_count(value)
-            self._blit_bars(0, k, filled=True)
-            self._blit_bars(k, self.num_points, filled=False)
-            self.w_graph.refresh()
-        else:
-            k0 = self._filled_count(self.last_param_value)
-            k = self._filled_count(value)
-            if k != k0:
-                lo, hi = (k0, k) if k > k0 else (k, k0)
-                dirty = self._blit_bars(lo, hi, filled=k > k0)
-                self.w_graph.refresh(dirty)
-
-        self.last_param_value = value
-
-    def _draw_badge(self, ctx) -> None:
-        """Override of `Widget._draw_badge`: top-left corner of the dialog
-        body, under the title strip (which is the decorator's, not ours) —
-        the base's left-edge-centred default would land inside the bar
-        graph."""
-        if self._badge is None:
-            return
-        ctx.paste(self._badge.render(), (4, 4))
+        self.header.set_value(self.edit_context.display(value))
+        # A log position is undefined at or below zero, where a port can sit until it first syncs.
+        clamped = min(self.maximum, max(self.minimum, value))
+        self.graph.set_position(
+            util.to_normalized(clamped, self.minimum, self.maximum, self.parameter.is_logarithmic)
+            if self.maximum > self.minimum
+            else 0.0
+        )
 
     def set_tweak_badge(self, tweak_id: int | None, badge: BadgeGlyph | None) -> None:
         """Record the badged tweak encoder id and paint its glyph. `tweak_id`
         is the 1/2/3 the binding table keys on; the glyph is purely visual."""
         self._tweak_id = tweak_id
-        self.set_badge(badge)
+        self.header.set_badge(badge)
 
     def reset_timeout(self):
         if self.timeout is not None:

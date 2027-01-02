@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from enum import Enum
 from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING, cast
@@ -32,6 +33,10 @@ TTL_LOGARITHMIC = "logarithmic"
 TTL_SAMPLERATE = "sampleRate"
 TTL_TAPTEMPO = "tapTempo"
 TTL_TOGGLED = "toggled"
+
+# Steps for a continuous parameter. Matches the 0-127 MIDI CC range, so a full
+# sweep of a CC-bound encoder emits every distinct MIDI value.
+CONTINUOUS_STEPS = 128
 
 # Identifies a Parameter: the key of plugin.parameters, ParamEffect.symbol,
 # edit_symbol(). Usually an LV2 port symbol (":bypass", "gain"); also an ALSA
@@ -308,15 +313,23 @@ class Parameter:
             point["value"] == lo + i for i, point in enumerate(self.enum_values)
         )
 
-    def format_value(self, value) -> str:
+    def _detent(self, value: float, extents: tuple[float, float]) -> float:
+        """How far one detent moves a continuous parameter that is at ``value``."""
+        lo, hi = extents
+        if self.is_logarithmic and 0.0 < lo < hi:
+            return value * math.log(hi / lo) / (CONTINUOUS_STEPS - 1)
+        return (hi - lo) / (CONTINUOUS_STEPS - 1)
+
+    def format_value(self, value: float, extents: tuple[float, float] | None = None) -> str:
         """The numeric text alone. Callers that lay value and unit out
-        separately (arc dials) need them unglued."""
+        separately (arc dials) need them unglued. ``extents``: the range the
+        control covers, if not all of it."""
         if self.type == Type.INTEGER or self.type == Type.TOGGLED or self.type == Type.ENUMERATION:
             return "%d" % round(float(value))
-        return util.format_float(value)
+        return util.format_float(value, self._detent(value, extents or self.declared_extents))
 
-    def format(self, value):
-        text = self.format_value(value)
+    def format(self, value: float, extents: tuple[float, float] | None = None) -> str:
+        text = self.format_value(value, extents)
         if self.unit_symbol:
             text = f"{text} {self.unit_symbol}"
         return text

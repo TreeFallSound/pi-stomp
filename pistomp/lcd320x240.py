@@ -28,6 +28,7 @@ from pistomp.controller import ControlType
 import common.util as util
 from common.contexts import BindingDecl, ControlClass, EventKind, MidiCcEffect, ParamEffect, ShadowState
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol
+from modalapi.external_midi import EXTERNAL_INSTANCE_ID
 from modalapi.plugin import Plugin
 from modalapi.usb import UsbDrive
 from modalapi.user_files import FileProperty
@@ -863,12 +864,13 @@ class Lcd:
                 return self._encoder_badge_for_control_id(control_id)
         return None
 
+    def _plugin_of(self, parameter: Parameter) -> Plugin | None:
+        if self.current is None:
+            return None
+        return next((p for p in self.current.pedalboard.plugins if p.instance_id == parameter.instance_id), None)
+
     def _parameter_dialog_badge_state(self, parameter: Parameter) -> tuple[int | None, BadgeGlyph | None]:
-        plugin = (
-            next((p for p in self.current.pedalboard.plugins if p.instance_id == parameter.instance_id), None)
-            if self.current is not None
-            else None
-        )
+        plugin = self._plugin_of(parameter)
         if plugin is not None:
             number = self.tweak_badge_number(plugin, parameter)
         elif parameter.binding is not None:
@@ -960,7 +962,8 @@ class Lcd:
         )
         self.pstack.push_panel(panel)
 
-    def open_parameter_dialog(self, context: EditContext, timeout=None) -> Parameterdialog:
+    def open_parameter_dialog(self, context: EditContext, timeout=None, *, show_source: bool) -> Parameterdialog:
+        """``show_source``: name the plugin or MIDI device, for a player who did not get here through it."""
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
         if d is not None and d.parent is not None:
             return d
@@ -968,11 +971,20 @@ class Lcd:
         parameter = context.parameter
         assert not parameter.has_choices
 
+        plugin = self._plugin_of(parameter)
+        title = None
+        source = plugin.display_name if plugin is not None else None
+        if parameter.instance_id == EXTERNAL_INSTANCE_ID and parameter.binding is not None:
+            controller = self.handler.hardware.controllers[parameter.binding]
+            source = self.handler.hardware.external_port_name(controller)
+            # The parameter's own name repeats the device's.
+            title = f"CC {controller.midi_CC}" if show_source else None
         d = Parameterdialog(
             self.pstack,
             context,
-            width=270,
-            height=130,
+            title=title,
+            source_name=source if show_source else None,
+            outline_color=accent_color_for(plugin.category) if plugin is not None and plugin.category else None,
             auto_destroy=True,
             timeout=timeout,
         )
@@ -987,15 +999,17 @@ class Lcd:
         if d is not None and d.parent is not None:
             return d
 
-        d = ValueMenu(context, title=Parameterdialog.title_for(context), max_height=200, auto_destroy=True)
+        parameter = context.parameter
+        title = parameter.name if parameter.instance_id is None else f"{parameter.instance_id}:{parameter.name}"
+        d = ValueMenu(context, title=title, max_height=200, auto_destroy=True)
         self.w_parameter_dialogs[context.cache_key] = d
         self.pstack.push_panel(d)
         return d
 
-    def open_parameter_editor(self, context: EditContext, timeout=None):
+    def open_parameter_editor(self, context: EditContext, timeout=None, *, show_source: bool):
         if context.parameter.has_choices:
             return self._open_parameter_menu(context)
-        return self.open_parameter_dialog(context, timeout)
+        return self.open_parameter_dialog(context, timeout, show_source=show_source)
 
     def open_audio_parameter_dialog(self, context: EditContext):
         d = util.DICT_GET(self.w_parameter_dialogs, context.cache_key)
@@ -1005,8 +1019,6 @@ class Lcd:
         d = Parameterdialog(
             self.pstack,
             context,
-            width=270,
-            height=130,
             auto_destroy=True,
             timeout=PARAMETER_DIALOG_TIMEOUT,
         )
@@ -1014,11 +1026,11 @@ class Lcd:
         self.pstack.push_panel(d)
         return d
 
-    def display_parameter_value(self, context: EditContext, value: float) -> None:
+    def display_parameter_value(self, context: EditContext, value: float, *, show_source: bool) -> None:
         if context.parameter.has_choices:
-            self.open_parameter_editor(context)
+            self.open_parameter_editor(context, show_source=show_source)
             return
-        self.open_parameter_dialog(context).update_value(value)
+        self.open_parameter_dialog(context, show_source=show_source).update_value(value)
 
     #
     # Footswitches

@@ -126,7 +126,7 @@ def _render_filled_rounded_rect(
     r_br: int,
     r_bl: int,
     fill: ColorRGB | None,
-    border_width: int,
+    border_width: float,
     border_top: ColorRGB | None,
     border_right: ColorRGB | None,
     border_bottom: ColorRGB | None,
@@ -332,7 +332,7 @@ class RoundedRectGlyph:
         radius: Radius,
         fill: ColorLike | None = None,
         border: RectBorder | None = None,
-        border_width: int = 1,
+        border_width: float = 1,
         ground: ColorLike | None = None,
     ) -> None:
         self._w = int(width)
@@ -340,7 +340,7 @@ class RoundedRectGlyph:
         self._r = radius
         self._fill = fill
         self._border = border or RectBorder()
-        self._border_width = int(border_width)
+        self._border_width = border_width
         self._ground = ground
 
     @property
@@ -375,15 +375,29 @@ class RoundedRectGlyph:
         )
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=32)
+def _corner_mask_tiles(r: int, lit: bool) -> tuple[pygame.Surface, ...]:
+    """The top left, top right, bottom left and bottom right corners of a mask."""
+    fill = (255, 255, 255) if lit else (0, 0, 0)
+    rounded = RoundedRectGlyph(2 * r, 2 * r, Radius.uniform(r), fill=fill).render().copy()
+    pixels = pygame.surfarray.pixels3d(rounded)
+    pixels[:] = 255
+    del pixels  # release the surface lock
+    return tuple(rounded.subsurface((x, y, r, r)).copy() for y in (0, r) for x in (0, r))
+
+
 def render_rounded_mask(width: int, height: int, radius: Radius, content: ColorRGB = (0, 0, 0)) -> pygame.Surface:
     """Analytic-AA white rounded-rect mask for ``BLEND_RGBA_MULT`` corner-cutting.
 
     Multiply into a square fill and the corners go transparent with 1px AA
-    falloff for ``content``, the colour being cut.
+    falloff for ``content``, the colour being cut. Only whether that is black matters.
     """
-    mask = RoundedRectGlyph(width, height, radius, fill=content, border=None).render().copy()
-    pixels = pygame.surfarray.pixels3d(mask)
-    pixels[:] = 255
-    del pixels  # release the surface lock
+    mask = pygame.Surface((width, height), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 255))
+    limit = min(width // 2, height // 2)
+    corners = (radius.top_left, radius.top_right, radius.bottom_left, radius.bottom_right)
+    for i, r in enumerate(min(r, limit) for r in corners):
+        if r > 0:
+            at = (width - r if i % 2 else 0, height - r if i >= 2 else 0)
+            mask.blit(_corner_mask_tiles(r, any(content))[i], at, special_flags=pygame.BLEND_RGBA_MULT)
     return mask

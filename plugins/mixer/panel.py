@@ -313,7 +313,7 @@ class SmallToggle(Widget):
             self._panel.set_param(self.symbol, 0.0 if p.value > 0.5 else 1.0)
             return True
         if event == InputEvent.LONG_CLICK:
-            self._panel.handler.open_parameter_dialog(p)
+            self._panel.handler.open_parameter_dialog(p, show_source=False)
             return True
         return False
 
