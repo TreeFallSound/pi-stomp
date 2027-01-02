@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Fixed
 - Backup and Restore now light up or grey out as you plug in or remove a USB drive, on the welcome screen, in the System menu and in its Backup page.
 - A dialog's corners no longer turn jagged as you use it.
+- A pedalboard that makes the volume knob an ordinary MIDI knob now works after switching from one where it sets the volume.
 - Filter Order dials show the correct order even when a MIDI mapping narrows the knob's range.
 - LV2 controls whose bounds are relative to the audio sample rate, such as BLOP Sawtooth and Square frequency, now show and edit their actual range.
 - Dialogs and menus no longer show a stray pixel outside their top corners.

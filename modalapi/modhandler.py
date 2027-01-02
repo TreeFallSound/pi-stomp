@@ -190,6 +190,7 @@ class Modhandler(Handler):
         self.bypass_right = False
 
         self._current: Current | None = None
+        self._output_volume: Parameter | None = None
         self.edited = EditedFlags()
         self._lcd: Lcd | None = None
         self._hardware: Hardware | None = None
@@ -325,32 +326,25 @@ class Modhandler(Handler):
         self._hardware = hardware
         hardware.external_midi = self.external_midi
         self._controller_manager = ControllerManager(hardware)
-        self.bind_volume_encoder()
         hardware.register_sink(self)
 
-    def bind_volume_encoder(self):
-        """Bind the volume-typed encoder to an audio Parameter so it has the
-        right range and quantization. Routing of value changes to the audio
-        card happens in `handle()`, not via a callback."""
-        if self.hardware is None:
-            return
+    def _read_output_volume(self) -> Parameter | None:
+        """The audio card's master as a Parameter, for the range and quantization.
+        Routing of value changes to the card happens in `handle()`, not via a
+        callback. Runs amixer, so only a pedalboard load calls it."""
+        if not any(e.type == ControlType.VOLUME for e in self.hardware.encoders):
+            return None
         master = self.audiocard.MASTER
         if master is None:  # card exposes no master mixer control (e.g. hifiberry)
-            return
-        for enc in self.hardware.encoders:
-            if enc.type != ControlType.VOLUME or not isinstance(enc, EncoderController):
-                continue
-            value = self.audiocard.get_volume_parameter(master)
-            info = PortInfo(
-                name="Output Volume",
-                symbol=Symbol(master),
-                ranges={"minimum": -25.75, "maximum": 6.0},
-            )
-            volume_param = Parameter(info, value, None)
-            volume_param.unit_symbol = "dB"
-            enc.bind_to_parameter(volume_param)
-            logging.info(f"Bound volume encoder to audio parameter: {volume_param.name}")
-            break
+            return None
+        info = PortInfo(
+            name="Output Volume",
+            symbol=Symbol(master),
+            ranges={"minimum": -25.75, "maximum": 6.0},
+        )
+        volume = Parameter(info, self.audiocard.get_volume_parameter(master), None)
+        volume.unit_symbol = "dB"
+        return volume
 
     # ── InputSink: default dispatch for v3 controllers ───────────────
 
@@ -1276,7 +1270,6 @@ class Modhandler(Handler):
 
         # Initialize the data and draw on LCD
         self.bind_current_pedalboard()
-        self.bind_volume_encoder()
         self.load_current_presets()
         self.lcd.link_data(self.pedalboard_list, self.current, self.hardware.footswitches)
         self.lcd.draw_main_panel()
@@ -1323,7 +1316,8 @@ class Modhandler(Handler):
         # "current" being the pedalboard mod-host says is current
         # The pedalboard data has already been loaded, but this will overlay
         # any real time settings
-        self._controller_manager.bind(self.current)
+        self._output_volume = self._read_output_volume()
+        self._controller_manager.bind(self.current, self._output_volume)
 
     def _sink_for(self, param: Parameter) -> ParamSink | None:
         """Where a changed value is sent. None means send nothing: the screen
@@ -1391,7 +1385,7 @@ class Modhandler(Handler):
         return self.ws_bridge.send_parameter(param.instance_id, param.symbol, param.value)
 
     def _rebind_pedalboard(self) -> None:
-        self._controller_manager.bind(self._current)
+        self._controller_manager.bind(self._current, self._output_volume)
         self.lcd.draw_main_panel()
         if self._current is not None:
             self.lcd.draw_analog_assignments(self.current.analog_controllers)
