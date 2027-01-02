@@ -1,10 +1,12 @@
 import json
 import time
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 from common.contexts import ControlClass, ControlRef, EventKind
+from pistomp.controller import ControlType
 from pistomp.footswitch_chords import chord_key
 
 
@@ -67,6 +69,56 @@ def test_another_boards_setting_leaves_this_one_alone(modhandler_system, ask, tm
     ask(op="save", scope="pedalboard", bundle=str(other), control="A+B", gesture="hold", value="tuner", revision=seen)
     assert (other / "pedalboard.yml").exists()
     assert _chord_actions(handler) == before
+
+
+def _save_exp1(ask, scope, value):
+    seen = ask(op="get", scope=scope)["revision"]
+    return ask(op="save", scope=scope, control="exp1", gesture="move", value=value, revision=seen)
+
+
+def _sweep(pedal, reading):
+    """Wake the input, then move it."""
+    pedal.spi = MagicMock()
+    for value in [300] * 50 + [reading] * 50:
+        pedal.spi.xfer2.return_value = [0, value >> 8, value & 0xFF]
+        pedal.refresh()
+
+
+def test_an_expression_pedal_works_as_soon_as_it_is_turned_on(modhandler_system, ask):
+    hw = modhandler_system.hw
+    assert [c for c in hw.analog_controls if c.type is ControlType.EXPRESSION] == []
+    cc = 75 if hw.version >= 3 else 77
+
+    assert "error" not in _save_exp1(ask, "device", {"cc": cc})
+    (pedal,) = hw.analog_controls
+    hw.midiout.reset_mock()
+    _sweep(pedal, 1023)
+    assert [0xB0 | hw.midi_channel, cc, 127] in [c.args[0] for c in hw.midiout.send_message.call_args_list]
+
+    # Another change must not replace the pedal: it knows where it stands.
+    ask(op="save", scope="pedalboard", control="A", gesture="hold", value="tuner", revision="")
+    assert hw.analog_controls == [pedal]
+
+    _save_exp1(ask, "device", None)
+    assert hw.analog_controls == []
+    assert f"{hw.midi_channel}:{cc}" not in hw.controllers
+    _save_exp1(ask, "device", {"cc": cc})
+    assert hw.analog_controls != [] and hw.analog_controls != [pedal]
+
+
+def test_a_pedalboard_cannot_add_an_expression_pedal(modhandler_system, ask):
+    handler, hw = modhandler_system.handler, modhandler_system.hw
+    bundle = Path(handler.current.pedalboard.bundle)
+    (bundle / "pedalboard.yml").write_text("controls: {exp1: {move: {cc: 75}}}")
+    handler.set_current_pedalboard(handler.current.pedalboard)
+    assert hw.analog_controls == []
+
+
+def test_device_yml_edited_by_hand_counts_from_the_next_board(modhandler_system, ask):
+    handler, hw = modhandler_system.handler, modhandler_system.hw
+    (Path(handler.data_dir) / "config" / "device.yml").write_text("controls: {exp1: {move: {cc: 75}}}")
+    handler.set_current_pedalboard(handler.current.pedalboard)
+    assert [c.type for c in hw.analog_controls] == [ControlType.EXPRESSION]
 
 
 @pytest.mark.parametrize("request_", [{"op": "dance"}, {"op": "get", "scope": "pedalboard", "bundle": "/nowhere"}])

@@ -23,6 +23,7 @@ optionally add_encoder for config-driven encoder creation).
 """
 
 import pistomp.hardware as hardware
+from pistomp.config.model import AnalogBinding
 
 from emulator.controls import MockFootswitch, MockAnalogControl, MockEncoder
 from emulator.lcd_pygame import LcdPygame
@@ -66,12 +67,10 @@ class EmulatorHardwareBase(hardware.Hardware):
             self.register_controller(fs)
 
     def init_analog_controls(self):
-        for b in self.config.analog_controls:
-            if b.disable or b.midi_CC is None:
-                continue
-            ctrl = MockAnalogControl(b.midi_CC, b.midi_channel, b.type, b.id)
-            self.analog_controls.append(ctrl)
-            self.register_controller(ctrl)
+        self.create_analog_controls(self.config)
+
+    def make_analog_control(self, b: AnalogBinding) -> MockAnalogControl:
+        return MockAnalogControl(b.midi_CC, b.midi_channel, b.type, b.id)
 
     def init_relays(self):
         self.relay = StubRelay()

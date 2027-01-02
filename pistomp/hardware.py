@@ -73,6 +73,7 @@ class Hardware(ABC):
         self.ledstrip = None
         self.taptempo = taptempo.TapTempo(None)
         self.external_midi: ExternalMidiManager | None = None
+        self._sink: InputSink | None = None
         # control → destination; absent means internal (virtual/mod-host).
         # Rebuilt every reinit. Identity-keyed; controllers are stable across
         # reinit (mutated in place).
@@ -90,6 +91,7 @@ class Hardware(ABC):
         """Assign `sink` as the default dispatch target for every controller
         owned by this hardware. Called by Handler.add_hardware after this
         Hardware is fully constructed."""
+        self._sink = sink
         for ac in self.analog_controls:
             if isinstance(ac, Controller):
                 ac.sink = sink
@@ -165,7 +167,11 @@ class Hardware(ABC):
         for led in self.input_leds or ():
             led.set_clip_level(self.handler.audiocard.clip_dbfs(input_gain))
 
-    def reinit(self, config: PedalboardConfig) -> None:
+    def reinit(self, config: PedalboardConfig, device: PedalboardConfig | None = None) -> None:
+        """`device` is the config without a board, if it may have changed."""
+        if device is not None and device != self.base_config:
+            self.base_config = device
+            self.__fit_analog_controls()
         self.config = config
         self.external_routing.clear()
         self.controllers.clear()
@@ -290,21 +296,34 @@ class Hardware(ABC):
             self.footswitches.append(fs)
             self.register_controller(fs)
 
+    def __fit_analog_controls(self) -> None:
+        """Only the device says what is fitted: an input with nothing on it sends noise."""
+        fitted = {b.id for b in self.base_config.analog_controls if not b.disable}
+        self.analog_controls = [c for c in self.analog_controls if c.id in fitted]
+        self.create_analog_controls(self.base_config)
+
+    def make_analog_control(self, b: AnalogBinding) -> AnalogMidiControl.AnalogMidiControl:
+        return AnalogMidiControl.AnalogMidiControl(
+            self.spi, b.adc_input, b.threshold, b.midi_CC, b.midi_channel, b.type, b.id, b.autosync
+        )
+
     def create_analog_controls(self, config: PedalboardConfig) -> None:
+        """Leaves those that exist as they are."""
+        existing = {c.id for c in self.analog_controls}
         for b in config.analog_controls:
-            if b.disable:
+            if b.disable or b.id in existing:
                 continue
             if b.adc_input is None:
                 logging.error("Config file error. Analog control %d has no adc_input", b.id)
                 continue
 
-            control = AnalogMidiControl.AnalogMidiControl(
-                self.spi, b.adc_input, b.threshold, b.midi_CC, b.midi_channel, b.type, b.id, b.autosync
-            )
+            control = self.make_analog_control(b)
+            if self._sink is not None:
+                control.sink = self._sink
             self.analog_controls.append(control)
             self.register_controller(control)
             logging.debug(
-                "Created AnalogMidiControl Input: %d, Midi Chan: %d, CC: %d", b.adc_input, b.midi_channel, b.midi_CC
+                "Created AnalogMidiControl Input: %d, Midi Chan: %d, CC: %s", b.adc_input, b.midi_channel, b.midi_CC
             )
 
     @abstractmethod
