@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import math
 
+from typing_extensions import override
+
 import common.util as util
 from uilib.box import Box
 from uilib.config import Config
@@ -118,6 +120,10 @@ class Ruler(Widget):
         taken = ((other, other + get_text_size(label, self._font)[0]) for other, label in self._labels)
         if all(x + w + _LABEL_GAP <= x0 or x >= x1 + _LABEL_GAP for x0, x1 in taken):
             self._labels.append((x, text))
+
+    @override
+    def _draw_erase(self, ctx: PaintContext) -> None:
+        pass  # never changes, so only its parent redraws it
 
     def _draw(self, ctx: PaintContext) -> None:
         for x, major in self._ticks:

@@ -40,6 +40,15 @@ def level(color: ColorRGB | np.ndarray) -> np.ndarray:
     return np.asarray(color, dtype=np.float32) @ _LUMA
 
 
+def lightness(color: ColorRGB | tuple[float, float, float]) -> float:
+    """How bright a colour looks on the 0..1 scale of OKLab. Light goes by its cube."""
+    r, g, b = ((value / 255.0) ** 2 for value in color)
+    long = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    medium = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    short = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return 0.2104542553 * long + 0.7936177850 * medium - 0.0040720468 * short
+
+
 def ink_alpha(coverage: np.ndarray, ink: np.ndarray, ground: np.ndarray | None = None) -> np.ndarray:
     """The alpha at which SDL's blit of ``ink`` over ``ground`` looks ``coverage`` covered.
 

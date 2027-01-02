@@ -17,7 +17,7 @@
 
 import logging
 
-from common.color import ColorRGB, accent_color_for
+from common.color import ColorRGB, led_color_for
 
 # LED strip configuration:  # TODO get these from hardware impl (pisompcore.py)
 LED_COUNT = 6          # Number of LED pixels.
@@ -56,7 +56,7 @@ class Pixel:
 
     # set the color for the pixel based on category, then render based on enabled status
     def set_color_by_category(self, category, enabled):
-        self.set_color(accent_color_for(category))
+        self.set_color(led_color_for(category))
         self.set_enable(enabled)
 
     # render based on enable

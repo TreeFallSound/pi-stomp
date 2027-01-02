@@ -95,6 +95,11 @@ def _arc(share: float) -> pygame.Surface:
             40 * 24 - (4 - math.pi) * 64 - (36 * 20 - (4 - math.pi) * 36),
             id="rounded outline",
         ),
+        pytest.param(
+            lambda: render_rounded_outline(40, 24, 8, WHITE, 1.5),
+            40 * 24 - (4 - math.pi) * 64 - (37 * 21 - (4 - math.pi) * 6.5**2),
+            id="rounded outline, fractional",
+        ),
         pytest.param(lambda: _arc(1.0), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, full"),
         pytest.param(lambda: _arc(0.0), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, empty"),
         pytest.param(lambda: _arc(0.4), 2 * math.pi * 18 * 9 * 300 / 360, id="dial, part"),

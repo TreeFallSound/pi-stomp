@@ -389,14 +389,14 @@ class RoundedPanel(Panel):
         target_surface.blit(tmp, (int(dst_topleft[0]), int(dst_topleft[1])))
 
     def _draw_outline(self, ctx):
-        self._paint_outline(ctx, ctx.height)
+        self._paint_outline(ctx, ctx.height, self.outline)
 
-    def _paint_outline(self, ctx: PaintContext, height: int) -> None:
-        if self.outline != 0:
+    def _paint_outline(self, ctx: PaintContext, height: int, border: float) -> None:
+        if border != 0:
             color = self.outline_color if self.outline_color is not None else self.fgnd_color
             # A pixel oversize, so only the shape mask softens the outer edge.
             surf = render_rounded_outline(
-                ctx.width + 2, height + 2, Radius.uniform(self.radius + 1), color, self.outline + 1
+                ctx.width + 2, height + 2, Radius.uniform(self.radius + 1), color, border + 1
             )
             ctx.paste(surf, (-1, -1))
 
