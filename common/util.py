@@ -57,11 +57,9 @@ def from_normalized(position: float, minimum: float, maximum: float, logarithmic
     return minimum + position * (maximum - minimum)
 
 
-def format_float(value):
-    if value < 10:
-        if value < 1:
-            return "%.2f" % value
-        else:
-            return "%.1f" % value
-    else:
-        return "%d" % value
+def format_float(value: float, step: float | None = None) -> str:
+    """``step``: how far one detent moves the value. Decimals are added so that at most two in a row read the same."""
+    places = 2 if value < 1 else 1 if value < 10 else 0
+    if step:
+        places = max(places, min(2, math.ceil(-math.log10(2 * step))))
+    return f"{value:.{places}f}"

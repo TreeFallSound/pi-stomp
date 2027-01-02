@@ -323,3 +323,19 @@ def test_plain_integer_grid_is_linear():
     assert p.is_logarithmic is False
     steps = ParameterSteps.for_parameter(p)
     assert steps.values == pytest.approx([float(i) for i in range(11)])
+
+
+@pytest.mark.parametrize(
+    "minimum, maximum, logarithmic",
+    [(0.0, 24.0, False), (0.0, 1.0, False), (0.0, 50.0, False), (10.0, 12.0, False), (-60.0, 0.0, False), (1.0, 20.0, True)],
+)
+def test_the_text_keeps_up_with_the_knob(minimum, maximum, logarithmic):
+    steps = ParameterSteps(minimum, maximum, logarithmic, CONTINUOUS_STEPS)
+    param = _param(minimum, maximum, minimum, is_logarithmic=logarithmic)
+    texts = [param.format_value(value) for value in steps.values]
+    assert all(len(set(three)) > 1 for three in zip(texts, texts[1:], texts[2:]))
+
+
+def test_values_of_ten_or_more_are_rounded_not_cut():
+    assert _param(0.0, 24.0, 0.0).format_value(13.98) == "14.0"
+    assert _param(0.0, 1000.0, 0.0).format_value(13.98) == "14"
